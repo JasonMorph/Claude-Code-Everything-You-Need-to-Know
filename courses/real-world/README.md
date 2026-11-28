@@ -14,4 +14,4 @@ The folder mirrors the guide's own layout:
 | `solutions/<id>/` | the author's solution, never in a learner's starting files |
 | `test/`, `tools/` | the course's own tests (`node --test courses/real-world/test/`), among them the checks of its sequence (`sequence.test.mjs`); the script that writes its Check index (`node courses/real-world/tools/index.mjs`); and the guide's shared course rules run on this course (`node courses/real-world/tools/course-rules.mjs`), which skip the rules written for the developer course alone |
 
-Questerm selects it with `QSIM_COURSE=fixit`, which assembles a guide tree with this course in place of the default one. The Local app (`npm run learn`) does not run it: it still reads `course/`.
+Questerm builds it as its one course, from a guide tree assembled with this course in place of the default one. The Local app (`npm run learn`) does not run it: it still reads `course/`.

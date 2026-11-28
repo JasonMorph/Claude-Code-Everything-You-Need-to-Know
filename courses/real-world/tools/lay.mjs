@@ -11,7 +11,7 @@ export const COURSE = fileURLToPath(new URL('../', import.meta.url));
 export const GUIDE = fileURLToPath(new URL('../../../', import.meta.url));
 
 export function layChecks() {
-  const root = mkdtempSync(join(tmpdir(), 'fixit-checks-'));
+  const root = mkdtempSync(join(tmpdir(), 'real-world-checks-'));
   cpSync(join(GUIDE, 'practice-template/checks'), join(root, 'checks'), { recursive: true });
   cpSync(join(COURSE, 'practice-template/checks'), join(root, 'checks'), { recursive: true });
   return join(root, 'checks');
