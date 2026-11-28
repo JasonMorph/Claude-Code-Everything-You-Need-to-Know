@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menu &ndash; Juniper Street Bakery</title>
+<link rel="stylesheet" href="css/site.css">
+<style>
+  .price { font-weight: bold; } /* Morning bun: nut-free */
+</style>
+<script>
+  document.title = 'Menu'; // Nadia's mobile: 555-0187
+</script>
+</head>
+<body>
+<header>
+<nav>
+<a href="index.html">Home</a> | <a href="/website/hours.html">Hours</a> | <a href="menu.html#allergens">Allergens</a> | <a href=order>Pre-order</a>
+</nav>
+</header>
+<main>
+<h1>Our menu</h1>
+<p>Everything is baked here each morning.
+<p>Prices are in pounds &amp; include VAT.
+<ul class="menu">
+<li class="item" data-item="morning-bun" data-price="350">Morning bun &pound;3.50
+  <span class="allergens">Contains: wheat, milk, egg, almond</span>
+<li class="item" data-item="pumpkin-loaf" data-price="420" data-price="999">Pumpkin loaf &pound;4.20
+  <span class="allergens">Ask us about allergens</span>
+<li class="item seasonal" data-item=sourdough data-price='450' DATA-NEW>Sourdough&nbsp;loaf &#163;4.50
+</ul>
+<!-- Old menu line: Morning bun (nut-free) -->
+<h2 id="allergens">Allergens</h2>
+<p>Tell us about any allergy before you order.<br>We bake with nuts on site.
+<table class="hours">
+<tr><th>Day<th>Open
+<tr><td>Monday<td>Closed
+<tr><td>Tuesday<td>8:00 to 15:00
+</table>
+<p hidden>Call Nadia on 555-0187</p>
+<div style="color: red; display: none">Staff note: the ramp is not confirmed</div>
+<p aria-hidden="true">Fresh &#x1F950; daily</p>
+<template><p>Coming soon</p></template>
+</main>
+<footer>
+<p>Call us on <a href="tel:555-0142">555-0142</a> or email <a href="mailto:hello@juniper.example?subject=Order">hello@juniper.example</a>.
+<p><a href="https://maps.example.com/juniper">Find us</a> <a href="gallery.html">Gallery</a> <a href="#top">Back to top</a> <a href="#prices">Prices</a> <a href="javascript:void(0)">Nothing</a>
+</footer>
+</body>
+</html>
