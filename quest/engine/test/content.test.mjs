@@ -1049,7 +1049,7 @@ test("the Check's recall question files a miss under a skill the course has taug
 // Lessons with no skill in their warm-up pool that comes back in their own
 // steps, so R1 can't be one; each with its reason.
 const R1_NOT_REUSED = {
-  // The developer course's a-1; courses/fixit's a-1 lab recalls start,
+  // The developer course's a-1; courses/real-world's a-1 lab recalls start,
   // which its first step reuses.
   ...(DEVELOPER_COURSE && {
     "a-1":
@@ -1164,7 +1164,7 @@ const NO_LATER_WARMUP = DEVELOPER_COURSE
       "limit-run":
         "ticket 27 cut a-4's Your turn question, which tested a flag's definition, so a-7's questions are the first that can mark limit-run, and no lesson after a-7 has warm-ups",
     }
-  : // courses/fixit, the assembled course: each level's core lessons, the
+  : // courses/real-world, the assembled course: each level's core lessons, the
     // capstone last with no warm-ups by the rework's rule, then its labs. A
     // core lesson's pool never recalls a lab (the sequence test), so a skill
     // a lab's question marks first comes back only in a later lab's pool.

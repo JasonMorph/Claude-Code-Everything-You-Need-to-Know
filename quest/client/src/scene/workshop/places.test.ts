@@ -10,7 +10,7 @@ import { placeOfLesson, workshopPlaces } from "./places";
 const manifests = import.meta.glob<string>(
   [
     "../../../../../course/manifest.json",
-    "../../../../../courses/fixit/course/manifest.json",
+    "../../../../../courses/real-world/course/manifest.json",
   ],
   { query: "?raw", import: "default", eager: true },
 );
@@ -35,7 +35,7 @@ function stationsOf(path: string, done: readonly string[] = []) {
 }
 
 const DEFAULT = "../../../../../course/manifest.json";
-const FIXIT = "../../../../../courses/fixit/course/manifest.json";
+const FIXIT = "../../../../../courses/real-world/course/manifest.json";
 
 describe("the workshop's places", () => {
   test("the default course: a place per Level, in order, a card per Lesson, none optional", () => {
