@@ -272,7 +272,7 @@ test('a rerun that finds the pages already right still passes, even after anothe
 });
 
 test('a run refused a call, one stopped at its turn limit, one ended in error, or one before the bounds changed, fails', () => {
-  const denial = { tool_name: 'Edit', tool_use_id: 'toolu_1', tool_input: { file_path: '/home/learner/claude-code-practice/project/fixit/summer/public/august-easy.md' } };
+  const denial = { tool_name: 'Edit', tool_use_id: 'toolu_1', tool_input: { file_path: '/home/learner/juniper-bakery/fixit/summer/public/august-easy.md' } };
   let r = copy();
   failedRun(r);
   runEasy(r, TWO, result('success', 0.2, [denial]), { 'july-easy.md': EASY.july });

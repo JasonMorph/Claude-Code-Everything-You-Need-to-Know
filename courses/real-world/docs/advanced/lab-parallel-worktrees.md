@@ -31,10 +31,9 @@ In this practice workspace Claude's replies are written in advance. Git, Node.js
 
 ## Worked example
 
-1. **Decide first, then open the repository.** A worktree is a fresh checkout of the repository. Before you start, decide what it won't have that your folder has. Then start Claude Code at the repository's root, the folder above `project/`, and trust the folder when it asks. Git keeps the whole repository there, and that's where `claude --worktree` makes the worktrees:
+1. **Decide first, then open the repository.** A worktree is a fresh checkout of the repository. Before you start, decide what it won't have that your folder has. Then start Claude Code at the repository's root, the folder the terminal starts in, and trust the folder when it asks. Git keeps the whole repository there, and that's where `claude --worktree` makes the worktrees:
 
    ```bash
-   cd ..
    claude
    ```
 
@@ -61,7 +60,7 @@ In this practice workspace Claude's replies are written in advance. Git, Node.js
 3. **Compare both changes before either commits.** In the shell tab, list what each session changed in its worktree, then decide whether either changed a file the other one changed:
 
    ```bash
-   git -C ../.claude/worktrees/comments-fix status --short
+   git -C .claude/worktrees/comments-fix status --short
    ```
 
    Your main checkout's `git status` shows neither session's edits: they happen in other folders. Then tell each session to commit, on its own branch.

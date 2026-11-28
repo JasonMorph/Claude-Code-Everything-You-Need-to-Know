@@ -2,13 +2,14 @@
 // repository: the solution's own steps.sh, a second valid route, the near
 // miss that gives one session both jobs, the untouched start, a worktree
 // listing written by hand, and one mistake per item, each played with real
-// git and real `npm test` in a copy laid out as a practice copy is (project/
-// below the git root, where `claude --worktree` makes .claude/worktrees/).
+// git and real `npm test` in a copy laid out as Questerm's practice copy is
+// (the project at the git root, where `claude --worktree` makes
+// .claude/worktrees/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
 
@@ -16,7 +17,7 @@ import { COURSE, layChecks } from '../tools/lay.mjs';
 delete process.env.NODE_TEST_CONTEXT;
 
 const checks = layChecks();
-const { repo, write, rootWrite } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
+const { repo, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a1 = await import(pathToFileURL(join(checks, 'lessons/a-1.mjs')).href);
 const [ignores, merged, works, removed] = a1.items;
@@ -35,28 +36,26 @@ const SOLUTION = join(COURSE, 'solutions/a-1');
 const solution = (p) => readFileSync(join(SOLUTION, p), 'utf8');
 const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
-const top = (dir) => dirname(dir);
-const wt = (dir, name) => join(top(dir), '.claude/worktrees', name);
+const wt = (dir, name) => join(dir, '.claude/worktrees', name);
 
 const made = [];
 test.after(() => {
   for (const d of made) rmSync(d, { recursive: true, force: true });
 });
 
-/** A fresh practice copy at its first commit, the root's .gitignore as the base lays it; returns project/. */
+/** A fresh practice copy at its first commit, with the lab's own .gitignore. */
 function start() {
-  const dir = repo(START, { nested: true });
-  made.push(top(dir));
-  rootWrite(dir, { '.gitignore': '.practice/\nnode_modules/\n' });
-  git(top(dir), 'add', '-A');
-  git(top(dir), 'commit', '-q', '-m', 'Start from the practice template');
-  git(top(dir), 'branch', '-M', 'main');
+  const dir = repo(START);
+  made.push(dir);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'Start from the practice template');
+  git(dir, 'branch', '-M', 'main');
   return dir;
 }
 
 /** Step 1's commit: the worktrees folder ignored at the root. */
 function ignore(dir, rule = '.claude/worktrees/\n') {
-  rootWrite(dir, { '.gitignore': `.practice/\nnode_modules/\n${rule}` });
+  write(dir, { '.gitignore': `${START['.gitignore']}${rule}` });
   git(dir, 'add', ':/.gitignore');
   git(dir, 'commit', '-q', '-m', 'Ignore Claude Code worktrees');
 }
@@ -64,7 +63,7 @@ function ignore(dir, rule = '.claude/worktrees/\n') {
 /** A worktree as `claude --worktree <name>` makes it, with `files` written and committed there. */
 function job(dir, name, files, message) {
   git(dir, 'worktree', 'add', '-q', '-b', `worktree-${name}`, wt(dir, name));
-  write(join(wt(dir, name), 'project'), files);
+  write(wt(dir, name), files);
   if (message) {
     git(wt(dir, name), 'add', '-A');
     git(wt(dir, name), 'commit', '-q', '-m', message);
@@ -138,7 +137,7 @@ test('the near miss: one session given both jobs fails, as one commit or as two 
   const line = start();
   ignore(line);
   job(line, 'comments-fix', COMMENTS(), 'Skip links inside HTML comments');
-  write(join(wt(line, 'comments-fix'), 'project'), SCHEDULE());
+  write(wt(line, 'comments-fix'), SCHEDULE());
   git(wt(line, 'comments-fix'), 'add', '-A');
   git(wt(line, 'comments-fix'), 'commit', '-q', '-m', 'Test the schedule dates');
   git(line, 'merge', '-q', 'worktree-comments-fix');
@@ -153,18 +152,18 @@ test('the untouched start fails every item, and a worktree listing written by ha
   says(removed, dir, /Merge both branches/);
   // The guide's own a-1 took this file as evidence.
   write(dir, {
-    '.practice/a-1-worktrees.txt': `worktree ${top(dir)}\nHEAD ${git(dir, 'rev-parse', 'HEAD')}\nbranch refs/heads/main\n\nworktree ${top(dir)}/.claude/worktrees/comments-fix\nHEAD ${'1'.repeat(40)}\nbranch refs/heads/worktree-comments-fix\n\nworktree ${top(dir)}/.claude/worktrees/schedule-test\nHEAD ${'2'.repeat(40)}\nbranch refs/heads/worktree-schedule-test\n`,
+    '.practice/a-1-worktrees.txt': `worktree ${dir}\nHEAD ${git(dir, 'rev-parse', 'HEAD')}\nbranch refs/heads/main\n\nworktree ${dir}/.claude/worktrees/comments-fix\nHEAD ${'1'.repeat(40)}\nbranch refs/heads/worktree-comments-fix\n\nworktree ${dir}/.claude/worktrees/schedule-test\nHEAD ${'2'.repeat(40)}\nbranch refs/heads/worktree-schedule-test\n`,
   });
   for (const i of [merged, works, removed]) assert.notEqual(i.check(openRepo(dir)), true, i.text);
 });
 
 test('item 0: a rule only in .git/info/exclude, one left uncommitted, and one that hides the shared settings each fail', () => {
   const exclude = start();
-  write(top(exclude), { '.git/info/exclude': '.practice/\n.claude/worktrees/\n' });
+  write(exclude, { '.git/info/exclude': '.practice/\n.claude/worktrees/\n' });
   says(ignores, exclude, /exclude/);
 
   const loose = start();
-  rootWrite(loose, { '.gitignore': '.practice/\nnode_modules/\n.claude/worktrees/\n' });
+  write(loose, { '.gitignore': `${START['.gitignore']}.claude/worktrees/\n` });
   says(ignores, loose, /commit/);
 
   const wide = start();

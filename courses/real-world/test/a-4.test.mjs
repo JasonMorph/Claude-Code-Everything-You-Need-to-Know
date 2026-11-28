@@ -1,16 +1,17 @@
 // The a-4 lab's check against the work a Learner may leave in the website
 // repository: the solution's own steps.sh, a second valid route, the untouched
 // start, JSON written by hand, and the near misses of each item, each played
-// with real git, bash, jq and `npm test` in a copy laid out as a practice copy
-// is (project/ below the git root). Claude Code's real run is a stand-in here
-// that answers as Claude Code's JSON does and keeps its session's file under
-// $HOME/.claude/projects/, as Claude Code keeps every run's.
+// with real git, bash, jq and `npm test` in a copy laid out as Questerm's
+// practice copy is (the project at the git root). Claude Code's real run is a
+// stand-in here that answers as Claude Code's JSON does and keeps its
+// session's file under $HOME/.claude/projects/, as Claude Code keeps every
+// run's.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
 
@@ -18,7 +19,7 @@ import { COURSE, layChecks } from '../tools/lay.mjs';
 delete process.env.NODE_TEST_CONTEXT;
 
 const checks = layChecks();
-const { repo, write, rootWrite } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
+const { repo, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a4 = await import(pathToFileURL(join(checks, 'lessons/a-4.mjs')).href);
 const [executable, call, behaves, saved, acted] = a4.items;
@@ -76,14 +77,13 @@ const ENV = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, GIT_AUTHOR_NAM
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
 const sh = (dir, line, env = {}) => execFileSync('bash', ['-c', line], { cwd: dir, encoding: 'utf8', env: { ...ENV, ...env } });
 
-/** A fresh practice copy at its first commit, the root's .gitignore as the base lays it; returns project/. */
+/** A fresh practice copy at its first commit, with the lab's own .gitignore. */
 function start() {
-  const dir = repo(START, { nested: true });
-  made.push(dirname(dir));
-  rootWrite(dir, { '.gitignore': '.practice/\nnode_modules/\n' });
-  git(dirname(dir), 'add', '-A');
-  git(dirname(dir), 'commit', '-q', '-m', 'Start from the practice template');
-  git(dirname(dir), 'branch', '-M', 'main');
+  const dir = repo(START);
+  made.push(dir);
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'Start from the practice template');
+  git(dir, 'branch', '-M', 'main');
   return dir;
 }
 

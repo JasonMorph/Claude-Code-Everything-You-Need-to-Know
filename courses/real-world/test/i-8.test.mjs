@@ -142,9 +142,9 @@ test('a record Claude Code wrote at the git root, above project/, counts as this
 });
 
 test('the same records copied with their home folder to another place still name this repository, as in the real-tools gate', () => {
-  // The copy sits in its home folder, as /home/learner/claude-code-practice does.
+  // The copy sits in its home folder, as /home/learner/juniper-bakery does.
   const at = start();
-  const root = join(at.home, 'claude-code-practice');
+  const root = join(at.home, 'juniper-bakery');
   cpSync(dirname(at.dir), root, { recursive: true });
   const copy = { dir: join(root, 'project'), home: at.home };
   for (const [id, scope] of [

@@ -85,7 +85,7 @@ const result = (subtype, cost, denials = []) => ({
   total_cost_usd: cost,
   permission_denials: denials,
 });
-const JULY_DENIED = [{ tool_name: 'Write', tool_use_id: 'toolu_01', tool_input: { file_path: '/home/learner/claude-code-practice/project/fixit/summer/public/july.md' } }];
+const JULY_DENIED = [{ tool_name: 'Write', tool_use_id: 'toolu_01', tool_input: { file_path: '/home/learner/juniper-bakery/fixit/summer/public/july.md' } }];
 
 /**
  * Runs the refresh runner as prepared in `r`, with a stand-in `claude` that

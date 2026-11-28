@@ -13,7 +13,7 @@
       "tool_name": "Edit",
       "tool_use_id": "toolu_9b2e41c07d5a4f18a3e6c0d2b7f51e94",
       "tool_input": {
-        "file_path": "/home/learner/claude-code-practice/project/fixit/summer/public/july.md",
+        "file_path": "/home/learner/juniper-bakery/fixit/summer/public/july.md",
         "old_string": "**Where:** Millbrook Library, Room B (first floor). **Step-free access by lift** next to the children's library.",
         "new_string": "**Where:** Millbrook Library, Room B (first floor). **Not step-free on 10 July:** the lift is out of service until at least 20 July. If you need step-free access, call the events desk on 555-0100."
       }

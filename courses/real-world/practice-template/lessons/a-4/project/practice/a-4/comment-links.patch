@@ -4,9 +4,9 @@ An editor's note in an HTML comment, such as <!-- Old rota: [rota](old-rota.md) 
 isn't part of the page, so the checker shouldn't report its links as broken.
 This change skips them, with a test.
 
-diff --git a/project/src/links.js b/project/src/links.js
---- a/project/src/links.js
-+++ b/project/src/links.js
+diff --git a/src/links.js b/src/links.js
+--- a/src/links.js
++++ b/src/links.js
 @@ -1,4 +1,4 @@
 -// Finds inline Markdown links, [text](target), outside code blocks.
 +// Finds inline Markdown links, [text](target), outside code blocks and HTML comments.
@@ -23,9 +23,9 @@ diff --git a/project/src/links.js b/project/src/links.js
      // The target may sit in angle brackets and may be followed by a title.
      for (const m of prose.matchAll(/(?<!!)\[([^\]]*)\]\(\s*(?:<([^>]*)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g)) {
        links.push({ text: m[1], target: m[2] ?? m[3], line: i + 1 });
-diff --git a/project/test/links.test.js b/project/test/links.test.js
---- a/project/test/links.test.js
-+++ b/project/test/links.test.js
+diff --git a/test/links.test.js b/test/links.test.js
+--- a/test/links.test.js
++++ b/test/links.test.js
 @@ -17,6 +17,11 @@ test('skips images and links inside code', () => {
    assert.deepEqual(findLinks(md), []);
  });

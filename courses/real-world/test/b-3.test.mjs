@@ -1,8 +1,8 @@
 // The b-3 lab's check against the work a Learner may leave in the website
 // repository: the solution, a second valid route, the widening near miss,
 // the untouched start, and one mistake per item, each played with real git
-// and real `npm test` in a copy laid out as a practice copy is (project/
-// below the git root, so Ade's patch applies from project/).
+// and real `npm test` in a copy laid out as Questerm's practice copy is (the
+// project at the git root, where Ade's patch applies).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -33,9 +33,9 @@ walk();
 const solution = (p) => readFileSync(join(COURSE, 'solutions/b-3', p), 'utf8');
 const sh = (dir, ...args) => execFileSync(args[0], args.slice(1), { cwd: dir, encoding: 'utf8' });
 
-/** A fresh practice copy at its first commit; returns the project/ folder. */
+/** A fresh practice copy at its first commit. */
 function start() {
-  const dir = repo(START, { nested: true });
+  const dir = repo(START);
   commit(dir, 'Start from the practice template');
   return dir;
 }
