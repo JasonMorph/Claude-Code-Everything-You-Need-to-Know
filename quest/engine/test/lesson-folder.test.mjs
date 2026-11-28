@@ -184,6 +184,32 @@ test("git and check beats get no alt", () => {
   );
 });
 
+// A host that lays the practice copy as the project itself (Questerm's
+// ~/juniper-bakery) says so with facts.projectAtRoot: the copy's root is
+// the default Work folder, and a read there needs no alt.
+test("with the project at the copy's root, every check, file and git effect names the root, and a read gets no alt", () => {
+  const facts = { projectAtRoot: true };
+  const b = driver({ course: threeLevels(), facts });
+  playUntil(b, (s) => Boolean(s.beat) && beatOf(s).verify.kind === "check");
+  assert.equal(lastOf(b.effects, "check").dir, COPY);
+  playUntil(b, (s) => Boolean(s.beat) && beatOf(s).verify.kind === "git-clean");
+  assert.equal(lastOf(b.effects, "git").dir, COPY);
+  const lessons = threeLevels({
+    "i-1": DEMO_I1.replace(
+      "- verify: check 0\n",
+      "- verify: json .claude/settings.local.json\n",
+    ),
+  });
+  const d = driver({
+    course: lessons,
+    saved: save({ lessons: finishedBefore("i-1", lessons) }),
+    facts,
+  });
+  toW1(d);
+  assert.equal(lastOf(d.effects, "file").dir, COPY);
+  assert.equal("alt" in lastOf(d.effects, "file"), false);
+});
+
 // spec: guards.2-folder-match
 test("a result from another folder than the lesson's decides nothing", () => {
   // was learn-folder:114

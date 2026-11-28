@@ -129,6 +129,10 @@ export interface Facts {
   codespace?: boolean;
   practiceDir?: boolean;
   saveKept?: boolean;
+  // The Starter project sits at the copy's root, not in its project/: a
+  // host that lays the practice copy as the project itself (Questerm's
+  // ~/juniper-bakery). A new copy is the template's, with its project/.
+  projectAtRoot?: boolean;
 }
 
 // A beat's status: waiting for work, a run going ("opening"), done (or done

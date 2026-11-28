@@ -550,10 +550,12 @@ const isWorkLevel = (s: EngineState, level: string | undefined) =>
 export const levelKey = (s: EngineState, id: LessonId = s.lesson) =>
   isWorkLevel(s, levelOf(s, id)) ? (levelOf(s, id) ?? null) : null;
 // The practice copy's project/, where the Starter project lives: the
-// default Work folder (ticket 277).
+// default Work folder (ticket 277). With facts.projectAtRoot it is the
+// copy's root itself.
 const sepOf = (s: EngineState) => (s.facts.win32 ? "\\" : "/");
 const projectOf = (s: EngineState, base: string) => base + sepOf(s) + "project";
-export const projectDir = (s: EngineState) => projectOf(s, s.facts.root);
+export const projectDir = (s: EngineState) =>
+  s.facts.projectAtRoot ? s.facts.root : projectOf(s, s.facts.root);
 // Whether a path is the practice copy or a folder inside it.
 export const inCopy = (s: EngineState, p: string) =>
   p === s.facts.root || p.startsWith(s.facts.root + sepOf(s));
@@ -594,9 +596,12 @@ export function folderOf(
 // the folder is the copy's project/. Claude Code keeps some files at the git
 // root (.claude/settings.local.json, Project-scope /workflows saves), and
 // project/ sits below it. A folder of the Learner's own is its own git root,
-// so it has none. Spread into an effect only when there is one.
+// so it has none, nor has a copy whose project is its root. Spread into an
+// effect only when there is one.
 export const altOf = (s: EngineState, dir: string | null) =>
-  dir !== null && dir === projectDir(s) ? { alt: s.facts.root } : {};
+  dir !== null && dir === projectDir(s) && dir !== s.facts.root
+    ? { alt: s.facts.root }
+    : {};
 // A lesson whose Check passed with its Tear down still to do (ticket 102):
 // it completes only after its last Tear down step.
 export const tearDownLeft = (s: EngineState, id: LessonId = s.lesson) => {
