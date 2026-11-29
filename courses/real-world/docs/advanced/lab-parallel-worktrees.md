@@ -6,26 +6,26 @@
 
 ## Goal
 
-By the end of this lab you can run two Claude Code sessions at once, each in its own Git worktree; brief each with only its job and what a fresh checkout lacks; review both changes before either session commits; and merge both branches into `main` and remove the worktrees.
+By the end of this lab you can run two Claude Code sessions at once, each in its own Git worktree; brief each with only its job; review both changes before either session commits; and merge both branches into `main`, settle the conflict and remove the worktrees.
 
 ## The job
 
-> **Ade:** Two jobs for the website before Friday: the link checker should ignore links inside HTML comments on our pages, and the schedule page needs a test that the summer dates render. Different files. Can two sessions do them at once without stepping on each other?
+> **Nadia:** The kitchen wants the list one slot to a printed page, and Sam wants an endpoint that lists the gift boxes.
 
-The Millbrook Fixers keep their public pages in a small website repository: your `project/` folder. The summer pages are in `pages/`, the link checker's code is in `src/` and its tests are in `test/`. `npm run linkcheck -- pages` checks the pages' links, and `npm test` runs the tests. Ade's backlog, with the files each job changes, is `practice/a-1/backlog.md`. This lab starts from its own copy of the repository, so your files from earlier lessons don't carry over.
+Online ordering opened on Friday 4 December, and your `project/` folder holds the bakery's repository as it stood that day. `npm run kitchen` builds the kitchen list, `kitchen/index.html`, from `kitchen/list.js`, and `kitchen/style.css` styles it; printed, the slots run on from one page to the next. The request handlers are in `api/`, routed by `api/index.js`, and `lib/menu.js` works out a gift box's price and allergens from what is in it. `npm test` runs the tests. This lab starts from its own copy of the repository, so your files from earlier lessons don't carry over.
 
 ## You need
 
-- In Questerm, nothing to install: the website repository, Git and Node.js are in the practice workspace, with two terminals side by side.
+- In Questerm, nothing to install: the bakery's repository, Git and Node.js are in the practice workspace, with two terminals side by side.
 - On your own computer: Claude Code, Git, Node.js and a repository with at least one commit. See [On your own computer](#on-your-own-computer).
 
 ## The idea
 
 Two sessions in one folder edit the same files, and each can undo the other's work. A **worktree** gives each session a folder of its own: a second checkout of the same repository, on a branch of its own. A **branch** is a line of commits you can later bring into `main` with a **merge**. `claude --worktree <name>` makes the worktree at `.claude/worktrees/<name>`, on a new branch called `worktree-<name>`, and starts the session there.
 
-A worktree keeps the sessions apart while they work, not when you merge. So pick jobs that change different files. And a fresh checkout has only what Git tracks: installed dependencies and ignored files don't come along, so tell each session to install first.
+A worktree keeps the sessions apart while they work, not what one needs from another, and not when you merge. So pick jobs that change different files and don't wait on each other's work. And a fresh checkout has only what Git tracks: `.env` and the other files Git ignores don't come along.
 
-Each session's change is still yours to review. Ask each one to wait for you before it commits, look at both changes, and only then let them commit. Run only as many sessions as you can review this way.
+Each session's change is still yours to review. Ask each one to wait for you before it commits, look at both changes, and only then let them commit. When two branches change the same lines, Git stops the merge on a **conflict** and marks both versions in the file for you, or Claude, to settle. Run only as many sessions as you can review this way.
 
 In this practice workspace Claude's replies are written in advance. Git, Node.js and the tests really run, on the files in your practice copy, and each worktree is a real Git worktree.
 
@@ -36,6 +36,8 @@ In this practice workspace Claude's replies are written in advance. Git, Node.js
    ```bash
    claude
    ```
+
+   A fresh checkout has only what Git tracks: `.env`, which holds the till's key, and the other files Git ignores don't come along. Tell a session that needs one, or list the file in `.worktreeinclude`.
 
 2. **Keep worktrees out of Git.** Ask Claude to ignore the folder the worktrees will live in, and commit the rule:
 
@@ -49,39 +51,41 @@ In this practice workspace Claude's replies are written in advance. Git, Node.js
    git push
    ```
 
-   Then leave this session with `/exit`, so terminal 1 is free for the first worktree.
+3. **Pick two jobs that won't collide.** Ask Claude which files each of Nadia's two changes would touch, and whether two sessions can make them at once:
 
-3. **Pick two jobs that won't collide.** Open Ade's backlog, `practice/a-1/backlog.md`, in the files tab. Decide which two of its three jobs can run in two sessions at once: two sessions can work at once only on jobs that change different files.
+   ```text
+   The kitchen wants its list one slot to a printed page, and Sam wants GET /api/gift-boxes. Which files would each change touch, and can two sessions make them at once?
+   ```
+
+   Two sessions can work at once only on jobs that change different files and don't need each other's work: otherwise one waits on the other, or undoes it when you merge. Claude also suggests a third session, for the order page's gift boxes. The print view changes `kitchen/` and the endpoint `api/`, and neither needs the other, so they can run at once. The order page would call `GET /api/gift-boxes`, which the other session is still writing, so it has to wait for it. Then leave this session with `/exit`, so terminal 1 is free for the first worktree.
 
 ## Your turn
 
-1. **Start the first session and brief it.** In terminal 1, start a session in a new worktree named `comments-fix`. In your own words, give it its one job, the comment fix; tell it to install the dependencies first, since this is a fresh checkout; and ask it to wait for you before it commits.
-2. **Start the second session beside it.** While the first session works, start the schedule test's session in terminal 2, in a worktree named `schedule-test`, with `claude -w schedule-test`. Brief it the same way: only its job, the install, and the wait.
+1. **Start the first session and brief it.** In terminal 1, start a session in a new worktree named `print-view`. In your own words, give it its one job, the kitchen list printed one slot to a page, and ask it to wait for you before it commits. Claude Code makes `.claude/worktrees/print-view/` on a new branch, `worktree-print-view`, and works there.
+2. **Start the second session beside it.** While the first session works, start the endpoint's session in terminal 2, in a worktree named `gift-boxes`, with `claude -w gift-boxes`. Brief it the same way: only its job, `GET /api/gift-boxes` with each box's contents, price and allergens, and the wait before it commits.
 3. **Compare both changes before either commits.** In the shell tab, list what each session changed in its worktree, then decide whether either changed a file the other one changed:
 
    ```bash
-   git -C .claude/worktrees/comments-fix status --short
+   git -C .claude/worktrees/print-view status --short
    ```
 
-   Your main checkout's `git status` shows neither session's edits: they happen in other folders. Then tell each session to commit, on its own branch.
-4. **Merge both into main and run the tests.** In the shell tab, in your main checkout, merge both branches into `main`, then run `npm test` and press Check:
+   Your main checkout's `git status` shows neither session's edits: they happen in other folders. Their code is in different files, but both added a line at the end of `README.md`, so Git will stop on that file when the second branch merges. Then tell each session to commit, on its own branch.
+4. **Merge both into main and run the tests.** In the shell tab, in your main checkout, merge both branches into `main`:
 
    ```bash
-   git merge worktree-comments-fix
-   git merge --no-edit worktree-schedule-test
+   git merge worktree-print-view
+   git merge --no-edit worktree-gift-boxes
    ```
 
-   The first merge moves `main` forward; the second makes a merge commit, and `--no-edit` keeps Git's message for it. If both jobs had changed the same lines, Git would stop with a conflict here.
-5. **Remove both worktrees.** Leave each session with `/exit`. Claude Code asks whether to keep or remove its worktree: choose to remove it. Removing a worktree deletes its folder and its branch, with any commit on it that `main` doesn't have, so remove one only once its branch is merged. If you kept one, run `git worktree remove <path>` from your main checkout.
+   The first merge moves `main` forward, since it hasn't moved since both worktrees started. The second stops on `README.md`: both branches added a line at its end, in the same place, and Git won't choose between them. The print view's session is done now, so leave it with `/exit` and remove its worktree when Claude Code asks. Removing a worktree deletes its folder and its branch, with any commit on it that `main` doesn't have, so remove one only once its branch is merged. Start Claude Code again in terminal 1, in your main checkout, since a session in a worktree can't change files there, and in your own words ask it to settle the conflict in `README.md` and finish the merge. Then run `npm test` on `main` and press Check.
+5. **Remove the last worktree.** The endpoint's branch is merged too, so leave the second session with `/exit` and choose to remove its worktree. If you kept one, run `git worktree remove <path>` from your main checkout.
 
 ## Check
 
-The lab's check reads four things:
+The lab's check reads two things:
 
-- a committed `.gitignore` at the repository root ignores `.claude/worktrees/`, and nothing else in `.claude/`
-- `main` has both jobs, each made on a branch of its own that split from the other: the comment fix in `src/links.js` and a test that reads `pages/schedule.md`, neither changing the other's file
-- on `main` the tests pass, a link inside an HTML comment is no longer reported, and the schedule test fails when a summer date is missing from the page
-- neither worktree is still there once both branches are merged
+- both changes are merged into `main`: the kitchen list prints one slot to a page, `GET /api/gift-boxes` lists each box with its contents, price and allergens, `README.md` keeps both branches' lines, and `npm test` passes
+- both worktrees are removed once their branches are merged
 
 What the check can't see: that each worktree was a Claude Code session's. The steps watch that while the sessions run, from the lock `claude --worktree` puts on its worktree. Once a worktree is removed, Git keeps no trace of its session, so the check reads what the sessions left in Git instead.
 
@@ -89,7 +93,7 @@ What only you can judge: how many sessions could you really review at once?
 
 ## Try it elsewhere
 
-- **Software:** two bug fixes in different modules of your own project, two worktrees, one merge.
+- **Software:** two bug fixes in different modules of your own project, two worktrees, one merge, and the one file both of them touched.
 - **Workplace:** two people editing different sections of a proposal. What would make their edits collide, and how would you tell before you put them together?
 - **Student:** splitting a group report. Which sections can be written at the same time, and which depend on another's results?
 
@@ -99,8 +103,8 @@ The same moves work in any Git repository with at least one commit:
 
 1. Add `.claude/worktrees/` to the repository's `.gitignore`, commit it, and push it.
 2. Run `claude --worktree <name>`, or `claude -w <name>`, once for each job, each in a terminal of its own. If you haven't run `claude` in that repository before, run it there once and trust the folder first.
-3. List gitignored files a fresh checkout needs, such as a local config file, in a `.worktreeinclude` file at the repository root, so Claude Code copies them into each new worktree. Dependencies still need installing.
-4. Merge each branch from your main checkout. When you leave a session, Claude Code asks whether to keep or remove a worktree with changes or new commits; a clean one it removes by itself, unless you named the session.
+3. List gitignored files a fresh checkout needs, such as `.env`, in a `.worktreeinclude` file at the repository root, so Claude Code copies them into each new worktree. Dependencies still need installing.
+4. Merge each branch from your main checkout. When a merge stops on a conflict, open the file, keep what each branch meant to add, and commit. When you leave a session, Claude Code asks whether to keep or remove a worktree with changes or new commits; a clean one it removes by itself, unless you named the session.
 
 The Desktop app can also run a session in its own worktree, and cloud sessions on the web run in parallel without local worktrees.
 
@@ -111,7 +115,8 @@ The Desktop app can also run a session in its own worktree, and cloud sessions o
 | `claude --worktree <name>` | makes `.claude/worktrees/<name>` on the new branch `worktree-<name>`, from the remote's main branch, and starts the session there | `git worktree list` | an untrusted folder: no worktree is made | [Worktrees](https://code.claude.com/docs/en/worktrees) |
 | `.worktreeinclude` | gitignored files to copy into each new worktree | the file is there in the worktree | dependencies still need installing | [Worktrees](https://code.claude.com/docs/en/worktrees) |
 | `git -C <folder> status --short` | lists the changes in another worktree | each line names one changed file | your main checkout's own `git status` lists none of them | [git status](https://git-scm.com/docs/git-status) |
-| `git merge <branch>` | brings a branch's commits into the branch you are on | `git log --oneline --graph` | both branches changed the same lines: a conflict to resolve | [git merge](https://git-scm.com/docs/git-merge) |
+| `git merge <branch>` | brings a branch's commits into the branch you are on | `git log --oneline --graph` | both branches changed the same lines: the merge stops on a conflict, marked in the file, until you settle it and commit | [git merge](https://git-scm.com/docs/git-merge) |
+| A session in a worktree | edits and runs commands in its own worktree only | its changes show in `git -C <worktree> status --short` | an edit, a command or a `git -C` aimed at the main checkout is refused: change the main checkout yourself, or in a session started there | [Worktrees](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation) |
 | Leaving a session | a worktree with changes or new commits asks keep or remove; a clean one is removed, unless the session is named | `git worktree list` | another session still open in it keeps the worktree | [Worktrees](https://code.claude.com/docs/en/worktrees) |
 
 ## Go further

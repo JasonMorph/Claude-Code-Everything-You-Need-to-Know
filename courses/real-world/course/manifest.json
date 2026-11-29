@@ -270,7 +270,7 @@
       "check": "a-1",
       "folder": "copy",
       "slow": [
-        2
+        0
       ],
       "optional": true
     },

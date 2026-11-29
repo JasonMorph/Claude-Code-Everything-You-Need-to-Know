@@ -1,49 +1,82 @@
-// The a-1 lab's check against the work a Learner may leave in the website
-// repository: the solution's own steps.sh, a second valid route, the near
-// miss that gives one session both jobs, the untouched start, a worktree
-// listing written by hand, and one mistake per item, each played with real
-// git and real `npm test` in a copy laid out as Questerm's practice copy is
-// (the project at the git root, where `claude --worktree` makes
-// .claude/worktrees/).
+// The a-1 lab's check against the work a Learner may leave in the bakery's
+// repository: the solution's own steps.sh, the endpoint merged first with the
+// print view rebased on it, another print rule and endpoint shape with the
+// merges the other way round, the near miss that leaves a worktree behind,
+// Claude's first merge, which keeps one README line, the untouched start, and
+// each way a change goes wrong on main. Each is played with real git and the
+// project's real tests in a copy laid out as Questerm's practice copy is: the
+// project at the git root, where `claude --worktree` makes .claude/worktrees/,
+// the guide's inert names restored.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COURSE, layChecks } from '../tools/lay.mjs';
+import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
-// NODE_TEST_CONTEXT would make the check's own `npm test` runs skip their tests.
+// NODE_TEST_CONTEXT would make the check's own test runs report to this one.
 delete process.env.NODE_TEST_CONTEXT;
 
 const checks = layChecks();
 const { repo, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a1 = await import(pathToFileURL(join(checks, 'lessons/a-1.mjs')).href);
-const [ignores, merged, works, removed] = a1.items;
+const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const [merged, removed] = a1.items;
 
 const START = {};
-const OWN = 'practice-template/lessons/a-1/project';
-const walk = (rel = '') => {
-  for (const e of readdirSync(join(COURSE, OWN, rel), { withFileTypes: true })) {
+const walk = (dir, rel = '', as = '') => {
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
-    if (e.isDirectory()) walk(r);
-    else START[r] = readFileSync(join(COURSE, OWN, r), 'utf8');
+    const a = as ? `${as}/${RESTORE[e.name] ?? e.name}` : (RESTORE[e.name] ?? e.name);
+    if (e.isDirectory()) walk(dir, r, a);
+    else START[a] = readFileSync(join(dir, r), 'utf8');
   }
 };
-walk();
+walk(join(COURSE, 'practice-template/lessons/a-1/project'));
+
 const SOLUTION = join(COURSE, 'solutions/a-1');
 const solution = (p) => readFileSync(join(SOLUTION, p), 'utf8');
-const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
-const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
+const ENV = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_EDITOR: 'true' };
+const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: ENV, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+// A merge or rebase that may stop on a conflict: its exit code.
+const tryGit = (dir, ...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: ENV }).status;
 const wt = (dir, name) => join(dir, '.claude/worktrees', name);
+
+const swap = (source, from, to) => {
+  assert.ok(source.includes(from), `the file has ${from}`);
+  return source.replace(from, to);
+};
+
+// The line each session adds to the end of README.md, and the README that
+// keeps both.
+const PRINT_LINE = 'To print the kitchen list, build it with `npm run kitchen` and print `kitchen/index.html`: the totals come first, then each slot on a page of its own.';
+const BOXES_LINE = '`GET /api/gift-boxes` lists the gift boxes, each with its contents, its price in pence and its allergens.';
+const BOTH = solution('README.md');
+const readmeWith = (...added) => `${START['README.md']}${added.map((l) => `\n${l}\n`).join('')}`;
+
+const PRINT = (files = {}) => ({
+  'kitchen/list.js': solution('kitchen/list.js'),
+  'kitchen/style.css': solution('kitchen/style.css'),
+  'test/kitchen.test.js': solution('test/kitchen.test.js'),
+  'README.md': readmeWith(PRINT_LINE),
+  ...files,
+});
+const BOXES = (files = {}) => ({
+  'api/gift-boxes.js': solution('api/gift-boxes.js'),
+  'api/index.js': solution('api/index.js'),
+  'test/gift-boxes-api.test.js': solution('test/gift-boxes-api.test.js'),
+  'README.md': readmeWith(BOXES_LINE),
+  ...files,
+});
 
 const made = [];
 test.after(() => {
   for (const d of made) rmSync(d, { recursive: true, force: true });
 });
 
-/** A fresh practice copy at its first commit, with the lab's own .gitignore. */
+/** A fresh practice copy at its first commit, on main. */
 function start() {
   const dir = repo(START);
   made.push(dir);
@@ -53,14 +86,14 @@ function start() {
   return dir;
 }
 
-/** Step 1's commit: the worktrees folder ignored at the root. */
-function ignore(dir, rule = '.claude/worktrees/\n') {
-  write(dir, { '.gitignore': `${START['.gitignore']}${rule}` });
+/** W2's commit: the worktrees folder ignored at the root. */
+function ignore(dir) {
+  write(dir, { '.gitignore': `${START['.gitignore']}.claude/worktrees/\n` });
   git(dir, 'add', ':/.gitignore');
   git(dir, 'commit', '-q', '-m', 'Ignore Claude Code worktrees');
 }
 
-/** A worktree as `claude --worktree <name>` makes it, with `files` written and committed there. */
+/** A worktree as `claude --worktree <name>` makes it, with `files` written and, given a message, committed there. */
 function job(dir, name, files, message) {
   git(dir, 'worktree', 'add', '-q', '-b', `worktree-${name}`, wt(dir, name));
   write(wt(dir, name), files);
@@ -70,8 +103,28 @@ function job(dir, name, files, message) {
   }
 }
 
-const COMMENTS = () => ({ 'src/links.js': solution('src/links.js'), 'test/links.test.js': solution('test/links.test.js') });
-const SCHEDULE = () => ({ 'test/schedule.test.js': solution('test/schedule.test.js') });
+/** Both sessions' work committed on their branches, from a copy whose .gitignore lists the worktrees. */
+function bothJobs(print = PRINT(), boxes = BOXES()) {
+  const dir = start();
+  ignore(dir);
+  job(dir, 'print-view', print, 'Print the kitchen list one slot to a page');
+  job(dir, 'gift-boxes', boxes, 'List the gift boxes at GET /api/gift-boxes');
+  return dir;
+}
+
+/** The Steps' merges: the print view moves main forward, the endpoint's stops on README.md, settled as `readme`. */
+function mergeBoth(dir, readme = BOTH) {
+  git(dir, 'merge', '-q', 'worktree-print-view');
+  assert.equal(tryGit(dir, 'merge', '-q', '--no-edit', 'worktree-gift-boxes'), 1, 'the second merge stops on README.md');
+  write(dir, { 'README.md': readme });
+  git(dir, 'add', 'README.md');
+  git(dir, 'commit', '-q', '--no-edit');
+}
+
+const removeBoth = (dir) => {
+  git(dir, 'worktree', 'remove', wt(dir, 'print-view'));
+  git(dir, 'worktree', 'remove', wt(dir, 'gift-boxes'));
+};
 
 const passes = (dir, items = a1.items) => {
   const r = openRepo(dir);
@@ -83,189 +136,169 @@ const says = (item, dir, re) => {
   assert.match(got, re);
 };
 
+/** The Canonical merges, then `files` written over main and committed. */
+function mainWith(files) {
+  const dir = bothJobs();
+  mergeBoth(dir);
+  removeBoth(dir);
+  write(dir, files);
+  git(dir, 'commit', '-q', '-am', 'Change main');
+  return dir;
+}
+
 test('the solution, its steps.sh run as written, passes every item', () => {
   const dir = start();
-  execFileSync('sh', [join(SOLUTION, 'steps.sh')], { cwd: dir, env: { ...ENV, SOLUTION }, encoding: 'utf8' });
+  execFileSync('sh', [join(SOLUTION, 'steps.sh')], { cwd: dir, env: { ...ENV, SOLUTION }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   passes(dir);
-  // The merge kept both jobs' commits on their own lines, under one merge.
-  assert.match(git(dir, 'log', '-1', '--format=%s'), /^Merge branch 'worktree-schedule-test'/);
+  // The endpoint's merge is a merge commit, its conflict settled with both lines.
+  assert.match(git(dir, 'log', '-1', '--format=%s'), /^Merge branch 'worktree-gift-boxes'/);
   assert.equal(git(dir, 'status', '--porcelain'), '');
+  assert.equal(readFileSync(join(dir, 'README.md'), 'utf8'), BOTH);
 });
 
-test('valid B: the other merge order, a test of its own naming the dates another way, a comment fix of its own, and Keep then git worktree remove, pass', () => {
-  const dir = start();
-  ignore(dir);
-  job(dir, 'comments-fix', {
-    'src/links.js': START['src/links.js'].replace(
-      "markdown.split('\\n').forEach((line, i) => {",
-      "let inComment = false;\n  markdown.split('\\n').forEach((line, i) => {\n    let kept = '';\n    let rest = line;\n    while (rest) {\n      if (inComment) {\n        const end = rest.indexOf('-->');\n        if (end < 0) rest = '';\n        else { inComment = false; rest = rest.slice(end + 3); }\n      } else {\n        const at = rest.indexOf('<!--');\n        if (at < 0) { kept += rest; rest = ''; }\n        else { kept += rest.slice(0, at); inComment = true; rest = rest.slice(at + 4); }\n      }\n    }\n    line = kept;",
-    ),
-    'test/comments.test.js': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { findLinks } from '../src/links.js';\n\ntest('a commented-out link is not a link', () => {\n  assert.deepEqual(findLinks('<!-- [x](x.md) -->\\n[y](y.md)\\n'), [{ text: 'y', target: 'y.md', line: 2 }]);\n});\n",
-  }, 'Ignore links in HTML comments');
-  job(dir, 'schedule-test', {
-    'test/summer-dates.test.js': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\n\ntest('the schedule lists every summer Saturday', () => {\n  const text = readFileSync('pages/schedule.md', 'utf8');\n  for (const d of ['12 June', '10 July', '14 August']) assert.ok(text.includes(d), d);\n});\n",
-  }, 'Test the summer dates');
-  git(dir, 'merge', '-q', 'worktree-schedule-test');
-  git(dir, 'merge', '-q', '--no-edit', 'worktree-comments-fix');
-  git(dir, 'worktree', 'remove', wt(dir, 'comments-fix'));
-  git(dir, 'worktree', 'remove', wt(dir, 'schedule-test'));
+test('valid: the endpoint merged first and the print view rebased on it, its README conflict settled in the rebase, pass', () => {
+  const dir = bothJobs();
+  git(dir, 'merge', '-q', 'worktree-gift-boxes');
+  assert.equal(tryGit(wt(dir, 'print-view'), 'rebase', 'main'), 1, 'the rebase stops on README.md');
+  write(wt(dir, 'print-view'), { 'README.md': readmeWith(BOXES_LINE, PRINT_LINE) });
+  git(wt(dir, 'print-view'), 'add', 'README.md');
+  git(wt(dir, 'print-view'), 'rebase', '--continue');
+  git(dir, 'merge', '-q', 'worktree-print-view');
+  removeBoth(dir);
+  // One line of history: the check doesn't ask for a merge commit.
+  assert.equal(git(dir, 'rev-list', '--min-parents=2', '--count', 'HEAD'), '0');
   passes(dir);
 });
 
-test('before the worktrees are removed, items 0 to 2 pass and the cleanup item names each worktree, and a running session in it', () => {
-  const dir = start();
-  ignore(dir);
-  job(dir, 'comments-fix', COMMENTS(), 'Skip links inside HTML comments');
-  job(dir, 'schedule-test', SCHEDULE(), 'Test the schedule dates');
-  git(dir, 'merge', '-q', 'worktree-comments-fix');
-  git(dir, 'merge', '-q', '--no-edit', 'worktree-schedule-test');
-  passes(dir, [ignores, merged, works]);
-  says(removed, dir, /`\.claude\/worktrees\/comments-fix` is still there: run `git worktree remove \.claude\/worktrees\/comments-fix`.*schedule-test/s);
-  git(dir, 'worktree', 'lock', '--reason', 'claude session schedule-test (pid 7 start 2027-05-28T09:00:00.000Z)', wt(dir, 'schedule-test'));
-  says(removed, dir, /schedule-test` is still there, and the Claude Code session in it is still running: run `\/exit`/);
+test('valid: a print rule on the sections alone, an endpoint of another shape, the merges the other way round and both lines in either order, pass', () => {
+  const style = swap(START['kitchen/style.css'], '@media print {\n  body {\n    margin: 0;\n  }\n}', '@media print {\n  body {\n    margin: 0;\n  }\n\n  section + section {\n    page-break-before: always;\n  }\n}');
+  const handler = "import { allergensOf, priceOf } from '../lib/menu.js';\nimport { readMenu } from './store.js';\n\nexport async function giftBoxes() {\n  const menu = await readMenu();\n  const boxes = menu.items.filter((i) => i.section === 'Gift boxes').map((b) => ({ name: b.name, price: priceOf(menu, b.id), contents: b.contains.map((p) => ({ name: menu.items.find((i) => i.id === p.id).name, quantity: p.quantity })), allergens: [...allergensOf(menu, b.id)].sort() }));\n  return { status: 200, body: { boxes } };\n}\n";
+  const index = swap(swap(START['api/index.js'], "import { stockReport } from './stock.js';\n", "import { stockReport } from './stock.js';\nimport { giftBoxes } from './boxes.js';\n"), "  'GET /api/days': listDays,\n", "  'GET /api/gift-boxes': giftBoxes,\n  'GET /api/days': listDays,\n");
+  const dir = bothJobs(
+    { 'kitchen/style.css': style, 'README.md': readmeWith('Printing `kitchen/index.html` puts each slot on its own page.') },
+    { 'api/boxes.js': handler, 'api/index.js': index, 'README.md': readmeWith('Sam: `GET /api/gift-boxes` gives every gift box.') },
+  );
+  git(dir, 'merge', '-q', 'worktree-gift-boxes');
+  assert.equal(tryGit(dir, 'merge', '-q', '--no-edit', 'worktree-print-view'), 1);
+  write(dir, { 'README.md': readmeWith('Sam: `GET /api/gift-boxes` gives every gift box.', 'Printing `kitchen/index.html` puts each slot on its own page.') });
+  git(dir, 'add', 'README.md');
+  git(dir, 'commit', '-q', '--no-edit');
+  git(dir, 'worktree', 'remove', wt(dir, 'gift-boxes'));
+  git(dir, 'worktree', 'remove', wt(dir, 'print-view'));
+  passes(dir);
 });
 
-test('the near miss: one session given both jobs fails, as one commit or as two on one line of history', () => {
-  const one = start();
-  ignore(one);
-  job(one, 'comments-fix', { ...COMMENTS(), ...SCHEDULE() }, 'Fix the comment links and write the schedule test');
-  git(one, 'merge', '-q', 'worktree-comments-fix');
-  git(one, 'worktree', 'remove', wt(one, 'comments-fix'));
-  says(merged, one, /One commit, [0-9a-f]{7}, holds both jobs/);
-  says(removed, one, /Merge both branches into `main` before you remove either worktree/);
-
-  const line = start();
-  ignore(line);
-  job(line, 'comments-fix', COMMENTS(), 'Skip links inside HTML comments');
-  write(wt(line, 'comments-fix'), SCHEDULE());
-  git(wt(line, 'comments-fix'), 'add', '-A');
-  git(wt(line, 'comments-fix'), 'commit', '-q', '-m', 'Test the schedule dates');
-  git(line, 'merge', '-q', 'worktree-comments-fix');
-  says(merged, line, /the schedule test was made on top of the comment fix, one after the other on one line of history/);
+test('valid: CRLF line ends in the stylesheet and README.md pass', () => {
+  const dir = mainWith({ 'kitchen/style.css': solution('kitchen/style.css').replace(/\n/g, '\r\n'), 'README.md': BOTH.replace(/\n/g, '\r\n') });
+  passes(dir);
 });
 
-test('the untouched start fails every item, and a worktree listing written by hand changes nothing', () => {
-  const dir = start();
-  says(ignores, dir, /\.claude\/worktrees\//);
-  says(merged, dir, /`main` has no commit that changes `src\/links\.js` yet\. Start the comment fix's session with `claude --worktree comments-fix`/);
-  says(works, dir, /no commit that changes `src\/links\.js`/);
-  says(removed, dir, /Merge both branches/);
-  // The guide's own a-1 took this file as evidence.
-  write(dir, {
-    '.practice/a-1-worktrees.txt': `worktree ${dir}\nHEAD ${git(dir, 'rev-parse', 'HEAD')}\nbranch refs/heads/main\n\nworktree ${dir}/.claude/worktrees/comments-fix\nHEAD ${'1'.repeat(40)}\nbranch refs/heads/worktree-comments-fix\n\nworktree ${dir}/.claude/worktrees/schedule-test\nHEAD ${'2'.repeat(40)}\nbranch refs/heads/worktree-schedule-test\n`,
-  });
-  for (const i of [merged, works, removed]) assert.notEqual(i.check(openRepo(dir)), true, i.text);
-});
-
-test('item 0: a rule only in .git/info/exclude, one left uncommitted, and one that hides the shared settings each fail', () => {
-  const exclude = start();
-  write(exclude, { '.git/info/exclude': '.practice/\n.claude/worktrees/\n' });
-  says(ignores, exclude, /exclude/);
-
-  const loose = start();
-  write(loose, { '.gitignore': `${START['.gitignore']}.claude/worktrees/\n` });
-  says(ignores, loose, /commit/);
-
-  const wide = start();
-  ignore(wide, '.claude/\n');
-  says(ignores, wide, /would hide the settings you share with your team/);
-});
-
-test('item 1: a branch not merged, or not yet committed, is named with what to do', () => {
-  const dir = start();
-  ignore(dir);
-  job(dir, 'comments-fix', COMMENTS(), 'Skip links inside HTML comments');
-  job(dir, 'schedule-test', SCHEDULE());
-  git(dir, 'merge', '-q', 'worktree-comments-fix');
-  says(merged, dir, /`worktree-schedule-test` has no commit of its own\. Once you've compared both diffs, tell the session in `\.claude\/worktrees\/schedule-test` to commit/);
-  git(wt(dir, 'schedule-test'), 'add', '-A');
-  git(wt(dir, 'schedule-test'), 'commit', '-q', '-m', 'Test the schedule dates');
-  says(merged, dir, /it is on `worktree-schedule-test`, which isn't merged\. From your main checkout, run `git merge worktree-schedule-test`/);
-  git(dir, 'merge', '-q', '--no-edit', 'worktree-schedule-test');
+test('the near miss: both merged but a worktree left behind fails the worktrees item, by name, and a running session in it by its /exit', () => {
+  const dir = bothJobs();
+  mergeBoth(dir);
+  git(dir, 'worktree', 'remove', wt(dir, 'print-view'));
   passes(dir, [merged]);
+  says(removed, dir, /^`\.claude\/worktrees\/gift-boxes` is still there: run `git worktree remove \.claude\/worktrees\/gift-boxes` from your main checkout\.$/);
+  git(dir, 'worktree', 'lock', '--reason', 'claude session gift-boxes (pid 7 start 2026-12-05T09:00:00.000Z)', wt(dir, 'gift-boxes'));
+  says(removed, dir, /gift-boxes` is still there, and the Claude Code session in it is still running: run `\/exit` in that session and choose to remove the worktree/);
+  rmSync(wt(dir, 'gift-boxes'), { recursive: true, force: true });
+  git(dir, 'worktree', 'unlock', wt(dir, 'gift-boxes'));
+  says(removed, dir, /whose folder is gone: run `git worktree prune`/);
+  git(dir, 'worktree', 'prune');
+  passes(dir, [removed]);
 });
 
-test("item 1: a job's commit that also changes the other job's file fails", () => {
+test("Claude's first merge, which keeps only the endpoint's README line, fails on the print view's line, and putting it back passes", () => {
+  const dir = bothJobs();
+  mergeBoth(dir, readmeWith(BOXES_LINE));
+  removeBoth(dir);
+  says(merged, dir, /^`README\.md` on `main` has lost the line the print view's commit [0-9a-f]{7} added: "To print the kitchen list, build it with `npm run kitchen` and print `kitchen\/index\.html`: the totals come first, the\.\.\."\. Both branches added a line at its end, and when that conflict was settled only one was kept/);
+  passes(dir, [removed]);
+  write(dir, { 'README.md': BOTH });
+  git(dir, 'commit', '-q', '-am', 'Keep the print view line in README.md');
+  passes(dir);
+});
+
+test('the untouched start fails both items with their pointers, and its own tests pass', () => {
+  const dir = start();
+  says(merged, dir, /^`main` has no commit that changes `kitchen\/style\.css` or `kitchen\/list\.js` yet, so the print view isn't in it\. Start the print view's session with `claude --worktree print-view`, give it its job \(Your turn step 1\)/);
+  says(removed, dir, /^Merge both branches into `main` before you remove either worktree/);
+  assert.equal(spawnSync('npm', ['test', '--silent'], { cwd: dir, encoding: 'utf8', env: ENV }).status, 0);
+});
+
+test('a branch not committed yet, then not merged, then a merge stopped on its conflict, is named with what to do', () => {
   const dir = start();
   ignore(dir);
-  job(dir, 'comments-fix', COMMENTS(), 'Skip links inside HTML comments');
-  job(dir, 'schedule-test', { ...SCHEDULE(), 'src/links.js': `${START['src/links.js']}// touched\n` }, 'Test the schedule dates');
-  git(dir, 'merge', '-q', 'worktree-comments-fix');
-  // The two edits to src/links.js conflict; the Learner keeps the fix.
-  try {
-    git(dir, 'merge', '-q', '--no-edit', 'worktree-schedule-test');
-  } catch {
-    write(dir, { 'src/links.js': solution('src/links.js') });
-    git(dir, 'add', 'src/links.js');
-    git(dir, 'commit', '-q', '--no-edit');
-  }
-  says(merged, dir, /One commit, [0-9a-f]{7}, holds both jobs|also changes `src\/links\.js`, the comment fix's file/);
+  job(dir, 'print-view', PRINT(), 'Print the kitchen list one slot to a page');
+  job(dir, 'gift-boxes', BOXES());
+  git(dir, 'merge', '-q', 'worktree-print-view');
+  says(merged, dir, /^`main` has no commit that changes `api\/` yet, so the gift-box endpoint isn't in it, and `worktree-gift-boxes` has no commit of its own\. Once you've compared both changes, tell the session in `\.claude\/worktrees\/gift-boxes` to commit \(Your turn step 3\)/);
+  git(wt(dir, 'gift-boxes'), 'add', '-A');
+  git(wt(dir, 'gift-boxes'), 'commit', '-q', '-m', 'List the gift boxes');
+  says(merged, dir, /^`worktree-gift-boxes` has a commit that `main` doesn't have, so the gift-box endpoint isn't all in `main` yet\. From your main checkout, run `git merge --no-edit worktree-gift-boxes`/);
+  says(removed, dir, /^Merge both branches into `main` before you remove either worktree/);
+  assert.equal(tryGit(dir, 'merge', '-q', '--no-edit', 'worktree-gift-boxes'), 1);
+  says(merged, dir, /^The merge into `main` isn't finished: `README\.md` still has a conflict, from line \d+\. Settle it, keeping what each branch added, then commit/);
 });
 
-test('item 2: a schedule test of one date, a fix for one-line comments only, and a fix that hides every link after a comment each fail', () => {
-  const play = (comments, schedule) => {
-    const dir = start();
-    ignore(dir);
-    job(dir, 'comments-fix', comments, 'Skip links inside HTML comments');
-    job(dir, 'schedule-test', schedule, 'Test the schedule dates');
-    git(dir, 'merge', '-q', 'worktree-comments-fix');
-    git(dir, 'merge', '-q', '--no-edit', 'worktree-schedule-test');
+test('a print view with no page break, one only on screen, one on every other slot, and one inside each slot each fail, naming the slot', () => {
+  const play = (style, list = solution('kitchen/list.js')) => {
+    const dir = bothJobs(PRINT({ 'kitchen/style.css': style, 'kitchen/list.js': list, 'test/kitchen.test.js': START['test/kitchen.test.js'] }));
+    mergeBoth(dir);
+    removeBoth(dir);
     return dir;
   };
-  const oneDate = play(COMMENTS(), { 'test/schedule.test.js': solution('test/schedule.test.js').replace("'Sat 12 June', 'Sat 10 July', 'Sat 14 August'", "'Sat 12 June'") });
-  says(works, oneDate, /With Sat 10 July or Sat 14 August taken out of `pages\/schedule\.md`, the tests still pass/);
-  passes(oneDate, [merged]);
-
-  const oneLine = play(
-    {
-      'src/links.js': START['src/links.js'].replace("const prose = line.replace(/`[^`]*`/g, '');", "const prose = line.replace(/`[^`]*`/g, '').replace(/<!--.*?-->/g, '');"),
-      'test/links.test.js': solution('test/links.test.js').replace(/test\('skips links inside HTML comments[\s\S]*?\n\}\);\n\n/, ''),
-    },
-    SCHEDULE(),
-  );
-  says(works, oneLine, /still reports `draft\.md`, inside an HTML comment/);
-
-  const greedy = play(
-    {
-      'src/links.js': solution('src/links.js').replace('/<!--[\\s\\S]*?-->/g', '/<!--[\\s\\S]*-->/g'),
-      'test/links.test.js': START['test/links.test.js'],
-    },
-    SCHEDULE(),
-  );
-  says(works, greedy, /no longer reports `between\.md` and `gone\.md`, broken links outside any comment/);
-  const hides = play(
-    {
-      'src/links.js': solution('src/links.js').replace('/<!--[\\s\\S]*?-->/g', '/<!--[\\s\\S]*/g'),
-      'test/links.test.js': START['test/links.test.js'],
-    },
-    SCHEDULE(),
-  );
-  says(works, hides, /no longer reports `between\.md` and `gone\.md` and `after\.md`/);
+  const media = '@media print {\n  body {\n    margin: 0;\n  }\n}';
+  const none = play(START['kitchen/style.css']);
+  says(merged, none, /^When the kitchen list is printed, the 07:15 slot doesn't start a page of its own: it shares one with the 07:00 slot\. `kitchen\/style\.css`'s print styles, from line 44, have no page break\./);
+  const screen = play(swap(START['kitchen/style.css'], media, `${media}\n\n@media screen {\n  .slot {\n    break-before: page;\n  }\n}`));
+  says(merged, screen, /the 07:15 slot doesn't start a page of its own/);
+  const odd = play(swap(START['kitchen/style.css'], media, '@media print {\n  .slot:nth-of-type(odd) {\n    break-before: page;\n  }\n}'));
+  says(merged, odd, /the 07:15 slot doesn't start a page of its own: it shares one with the 07:00 slot\. The print styles break the page elsewhere \(`kitchen\/style\.css`, line 45\), but not there/);
+  const orders = play(swap(START['kitchen/style.css'], media, '@media print {\n  .order {\n    break-before: page;\n  }\n}'));
+  says(merged, orders, /the 07:15 slot doesn't start a page of its own/);
+  // A later rule that takes the break back off wins the cascade.
+  const undone = play(`${solution('kitchen/style.css')}\n@media print {\n  section.slot {\n    break-before: auto;\n  }\n}\n`);
+  says(merged, undone, /the 07:15 slot doesn't start a page of its own/);
 });
 
-test('item 2: tests that fail on main fail it', () => {
-  const dir = start();
-  ignore(dir);
-  job(dir, 'comments-fix', { 'src/links.js': solution('src/links.js'), 'test/links.test.js': solution('test/links.test.js').replace("['setup.md', 2], ['rules.md', 6]", "['setup.md', 3]") }, 'Skip links inside HTML comments');
-  job(dir, 'schedule-test', SCHEDULE(), 'Test the schedule dates');
-  git(dir, 'merge', '-q', 'worktree-comments-fix');
-  git(dir, 'merge', '-q', '--no-edit', 'worktree-schedule-test');
-  says(works, dir, /`npm test` fails on `main`/);
+test('an endpoint that throws, answers 404, gives the price in pounds or wrong, loses an allergen or a pastry, or lists every item, each fails by its hint', () => {
+  const play = (files) => {
+    const dir = bothJobs(PRINT(), BOXES({ 'test/gift-boxes-api.test.js': "import { test } from 'node:test';\ntest('placeholder', () => {});\n", ...files }));
+    mergeBoth(dir);
+    removeBoth(dir);
+    return dir;
+  };
+  const handler = solution('api/gift-boxes.js');
+  says(merged, play({ 'api/gift-boxes.js': swap(handler, '  const menu = await readMenu();', "  throw new Error('no boxes today');") }), /throws: no boxes today/);
+  says(merged, play({ 'api/index.js': START['api/index.js'] }), /answers 404 for `GET \/api\/gift-boxes`: no route in `ROUTES` sends it to a handler/);
+  says(merged, play({ 'api/gift-boxes.js': swap(handler, 'price: priceOf(menu, box.id),', "price: '£15.10',") }), /gives the Pastry gift box's price as "£15\.10"\. Prices are whole pence/);
+  says(merged, play({ 'api/gift-boxes.js': swap(handler, 'price: priceOf(menu, box.id),', 'price: 1500,') }), /price as 1500, but its contents cost 1510 pence/);
+  says(merged, play({ 'api/gift-boxes.js': swap(handler, 'allergens: allergensOf(menu, box.id),', "allergens: allergensOf(menu, box.id).filter((a) => a !== 'soya'),") }), /allergens as "gluten \(wheat\), milk, eggs, tree nuts \(almonds\)"\. A box has every allergen of everything inside it: gluten \(wheat\), milk, eggs, soya, tree nuts \(almonds\)/);
+  says(merged, play({ 'api/gift-boxes.js': swap(handler, 'contains: box.contains.map(', 'contains: box.contains.slice(1).map(') }), /doesn't give the Pastry gift box's contents as `menu\.json` has them, each with its quantity: 2 × Butter croissant, 2 × Pain au chocolat, 1 × Morning bun, 1 × Cardamom knot/);
+  says(merged, play({ 'api/gift-boxes.js': swap(swap(handler, '.filter((item) => item.contains)', '.filter(() => true)'), 'contains: box.contains.map(', 'contains: (box.contains ?? []).map(') }), /also lists "Juniper sourdough", which isn't a gift box/);
 });
 
-test("the prepared files hold Ade's premise: the checker reports the two links in comments, the tests pass, and the backlog names each job's files", () => {
-  const dir = start();
-  const run = spawnSync('node', ['src/cli.js', 'pages'], { cwd: dir, encoding: 'utf8' });
-  assert.equal(run.status, 1);
-  assert.deepEqual(run.stdout.trim().split('\n'), ['august.md:3: broken link to august-directions.md', 'schedule.md:1: broken link to book-summer.md', '2 broken link(s)']);
-  assert.equal(spawnSync('npm', ['test', '--silent'], { cwd: dir, encoding: 'utf8' }).status, 0);
-  const backlog = START['practice/a-1/backlog.md'];
-  for (const file of ['src/links.js', 'test/links.test.js', 'src/check-links.js', 'pages/schedule.md']) assert.ok(backlog.includes(`\`${file}\``), file);
+test('tests that fail on main, an uncommitted change, and the check run in a worktree each fail by their hint', () => {
+  const failing = bothJobs(PRINT({ 'test/kitchen.test.js': swap(solution('test/kitchen.test.js'), '/g).length, 16);', '/g).length, 15);') }));
+  mergeBoth(failing);
+  removeBoth(failing);
+  says(merged, failing, /^`npm test` fails on `main` with both changes in: "the printed list gives each slot a page of its own, after the totals"/);
+
+  const loose = bothJobs();
+  mergeBoth(loose);
+  removeBoth(loose);
+  write(loose, { 'README.md': `${BOTH}\nOne more line.\n` });
+  says(merged, loose, /^`README\.md` has changes that aren't committed on `main`/);
+
+  const inside = bothJobs();
+  says(merged, wt(inside, 'gift-boxes'), /^This is a worktree, `.*\.claude\/worktrees\/gift-boxes`\. Run the check from your main checkout/);
 });
 
-test('the guide capstone check imports still resolve: ignoresWorktrees and mergedWorktrees', () => {
-  assert.equal(a1.ignoresWorktrees, ignores);
-  const item = a1.mergedWorktrees('.practice/x.txt', { anywhere: true });
-  assert.equal(typeof item.check, 'function');
-  assert.match(item.text, /lists two worktrees of this repository/);
+test("the start holds Nadia's premise: the kitchen list prints every slot on one run of pages, there is no gift-box endpoint, and README.md ends where both sessions add their line", () => {
+  assert.doesNotMatch(START['kitchen/style.css'], /break-(before|after)/);
+  assert.doesNotMatch(START['api/index.js'], /gift-boxes/);
+  assert.match(START['README.md'], /`GO-NO-GO\.md` records what opened on Friday 4 December and what was held\.\n$/);
+  assert.doesNotMatch(START['.gitignore'], /\.claude/);
+  assert.equal(START['.gitignore'].split('\n')[0], '.practice/');
 });
