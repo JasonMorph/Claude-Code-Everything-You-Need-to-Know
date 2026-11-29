@@ -96,7 +96,7 @@ test("the near miss: the rules are right, but Theo's shifts stay in CLAUDE.md fo
 
 test("the untouched start fails each item with its pointer", () => {
   const r = copy();
-  says(rules, r, /^There's no `CLAUDE\.md` yet\. Run `\/init`/);
+  says(rules, r, /^There's no `CLAUDE\.md` in the project's folder\. Save one with only the rules that hold every week, from `notes\/this-week\.md`\.$/);
   says(scoped, r, /^There's no rule in `\.claude\/rules\/` yet/);
   says(total, r, /^`menu\.json` has no paper bag in `extras` yet/);
 });

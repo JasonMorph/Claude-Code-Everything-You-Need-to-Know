@@ -74,7 +74,7 @@ export const memoryRules = {
   text: '`CLAUDE.md` holds the rule that prices are whole pence and the rule that allergens come from `menu.json`, and no special or shift',
   check(repo) {
     const text = repo.read(MEMORY);
-    if (text === null) return `There's no \`${MEMORY}\` yet. Run \`/init\` for a draft, then keep only the rules that hold every week, from \`${NOTES}\`.`;
+    if (text === null) return `There's no \`${MEMORY}\` in the project's folder. Save one with only the rules that hold every week, from \`${NOTES}\`.`;
     const lines = linesOf(text).filter((l) => l.line.trim() && !/^\s*#/.test(l.line));
     if (!lines.some((l) => pence(l.line))) {
       const other = elsewhere(repo, pence);
