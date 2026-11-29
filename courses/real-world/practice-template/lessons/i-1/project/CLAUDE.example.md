@@ -1,0 +1,14 @@
+# Juniper Street Bakery
+
+The bakery's website (`website/`), the back office Theo uses on the counter's tablet (`back-office/`), and the request handlers the back office calls (`api/`), which keep their data in `data/`.
+
+## Rules
+
+- Prices are whole pence everywhere: 520 means £5.20. Never write a price as a decimal. Only `formatPrice` in `lib/menu.js` turns pence into pounds, for people to read.
+- Allergens come from `menu.json`, which comes from Nadia's recipe sheet, `brief/recipe-sheet.md`. Never type an allergen anywhere else, and never add an item without its allergens.
+- Run `npm test` before you say a change is done.
+
+## Commands
+
+- `npm test` runs every test.
+- `npm run preview` serves the project. The website is at `/website/`, the back office at `/back-office/`.

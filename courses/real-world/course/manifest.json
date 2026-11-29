@@ -111,7 +111,9 @@
       "steps": "course/steps/i-1.md",
       "check": "i-1",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        3
+      ]
     },
     {
       "id": "i-4",

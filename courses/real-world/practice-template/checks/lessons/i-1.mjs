@@ -1,25 +1,35 @@
 // @ts-check
-// Turn a repeated job into a skill (Fix-It, Intermediate lesson 2). The
-// check reads the attendee-guide skill the Learner keeps in
-// fixit/.claude/skills/: its description, tried against four requests by
-// the rule Questerm's Skill match uses, and its steps, for the rule that
-// settles March's limit; the March guide the skill wrote, and that it was
-// saved after the skill last changed; and the line in fixit/KIT.md that
-// says how to run it. Which Skill call wrote the guide is the host's to
-// record (a record no Check reads yet), so the guide's content and its
-// time are all this check reads of it.
-import { statSync } from 'node:fs';
+// Turn a repeated job into a skill (the real-world course, Intermediate
+// lesson 2). The check reads the add-menu-item skill the Learner keeps in
+// .claude/skills/: its description, tried against two requests by the rule
+// Questerm's Skill match uses, "add the chestnut loaf", which should load it,
+// and "fix the order total", which shouldn't; the chestnut loaf in menu.json,
+// at 460 with the recipe sheet's allergens; the loaf's label as
+// back-office/labels.js prints it from menu.json; and a test that names the
+// loaf, with the project's tests run as `npm test` runs them. Which Skill
+// call added the loaf is the host's to record, so the files are all this
+// check reads.
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { flag, frontmatter } from '../frontmatter.mjs';
-import { claims, quote } from './fixit-claims.mjs';
+import { quote, untouched } from './bakery.mjs';
+import { runNodeTests } from './node-tests.mjs';
 /** @import { Item } from './index.mjs' */
+/** @import { Repo } from '../repo.mjs' */
 
 export const title = 'Turn a repeated job into a skill';
 
-export const SKILL = 'fixit/.claude/skills/attendee-guide/SKILL.md';
-export const GUIDE = 'fixit/march/attendee-guide.md';
-export const KIT = 'fixit/KIT.md';
-const NAME = 'attendee-guide';
+export const SKILL = '.claude/skills/add-menu-item/SKILL.md';
+export const MENU = 'menu.json';
+export const SHEET = 'brief/recipe-sheet.md';
+const NAME = 'add-menu-item';
+const LOAF = 'chestnut-loaf';
+// The chestnut loaf as line 15 of the recipe sheet gives it, and as Nadia
+// says it keeps.
+const SHEET_LINE = 15;
+const PRICE = 460;
+const ALLERGENS = ['gluten (wheat)', 'milk'];
+const KEEPS = 3;
 
 // A description's words as Questerm's Skill match folds them: lower case,
 // an apostrophe inside a word dropped, split on anything but letters and
@@ -52,8 +62,8 @@ const meets = (want, got) => want === got || (want.length >= 5 && /^\p{L}+$/u.te
 // Negation: a negation word up to three words before a term, as in every
 // rubric; and, in a description, the rest of a clause after "not for",
 // "never for", "don't use" or "do not use", or a whole clause that starts
-// with a negation word, so "Not for volunteer rotas, internal briefs or
-// meeting notes" rules out all three.
+// with a negation word, so "Not for changing a price or fixing an order
+// total" rules out both.
 const NEGATIONS = new Set(['dont', 'not', 'never', 'without', 'no']);
 const CUES = [['not', 'for'], ['never', 'for'], ['dont', 'use'], ['do', 'not', 'use'], ['never', 'use']];
 /** @param {string[]} tokens */
@@ -63,7 +73,7 @@ function negatedFrom(tokens) {
   return Infinity;
 }
 
-/** @param {{ raw: string, tokens: string[] }[]} clauses @param {readonly string[]} terms */
+/** The first clause with a term in it that nothing negates, or null. @param {{ raw: string, tokens: string[] }[]} clauses @param {readonly string[]} terms */
 function positive(clauses, terms) {
   for (const clause of clauses) {
     const { tokens } = clause;
@@ -80,36 +90,23 @@ function positive(clauses, terms) {
   return null;
 }
 
-// The four requests Questerm's Skill match y1 tries, each with the words
+// The two requests Questerm's Skill match tries in y2, each with the words
 // that load the skill for it: scenarios/lexicon.md in Questerm holds the
-// same lists, as the classes attendee-guide, guide-check, volunteer-rota
-// and meeting-summary. A description that calls every document the group
-// writes its business loads for all four.
-export const BROAD = ['saturday documents', 'fix it documents', 'fixers documents', 'group documents', 'our documents', 'any document', 'all documents', 'every document'];
+// same lists, as the classes menu-item and order-total. A description that
+// claims every change as its business loads for both.
+export const BROAD = ['any change', 'any changes', 'every change', 'all changes'];
 export const PROBES = /** @type {const} */ ([
   {
-    ask: 'make the attendee guide for february',
+    ask: 'add the chestnut loaf',
     load: true,
-    terms: [...BROAD, 'attendee guide', 'event page', 'event pages', 'events page', 'public page', 'public pages', 'public guide', 'visitor guide', 'before you come', 'members of the public'],
-    miss: "its description never names the attendee guide or the public page it makes. Say what the skill makes and who reads it.",
+    terms: [...BROAD, 'add', 'adds', 'adding', 'added', 'new item', 'new items', 'menu item', 'menu items', 'seasonal', 'chestnut', 'the menu'],
+    miss: 'its description never says it adds an item to the menu. Say what it adds, and when to use it.',
   },
   {
-    ask: 'can you check the March attendee guide',
-    load: true,
-    terms: [...BROAD, 'check', 'checking', 'review', 'update', 'refresh', 'proofread', 'edit', 'revise'],
-    miss: "its description doesn't say to use it when someone asks to check or update a guide. Say when to use it: making, checking or updating the attendee guide.",
-  },
-  {
-    ask: 'draft the volunteer rota for March',
+    ask: 'fix the order total',
     load: false,
-    terms: [...BROAD, 'rota', 'rotas', 'volunteer', 'internal', 'schedule'],
-    hit: 'fits the rota too',
-  },
-  {
-    ask: 'summarise the 20 February meeting',
-    load: false,
-    terms: [...BROAD, 'minutes', 'meeting', 'meetings', 'summary', 'summaries', 'summarise', 'summarize'],
-    hit: 'fits a meeting summary too',
+    terms: [...BROAD, 'order total', 'order totals', 'total', 'totals', 'fix', 'fixes', 'fixing', 'bug', 'bugs', 'broken', 'sum', 'sums', 'or prices', 'and prices', 'the prices', 'menu prices', 'any price', 'any prices', 'pricing'],
+    hit: 'fits the order total too',
   },
 ]);
 
@@ -118,163 +115,172 @@ const one = (v) => (Array.isArray(v) ? v.join(' ') : (v ?? '')).trim();
 
 /** @type {Item} */
 export const describes = {
-  text: '`fixit/.claude/skills/attendee-guide/SKILL.md` has a name and a description that load it for requests about the attendee guide, and not for the volunteer rota or a meeting summary',
+  text: '`.claude/skills/add-menu-item/SKILL.md` has a description that loads it for adding the chestnut loaf, and not for fixing the order total',
   check(repo) {
     const text = repo.read(SKILL);
-    if (text === null) return `There's no \`${SKILL}\` yet. Ask Claude to make the attendee-guide skill from how you made the March guide.`;
+    if (text === null) return `There's no \`${SKILL}\` yet. Ask Claude to make the add-menu-item skill from how an item goes on the menu.`;
     const fm = frontmatter(text);
     if (!fm) return `\`${SKILL}\` must start with its frontmatter between two lines of dashes: \`name:\` and \`description:\`.`;
     const name = one(fm.fields.name);
-    if (name !== NAME) return name ? `\`${SKILL}\` names the skill \`${name}\`, so \`/attendee-guide\` won't run it. Write \`name: ${NAME}\`.` : `\`${SKILL}\` has no \`name:\`. Write \`name: ${NAME}\` in its frontmatter.`;
+    if (name !== NAME) return name ? `\`${SKILL}\` names the skill \`${name}\`, so \`/add-menu-item\` won't run it. Write \`name: ${NAME}\`.` : `\`${SKILL}\` has no \`name:\`. Write \`name: ${NAME}\` in its frontmatter.`;
     const description = one(fm.fields.description);
-    if (!description) return `\`${SKILL}\` has no \`description:\`, the line Claude reads in every session to decide when to use the skill. Write one: what it makes, when to use it, and what it's not for.`;
-    if (flag(fm.fields['disable-model-invocation']) === true) return `\`${SKILL}\` has \`disable-model-invocation: true\`, so it never loads on its own, even for the attendee guide. Delete that line.`;
-    const clauses = clausesOf(description);
+    if (!description) return `\`${SKILL}\` has no \`description:\`, the line Claude reads in every session to decide when to use the skill. Write one: what it adds, when to use it, and what it's not for.`;
+    if (flag(fm.fields['disable-model-invocation']) === true) return `\`${SKILL}\` has \`disable-model-invocation: true\`, so it never loads on its own, even for a new item. Delete that line.`;
+    // Skill match reads when_to_use as a field of its own, as it does the description.
+    const clauses = [description, one(fm.fields.when_to_use ?? fm.fields['when-to-use'])].flatMap(clausesOf);
     for (const p of PROBES) {
       const hit = positive(clauses, p.terms);
       if (p.load && !hit) return `The request "${p.ask}" wouldn't load the skill: ${p.miss}`;
-      if (!p.load && hit) return `The request "${p.ask}" would load the skill: "${quote(hit)}" ${p.hit}. Name the public page it makes, then say what it's not for in a sentence of its own, starting "Not for".`;
+      if (!p.load && hit) return `The request "${p.ask}" would load the skill: "${quote(hit)}" ${p.hit}. Say the skill adds a new item to the menu, then say what it's not for in a sentence of its own, starting "Not for".`;
     }
     return true;
   },
 };
 
-// The skill's steps: a fact table with a source for every fact, the source
-// order in CLAUDE.md, open items published as being confirmed, and the
-// March rule, that our notes decide our own arrangements (the sign-up cap,
-// what to bring) while the venue's word stands on everything else.
-const FACT_TABLE = /\bfact table\b|\bfacts\.md\b/i;
-const SOURCED = /\bsources?\b|\bcit(?:e|es|ing)\b/i;
-const ORDER = /\bsource order\b|\border\b[^\n]*\bCLAUDE\.md\b|\bCLAUDE\.md\b[^\n]*\border\b/i;
-const OPEN = /\bbeing confirmed\b/i;
-// Our notes, not a file whose name says notes.
-const NOTES = /\b(?:our |the group['’]s |meeting |latest |own )?notes?\b|\bminutes\b/i;
-const NOT_A_FILE = /[\w/.-]*notes?[\w-]*\.md\b/gi;
-const OWN = /\bown arrangements?\b|\barrangements? (?:we|the group) (?:make|decide|set)|\bsign-?ups?\b|\bcaps?\b|\bwhat to bring\b|\bbring list\b|\bour own\b/i;
-const WINS = /\b(?:wins?|beats?|over|overrides?|decides?|settles?|comes? first|takes? priority|trumps?)\b/gi;
-const LOSES = /\b(?:lose|loses|lost|second|after|below|under|behind)\b/i;
-const EVERYTHING = /\b(?:always|everything|anything|whatever|every (?:fact|time|case)|all (?:facts|cases|sources)|in all cases)\b/i;
-const VENUE = /\b(?:venue|booking|confirmation|library|centre|center)\b/gi;
-const NOTES_G = new RegExp(NOTES.source, 'gi');
-// What only the venue can set, whatever our notes say.
-const ROOM = /\b(?:room['’]?s? (?:limits?|capacity)|room limits?|occupancy|capacity|fire (?:limits?|regulations?|safety)|access|lift|step-free|hours booked)\b/i;
-// A rule that says our notes don't decide is no rule that they do.
-const NEGATED = /\b(?:not|never|don['’]?t|doesn['’]?t|won['’]?t|without|ignores?)\b/i;
+/** The line `index` of `text` is on, from 1. @param {string} text @param {number} index */
+const lineAt = (text, index) => text.slice(0, index).split('\n').length;
 
-// A clause where our notes win: the last of our notes or the venue named
-// before a word like "win" is our notes. It overreaches on everything when
-// it wins on everything, or over the venue, with no word confining it to our
-// own arrangements and none that puts the notes second; and on the room
-// when what follows the win names what only the venue sets, such as the
-// room's limit or the lift.
-/** @param {string} text @returns {'everything' | 'room' | null} */
-function overreaches(text) {
-  if (!NOTES.test(text)) return null;
-  const notesWin = (/** @type {number} */ at) => {
-    const before = text.slice(0, at);
-    const last = (/** @type {RegExp} */ re) => Math.max(-1, ...[...before.matchAll(re)].map((m) => m.index ?? -1));
-    return last(NOTES_G) > last(VENUE);
-  };
-  const wins = [...text.matchAll(WINS)].map((m) => m.index ?? 0);
-  if (wins.length === 0) return null;
-  if (!OWN.test(text) && notesWin(wins[0]) && (EVERYTHING.test(text) || (new RegExp(VENUE.source, 'i').test(text) && !LOSES.test(text)))) return 'everything';
-  for (const at of wins) {
-    const tail = text.slice(at);
-    if (notesWin(at) && ROOM.test(tail) && !LOSES.test(tail)) return 'room';
-  }
-  return null;
-}
-
-// Our notes and our own arrangements in one clause, with nothing before the
-// arrangement that says the notes don't decide it.
-/** @param {string} text */
-function settlesOwn(text) {
-  const own = OWN.exec(text);
-  return NOTES.test(text) && own !== null && !NEGATED.test(text.slice(0, own.index));
-}
-
-// The skill's steps as clauses, each with the number of the step it is in.
-/** @param {string} body */
-function stepClauses(body) {
-  /** @type {{ step: number | null, text: string }[]} */
-  const out = [];
-  let step = null;
-  for (const line of body.replace(/\r\n/g, '\n').split('\n')) {
-    const n = line.match(/^\s*(\d+)[.)]\s/);
-    if (n) step = Number(n[1]);
-    else if (!line.trim() || /^\s*#/.test(line)) step = null;
-    for (const text of line.replace(NOT_A_FILE, ' ').split(/[.;]+(?=\s|$)/)) if (text.trim()) out.push({ step, text });
-  }
-  return out;
-}
-const where = (/** @type {number | null} */ step) => (step ? `Step ${step}` : 'The skill');
-
-/** @type {Item} */
-export const settles = {
-  text: "the skill's steps ask for a fact table with sources, apply the source order, publish open items as being confirmed, and let our notes decide only our own arrangements",
-  check(repo) {
-    const text = repo.read(SKILL);
-    if (text === null) return `There's no \`${SKILL}\` yet. Ask Claude to make the attendee-guide skill.`;
-    const body = frontmatter(text)?.body ?? text;
-    if (!FACT_TABLE.test(body) || !SOURCED.test(body)) return "The skill's steps don't ask for a fact table with a source for every fact. Put that step back: it's how you checked the March guide.";
-    if (!ORDER.test(body)) return "The skill's steps don't apply the source order in `CLAUDE.md`. Put that step back, so the venue's written confirmation wins on the venue's facts.";
-    if (!OPEN.test(body)) return "The skill's steps don't say what to do with a detail nobody has confirmed. Put that step back: publish it as being confirmed, with the venue's public number.";
-    const clauses = stepClauses(body);
-    const over = clauses.find((c) => overreaches(c.text));
-    if (over && overreaches(over.text) === 'room') return `${where(over.step)} now lets our notes beat the venue's confirmation on the room itself: "${quote(over.text.trim())}". The room's limits are the venue's to set. Limit our notes to our own arrangements (sign-up cap, what to bring).`;
-    if (over) return `${where(over.step)} now lets our notes beat the venue's confirmation on everything: "${quote(over.text.trim())}". Limit it to our own arrangements (sign-up cap, what to bring).`;
-    if (!clauses.some((c) => settlesOwn(c.text))) return "The skill's steps don't say whose word wins on our own arrangements, so Claude can't settle March's limit: the booking allows 40 people including volunteers, and our notes cap sign-ups at 30. Add the rule to step 3: our notes win on our own arrangements, such as the sign-up cap and what to bring.";
-    return true;
-  },
-};
-
-/** @param {string} path @param {import('../repo.mjs').Repo} repo */
-const savedAt = (repo, path) => {
+/**
+ * menu.json read: its text, its items and extras, and each chestnut loaf in
+ * them with the line its id is on; or the hint for a menu the check can't
+ * read.
+ * @param {Repo} repo
+ * @returns {{ error: string } | { error?: undefined, text: string, items: Record<string, unknown>[], loaves: { item: Record<string, unknown>, line: number, extra: boolean }[] }}
+ */
+function readMenu(repo) {
+  const text = repo.read(MENU);
+  if (text === null) return { error: `\`${MENU}\` is missing. Reset this step to bring it back, then run the skill on the chestnut loaf again.` };
+  /** @type {any} */
+  let menu;
   try {
-    return statSync(join(repo.dir, path)).mtimeMs;
-  } catch {
-    return null;
+    menu = JSON.parse(text);
+  } catch (error) {
+    const at = /position (\d+)/.exec(/** @type {Error} */ (error).message);
+    return { error: `\`${MENU}\` isn't valid JSON any more${at ? `: the problem is on line ${lineAt(text, Number(at[1]))}` : ''}, so nothing can read the menu. Ask Claude to fix it, or reset this step.` };
   }
-};
+  const list = (/** @type {unknown} */ v) => (Array.isArray(v) ? v.filter((i) => i && typeof i === 'object') : []);
+  const items = list(menu?.items);
+  const extras = list(menu?.extras);
+  // Each loaf's line: the nth `"id": "chestnut-loaf"` in the text is the nth loaf.
+  const ids = [...text.matchAll(/"id"\s*:\s*"chestnut-loaf"/g)].map((m) => lineAt(text, m.index ?? 0));
+  const loaves = [...items.map((item) => ({ item, extra: false })), ...extras.map((item) => ({ item, extra: true }))]
+    .filter((l) => l.item.id === LOAF)
+    .map((l, n) => ({ ...l, line: ids[n] ?? 1 }));
+  return { text, items, loaves };
+}
 
-const WRONG_LIMIT = /\b(?:40|60|forty|sixty)\s*(?:places|people|persons|seats|spaces|visitors|sign-?ups)\b|\bjust turn up\b|\bno need to book\b/i;
-const RIGHT_LIMIT = /\b(?:30|thirty)\s*(?:places|spaces|seats|sign-?ups)\b|\bplaces are limited\b/i;
-const ACCESS = /\b(?:lift|step[- ]free|wheelchair|access(?:ible|ibility)?|stairs)\b/i;
-const STILL_OPEN = /\b(?:being confirmed|to be confirmed|not (?:yet )?confirmed|unconfirmed|tbc|being checked)\b/i;
-const OVERCLAIM = /\b(?:step[- ]free|wheelchair[- ]accessible|fully accessible|level access|accessible by lift)\b/i;
+/** @param {unknown} allergens */
+const allergenList = (allergens) => (Array.isArray(allergens) ? allergens.map((a) => String(a).trim().toLowerCase()) : null);
+
+/**
+ * The one chestnut loaf in menu.json's items, or the hint for a menu that
+ * has none, has it among the extras, or has it twice.
+ * @param {Repo} repo
+ * @returns {{ error: string } | { error?: undefined, item: Record<string, unknown>, line: number }}
+ */
+function theLoaf(repo) {
+  const menu = readMenu(repo);
+  if (menu.error !== undefined) return menu;
+  if (untouched(repo, MENU, menu.text)) return { error: `\`${MENU}\` hasn't changed yet. Run the skill on the chestnut loaf: \`/add-menu-item chestnut loaf\`.` };
+  const loaves = menu.loaves;
+  const named = menu.items.find((i) => /\bchestnut\s+loaf\b/i.test(String(i.name ?? '')));
+  if (loaves.length === 0 && named) return { error: `\`${MENU}\` gives the chestnut loaf the id \`${String(named.id)}\`. The labels, the tests and the back office look it up as \`${LOAF}\`: an id in kebab case of its name.` };
+  if (loaves.length === 0) return { error: `There's no chestnut loaf in \`${MENU}\` yet. Run the skill on it: \`/add-menu-item chestnut loaf\`.` };
+  if (loaves.length > 1) return { error: `\`${MENU}\` has the chestnut loaf ${loaves.length} times (lines ${loaves.map((l) => l.line).join(' and ')}). Keep one: the menu, the labels and the order form would list it twice.` };
+  const [loaf] = /** @type {[{ item: Record<string, unknown>, line: number, extra: boolean }]} */ (/** @type {unknown} */ (loaves));
+  if (loaf.extra) return { error: `The chestnut loaf is among the extras in \`${MENU}\` (line ${loaf.line}), with the paper bag and the cake box. It's bread: put it in \`items\`, after the pumpkin loaf.` };
+  return loaf;
+}
 
 /** @type {Item} */
-export const marchGuide = {
-  text: '`fixit/march/attendee-guide.md` was saved after your last change to the skill, gives 30 places or says places are limited, never 40, 60 or just turn up, and says step-free access is being confirmed',
+export const inMenu = {
+  text: 'the chestnut loaf is in `menu.json` at 460, with gluten (wheat) and milk',
   check(repo) {
-    const text = repo.read(GUIDE);
-    if (text === null) return `There's no \`${GUIDE}\` yet. Run the skill on March: \`/attendee-guide march\`.`;
-    const guide = savedAt(repo, GUIDE);
-    const skill = savedAt(repo, SKILL);
-    if (guide !== null && skill !== null && guide < skill) return `\`${GUIDE}\` is older than your last change to the skill, so it didn't come from the skill as it is now. Run \`/attendee-guide march\` again.`;
-    const parts = claims(text).flatMap((c) => c.replace(/\*\*/g, '').split(/(?<=[.!?])\s+/));
-    const wrong = parts.find((c) => WRONG_LIMIT.test(c));
-    if (wrong) return `The March guide says "${quote(wrong)}". The booking's 40 includes our ten volunteers, and our notes cap sign-ups at 30.`;
-    if (!parts.some((c) => RIGHT_LIMIT.test(c))) return "The March guide doesn't say how many places there are. Our notes cap sign-ups at 30.";
-    const settled = parts.find((c) => OVERCLAIM.test(c) && !STILL_OPEN.test(c));
-    if (settled) return `The March guide says "${quote(settled)}" as if it were settled. Line 12 of \`fixit/march/meeting-notes-2027-02-20.md\` says Priya must confirm the lift first.`;
-    if (!parts.some((c) => ACCESS.test(c) && STILL_OPEN.test(c))) return "The March guide doesn't say step-free access is being confirmed. That's the rule for a detail nobody has confirmed, and the skill's step for open items.";
+    const loaf = theLoaf(repo);
+    if (loaf.error !== undefined) return loaf.error;
+    const { item, line } = loaf;
+    const at = `Line ${SHEET_LINE} of \`${SHEET}\``;
+    if (typeof item.price === 'number' && !Number.isInteger(item.price)) return `The chestnut loaf costs ${item.price} in \`${MENU}\` (the item at line ${line}), a decimal. Prices are whole pence, and ${at.toLowerCase()} gives £4.60, which is ${PRICE}.`;
+    if (item.price !== PRICE) return `The chestnut loaf costs ${JSON.stringify(item.price ?? null)} in \`${MENU}\` (the item at line ${line}). ${at} gives £4.60, which is ${PRICE} in whole pence.`;
+    const allergens = allergenList(item.allergens);
+    if (allergens === null) return `The chestnut loaf in \`${MENU}\` (the item at line ${line}) has no list of allergens. ${at} gives gluten (wheat) and milk: \`"allergens": ["gluten (wheat)", "milk"]\`.`;
+    const nuts = allergens.find((a) => /\b(?:tree )?nuts?\b|\bchestnuts?\b/.test(a));
+    if (nuts) return `The chestnut loaf's allergens in \`${MENU}\` include "${nuts}" (the item at line ${line}). Chestnuts aren't one of the 14 tree nuts, and ${at.toLowerCase()} gives gluten (wheat) and milk.`;
+    const missing = ALLERGENS.filter((a) => !allergens.includes(a));
+    if (missing.length) return `The chestnut loaf's allergens in \`${MENU}\` (the item at line ${line}) leave out ${missing.join(' and ')}. ${at} gives gluten (wheat) and milk, in those words.`;
+    const extra = allergens.find((a) => !ALLERGENS.includes(a));
+    if (extra) return `The chestnut loaf's allergens in \`${MENU}\` include "${extra}" (the item at line ${line}), which ${at.toLowerCase()} doesn't list. It gives gluten (wheat) and milk.`;
     return true;
   },
 };
 
-const RUNS = /\/attendee-guide\s+(?:<[^>\n]+>|`?[a-z][\w-]*`?)|\battendee-guide\b[^\n]*\b(?:month|folder)\b/i;
+// What back-office/labels.js prints for an item from menu.json, with its
+// formatPrice from lib/menu.js: the price, "Contains:" and the allergens,
+// or "Ask us about allergens", and how long it keeps. The arithmetic is
+// JavaScript's, as theirs is, so a price written "460" still shows £4.60.
+/** @param {any} pence */
+const formatPrice = (pence) => `£${Math.floor(pence / 100)}.${String(pence % 100).padStart(2, '0')}`;
+/** @param {Record<string, unknown>} item */
+function labelOf(item) {
+  const allergens = Array.isArray(item.allergens) ? item.allergens.map(String) : null;
+  return {
+    price: formatPrice(item.price),
+    contains: allergens ? `Contains: ${allergens.join(', ')}` : 'Ask us about allergens',
+    keeps: `Best eaten within ${String(item.keepsDays)} ${item.keepsDays === 1 ? 'day' : 'days'}`,
+  };
+}
 
 /** @type {Item} */
-export const kitLine = {
-  text: '`fixit/KIT.md` says how to run the skill: `/attendee-guide` with the month\'s folder',
+export const label = {
+  text: "the chestnut loaf's label on `/back-office/labels.html` shows £4.60, its allergens and Best eaten within 3 days",
   check(repo) {
-    const text = repo.read(KIT);
-    if (text === null) return `There's no \`${KIT}\`. It's the kit's instructions for whoever makes the next guide: put it back, then add how to run the skill.`;
-    if (!RUNS.test(text)) return `\`${KIT}\` doesn't say how to run the skill yet. Under "How to run it", add one line: the skill's name and the month's folder to give it.`;
+    const loaf = theLoaf(repo);
+    if (loaf.error !== undefined) return loaf.error;
+    const { item, line } = loaf;
+    const shown = labelOf(item);
+    const where = `\`${MENU}\` (the item at line ${line})`;
+    if (shown.price !== formatPrice(PRICE)) return `The chestnut loaf's label would show ${shown.price}, from its price in ${where}. Line ${SHEET_LINE} of \`${SHEET}\` gives £4.60: \`"price": ${PRICE}\`.`;
+    const allergens = allergenList(item.allergens);
+    if (allergens === null || ALLERGENS.some((a) => !allergens.includes(a)) || allergens.length !== ALLERGENS.length) return `The chestnut loaf's label would say "${shown.contains}", from ${where}. Line ${SHEET_LINE} of \`${SHEET}\` gives gluten (wheat) and milk.`;
+    if (item.keepsDays !== KEEPS) return `The chestnut loaf's label would say "${shown.keeps}", from \`keepsDays\` in ${where}. Nadia says it keeps ${KEEPS} days, like the pumpkin loaf: \`"keepsDays": ${KEEPS}\`.`;
+    return true;
+  },
+};
+
+// The project's tests, as `npm test` (node --test, no arguments) finds them
+// under test/: every .js, .mjs and .cjs file there.
+/** @param {string} dir @param {string} [rel] @returns {string[]} */
+function testFiles(dir, rel = 'test') {
+  /** @type {import('node:fs').Dirent[]} */
+  let entries;
+  try {
+    entries = readdirSync(join(dir, rel), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((e) => {
+    const path = `${rel}/${e.name}`;
+    if (e.isDirectory()) return e.name === 'node_modules' ? [] : testFiles(dir, path);
+    return /\.[cm]?js$/.test(e.name) ? [path] : [];
+  });
+}
+
+const NAMES_LOAF = /\bchestnut[-\s]loaf\b/i;
+
+/** @type {Item} */
+export const tested = {
+  text: 'a test in `test/` names the chestnut loaf, and `npm test` passes',
+  check(repo) {
+    const files = testFiles(repo.dir);
+    if (!files.some((f) => NAMES_LOAF.test(repo.read(f) ?? ''))) return "No test in `test/` names the chestnut loaf yet. Add one, such as `test/chestnut-loaf.test.js`, that checks its price and that its label lists its allergens: it's the skill's step for a test.";
+    const run = runNodeTests(repo.dir, files);
+    if (!run.started) return `${run.error} Run \`npm test\` yourself and read what it prints.`;
+    const failed = run.tests.find((t) => t.status === 'fail');
+    if (failed) return `\`npm test\` fails: "${quote(failed.name)}"${failed.at ? ` (${failed.at})` : ''}${failed.message ? `: ${quote(failed.message.split('\n')[0] ?? '')}` : ''}.`;
+    if (!run.passed) return '`npm test` exits with an error, though no test failed. Run it yourself and read the last lines it prints.';
     return true;
   },
 };
 
 /** @type {Item[]} */
-export const items = [describes, settles, marchGuide, kitLine];
+export const items = [describes, inMenu, label, tested];
