@@ -46,7 +46,7 @@ Splitting always costs something. Subagents give you "parallelism or a fresh pai
 
    | Way | What it costs here | For the audit |
    |---|---|---|
-   | One session, in order: Claude reads each endpoint, then the next | It uses the least, and the main conversation fills up with five handlers | Reasonable: the baseline to beat |
+   | One session, in order: Claude reads each endpoint, then the next | It uses the least, and the main conversation fills up with five handlers | Reasonable: the baseline the others are compared with |
    | Subagents as parallel readers, one per endpoint, each reporting back. A subagent is a helper Claude starts, with a conversation of its own | It uses more, you wait less, and the main conversation stays short | Best fit: the five reads don't depend on each other and change nothing |
    | Parallel sessions, each in its own worktree, a separate copy of the folder | The most setup, and a merge afterwards | Refuse: it pays only when sessions would edit the same files at once, and nothing collides here |
    | A saved workflow, a script that runs many subagents in stages | You write it and read it first | Refuse: it pays for a job too big for one conversation, not for five reads |
