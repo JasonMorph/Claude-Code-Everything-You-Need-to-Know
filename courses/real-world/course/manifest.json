@@ -115,7 +115,9 @@
       "steps": "course/steps/i-1.md",
       "check": "i-1",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        3
+      ]
     },
     {
       "id": "i-4",
@@ -135,7 +137,10 @@
       "steps": "course/steps/i-6.md",
       "check": "i-6",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        1,
+        2
+      ]
     },
     {
       "id": "i-7",
@@ -145,7 +150,9 @@
       "steps": "course/steps/i-7.md",
       "check": "i-7",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        2
+      ]
     },
     {
       "id": "i-capstone",

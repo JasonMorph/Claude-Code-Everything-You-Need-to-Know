@@ -1,18 +1,19 @@
 #!/bin/sh
-# i-6 (Fix-It): Claude writes the read-only guide-reviewer subagent; of its
-# two February findings, only the right one, the rewiring rule, goes into
-# the February guide and its fact table, and the reviewer is told which
-# source wins; its model is set to haiku; the March review log answers its
-# two March findings, each with the source that decided it; and the
-# attendee-guide skill hands each guide to the reviewer, in the Lesson's
-# order.
-# Runs in <copy>/project; $SOLUTION holds this lesson's files.
+# i-6: Claude writes the back-office-reviewer subagent with Edit, so it can
+# fix what it finds, and takes Edit out when asked, so it only reads; of its
+# two findings on the phone-order form, the one a test proves is acted on,
+# the test first, seen failing, then the check in createOrder; the reviewer
+# runs on haiku; the review log says which finding was acted on and why; and
+# the add-menu-item skill's last step hands the diff to the reviewer, in the
+# Lesson's order.
+# Runs in the practice copy, the project at its root; $SOLUTION holds this
+# lesson's files.
 set -eu
-mkdir -p fixit/.claude/agents
-cp "$SOLUTION/stages/reviewer/guide-reviewer.md" fixit/.claude/agents/guide-reviewer.md
-cp "$SOLUTION/fixit/feb/attendee-guide.md" fixit/feb/attendee-guide.md
-cp "$SOLUTION/fixit/feb/facts.md" fixit/feb/facts.md
-cp "$SOLUTION/stages/order/guide-reviewer.md" fixit/.claude/agents/guide-reviewer.md
-cp "$SOLUTION/fixit/.claude/agents/guide-reviewer.md" fixit/.claude/agents/guide-reviewer.md
-cp "$SOLUTION/fixit/march/review-log.md" fixit/march/review-log.md
-cp "$SOLUTION/fixit/.claude/skills/attendee-guide/SKILL.md" fixit/.claude/skills/attendee-guide/SKILL.md
+mkdir -p .claude/agents
+cp "$SOLUTION/stages/draft/back-office-reviewer.md" .claude/agents/back-office-reviewer.md
+cp "$SOLUTION/stages/read-only/back-office-reviewer.md" .claude/agents/back-office-reviewer.md
+cp "$SOLUTION/test/orders.test.js" test/orders.test.js
+cp "$SOLUTION/api/orders.js" api/orders.js
+cp "$SOLUTION/.claude/agents/back-office-reviewer.md" .claude/agents/back-office-reviewer.md
+cp "$SOLUTION/notes/review-log.md" notes/review-log.md
+cp "$SOLUTION/.claude/skills/add-menu-item/SKILL.md" .claude/skills/add-menu-item/SKILL.md

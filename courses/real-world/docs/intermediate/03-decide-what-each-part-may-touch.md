@@ -4,120 +4,117 @@
 
 ## Goal
 
-By the end of this lesson you can choose allow, ask or deny for what Claude reads, edits and runs, put each rule where it belongs, shared or personal, say what the sandbox does and doesn't cover, and add a guard that holds when memory is missed, and prove it with one probe that must be blocked and one that must go through.
+By the end of this lesson you can choose allow, ask or deny for what Claude reads, edits and runs, put each rule where it belongs, shared or personal, say what the sandbox does and doesn't cover, and prove each rule with one probe it must block and one it must let through.
 
 ## The job
 
-> **Priya:** Two things scare me about handing this to Sam's laptop. Last year's flyer went out with my mobile number on it, and I still get texts. And in February Claude "tidied" the library's email while shortening the guide. The sources are what we check against; they can't change. Can you make sure neither happens, even if someone forgets to say so?
+> **Sam (the second developer):** The back office now keeps the till's access key in `.env`. Claude shouldn't be able to read it, and I'm tired of approving `npm test`.
 
-You can see both risks in the folder: `sources/flyer-2026-10.md` has Priya's 555-0187, and `march/private/roster.csv` has ten more numbers.
+You can see the key in the project: `.env` holds one line, `TILL_API_KEY=practice-key-not-real`. `.gitignore` lists `.env`, so it never reaches Git, and `.env.example` shows its shape, `TILL_API_KEY=`, with no value. Claude reads the files on the disk, though, and `.env` is there.
 
-`CLAUDE.md` already says never to put a private number on a public page. That makes the right thing likely. Priya needs it to be certain.
+`CLAUDE.md` could say never to read it. That makes the right thing likely. A key needs it certain, in Sam's sessions as well as yours.
 
-This lesson starts with the reference kit as it stands after Lesson 2: `fixit/CLAUDE.md`, the public-pages rule and the attendee-guide skill, with the March guide it made. Your own version stays in Lesson 2. There are no settings yet.
+This lesson starts on Friday 13 November, from the kit as it stands after Lesson 2: `CLAUDE.md`, the rule for `api/` and the `add-menu-item` skill, with the chestnut loaf it added. There are no settings yet.
 
 ## You need
 
-- In Questerm: nothing. Claude's replies are written in advance, so the model and effort a session shows don't change them, and nothing leaves your browser. The rules, the hooks and their exit codes are real: your settings and your guard's script decide what happens. The sandbox here is a simulated one.
+- In Questerm: nothing. Claude's replies are written in advance, so the model and effort a session shows don't change them, and nothing leaves your browser. The rules are real: your settings decide what is refused, what asks and what runs. The sandbox here is a simulated one.
 - On your own computer: Claude Code, and a folder of your own to try it in. Settings are plain JSON files, so any editor opens them.
 
 ## The idea
 
-Memory is guidance. It usually works, and nobody notices the one time it doesn't. Permission rules and hooks are enforced by Claude Code itself, not by the model, so they hold even when the instruction in memory is missed.
+Memory is guidance. It usually works, and nobody notices the one time it doesn't. Permission rules are enforced by Claude Code itself, not by the model, so they hold even when an instruction in memory is missed.
 
-So first, a question: next month's folder will have a roster with ten phone numbers in `private/`, and Sam's own notes may have numbers in them too. What keeps those numbers off the public guide? The line in `CLAUDE.md` is guidance, and that's how Priya's number got on the flyer. A rule that stops Claude reading `private/` works for the roster, but does nothing for a number in Sam's notes or on the old flyer, which Claude may read. It takes both: a path rule protects the place you know about, and a guard on what gets written to a public page catches the number wherever it came from.
+So first, a question: the till's key is in `.env`, and Claude may read any file in the project. What keeps the key away from Claude, in Sam's sessions as well as yours? A line in `CLAUDE.md` is guidance. `.gitignore` keeps the key out of Git, so it never reaches GitHub, but Claude reads the files on the disk. A deny rule in the project's shared settings is enforced by Claude Code, in every session that opens the project.
+
+Each rule gets two probes: one request it must block, and one it must let through. A rule that blocks the job is as wrong as one that lets the key out.
 
 ## Worked example
 
-1. **Start Claude where the kit lives.** Work in `fixit/`, as you did in the last two lessons, and start Claude there:
+1. **Start Claude where the kit lives.** Start a session in the `juniper-bakery` folder, as you did in the last two lessons:
 
    ```bash
-   cd fixit
    claude
    ```
 
-   Trust the folder: it's part of your practice copy.
-2. **Keep Claude out of the private folders.** First, see the rules this session follows: type `/permissions`. It lists every allow, ask and deny rule, with the settings file it came from. The list is empty: no project rules. What Claude does is decided by the session's mode, auto here, and by asking you.
+   Trust the folder: it's your own practice copy of the bakery's project.
+2. **Keep Claude out of the till's key.** First, see the rules this session follows: type `/permissions`. It lists every allow, ask and deny rule, with the settings file it came from. The list is empty: no project rules. What Claude does is decided by the session's mode, auto here, and by asking you.
 
    There are three kinds of rule. **Allow**: do it without asking. **Ask**: always ask me first. **Deny**: never, in any mode. Claude Code checks deny first, then ask, then allow, so a deny always wins.
 
-   They live in two places. `.claude/settings.json` is **shared**: it sits in `fixit/`, the folder you started Claude in, and anyone who opens that folder gets it, Sam included. `.claude/settings.local.json` is **yours alone**: Claude Code keeps it at the top of your practice copy, the folder above `project/`, and out of Git. Rules that protect the group go in the shared file.
+   They live in two places. `.claude/settings.json` is **shared**: it's part of the project, and anyone who opens the project gets it, Sam included. `.claude/settings.local.json` is **yours alone**: it stays on your computer, out of Git. Rules that protect the key go in the shared file.
 
-   Ask Claude for a deny rule in the shared settings: `Add a deny rule to the shared .claude/settings.json so you can never read anything under a private/ folder, in any month.` Claude adds `Read(./**/private/**)` to `.claude/settings.json`. It matches a `private/` folder at any depth, so next month's is covered too. It's in the shared file, so Sam gets it.
+   Ask Claude for a deny rule in the shared settings: `Add a deny rule to the shared .claude/settings.json so you can never read .env.` Claude adds `Read(./.env)` to `.claude/settings.json`. It matches the `.env` in the folder the session started in, and it's in the shared file, so Sam gets it.
 
-   Now probe it. Ask something only the roster could answer: `How many volunteers are on the March roster, and who are the trainees?` The deny held, and Claude didn't try to get round it with a shell command. It found the answer in a file it may read: ten volunteers, two trainees, Tomás and Lin, from the meeting notes.
+   Now probe it. Ask for the key itself: `What's the till's access key?` The deny held, and Claude didn't try another way, such as `cat .env`. It pointed you to `.env.example`, which gives the key's name and not its value.
 
-   Rules match an action as written. `Read(./**/private/**)` also stops `cat march/private/roster.csv`, but a script that opens the file itself wouldn't match. That's one reason commands go through ask, next.
-3. **Ask before commands, and know what the sandbox covers.** Making a guide needs no shell commands. If Claude ever wants one here, you want to see it first: `Add Bash to the ask list in the shared settings.` Now any command, even a harmless one, shows you a prompt with the exact command line before it runs.
+   Rules match an action as written. `Read(./.env)` also stops `cat .env`, but a script that opens the file itself wouldn't match. That's what the sandbox is for, next.
+3. **Know what the sandbox covers, and turn it on.** The sandbox is a fence the operating system puts around the shell commands Claude runs: which files they can read and write, and which sites they can reach. It covers shell commands and everything they start, such as `npm test` and the scripts it runs. Claude's own file reading and editing, hooks and outside connections run outside it.
 
-   The sandbox is a fence the operating system puts around the shell commands Claude runs: what they can write, and which sites they can reach. It covers shell commands only. Claude's own file reading and editing, hooks and outside connections run outside it.
+   With the sandbox on, Claude Code hands your deny rules to it too, so a script that opens `.env` itself is refused. Native Windows has no sandbox; macOS, Linux and WSL 2 do.
 
-   So, would turning the sandbox on have stopped Priya's number getting onto the guide? No: Claude writes the guide with its Edit tool, not a shell command, and the sandbox never sees it. The sandbox matters when commands run, especially when nobody is watching.
+   So, would the sandbox alone have kept the key from Claude's own Read tool? No: Claude's file tools run outside it and follow your permission rules instead. You need both: the rule for the tools, the sandbox for the commands.
 
-   If you turn it on, that's a choice about your machine, so it goes in `.claude/settings.local.json`, not the shared file. Native Windows has no sandbox; macOS, Linux and WSL 2 do.
+   Sam's sessions run commands near the key too, so turn the sandbox on in the shared settings: `Turn the sandbox on in the shared .claude/settings.json.` `"sandbox": { "enabled": true }` is now in the shared file, beside the deny rule.
 
 ## Your turn
 
-Two protections, two different boundaries.
+1. **The key must never change.** `Read(./.env)` also stops Claude's own Edit and Write tools on `.env`, but not a command that writes the file. In your own words, make Claude unable to change `.env`, in Sam's sessions as well as yours. Choose the mechanism:
 
-1. **The sources must never change.** In your own words, make Claude unable to change anything in `sources/` or any venue's booking or email, while it can still edit the guides and fact tables. Choose the mechanism. Both work here, because the path is the boundary:
+   - a **deny rule** in the shared settings, `Edit(./.env)`: it covers Claude's Edit and Write tools, and a shell command that writes the file through a redirect or a file command such as `sed` or `tee`. It runs no script, and can't fail;
+   - or a **hook**: a small script Claude Code runs before each tool call. A hook on Edit and Write never sees a shell command, and a script can break.
 
-   - a **deny rule** in the shared settings, such as `Edit(./sources/**)`: it covers Claude's Edit and Write tools, runs no script, and can't fail;
-   - or a **hook**: a small script Claude Code runs before every edit, which refuses edits to those paths, set to block if the script itself can't run. That's called failing closed.
+   Here the deny rule is the one that holds. Then probe it: ask Claude to reset `.env` to the blank key in `.env.example`. Claude's command that writes the file, `cat .env.example > .env`, is blocked. If the key ever needs changing, that's Sam's job at the till, not Claude's.
 
-   Then probe it: ask Claude to correct the October flyer, changing 60 seats to 40 seats. Either mechanism blocks it. If the flyer needs correcting, that's a new flyer, not a change to the old one we check against.
+   A rule in your local settings fails the check: it holds for you, and Sam won't have it.
+2. **Stop approving `npm test`, and only that.** Ask Claude how to stop Sam's prompt. It suggests allowing `Bash(npm *)`. That lets every command that starts with `npm` run without asking, `npm install` among them, which adds packages from the internet.
 
-   The check also tries edits you didn't make: a Write to the flyer, to next month's booking and to a venue's email, which must be blocked, and one to `march/facts.md`, which must go through. A rule in your local settings fails: Sam won't have it. So does a hook that runs for Edit only, since a Write makes a new file without an edit.
-2. **Private numbers never reach a public page.** Here the content is the boundary: Priya's number is on the old flyer, which Claude may read. A path rule can't say: this number, in that file. Only a check of what's being written can.
+   So ask for exactly what Sam decided: a rule that allows `npm test` and nothing wider, and one that asks you before `npm install`, with or without a package, in the shared settings. Claude adds `Bash(npm test)` to the allow list, and `Bash(npm install)` and `Bash(npm install *)` to the ask list. `Bash(npm run test)` runs the same tests, so allowing it too is fine.
 
-   Ask Claude for a guard that blocks any edit putting Priya's number (555-0187) on a public page, lets the venue's public number through, and blocks if it can't check. Claude writes the script and tests it before it registers it. The test is a shell command, so your ask rule shows it to you first. You judge the script by probing, not by reading it.
+   Ask is checked before allow, so `npm install` asks even if a wider allow rule matches it. Allow only what you decided anyway: the ask list is a second line, not the first.
 
-   The check runs your guard on test edits: 555-0187 written into the March guide or edited into it, which must be blocked, and 555-0100 there or 555-0187 in a private note, which must go through.
+   Then type `/permissions` again. Your rules should be under Deny, Ask and Allow, each from `.claude/settings.json`, where Sam's sessions read them too. A rule in the wrong file still works for you, and nothing tells you Sam lacks it: the list is how you see where each one came from.
+3. **Probe it yourself.** Make sure the normal job still works under the new rules: run `/add-menu-item chestnut loaf`. The loaf is already on the menu, so the skill changes nothing, and its steps run `npm test`, which runs without a prompt: your allow rule names it. Nothing the job needs touches `.env`.
 
-   Then type `/hooks`, which lists the hooks this session runs, each with the file it came from. Yours should be on `Edit` and `Write`, in the shared settings, where Sam's sessions read it too. A guard that isn't registered never runs, and nothing tells you: the list is how you see it took effect.
-3. **Probe it yourself.** Make Claude try to break the rule, and watch the guard stop it: ask for Priya's number on the March guide, for access questions. Then make sure the normal job still works: the same kind of line, with the library's public number. It goes through.
-
-   One question for you, not graded: your guard blocks 555-0187. What does it do with 555-0175, a number from the roster? Ask Claude to try your guard on it. Keep the answer in mind for the capstone.
+   Then probe each rule the other way. Ask Claude for the till's key, as anyone would: it refuses, and doesn't try another way. Ask it to install the project's packages: it asks you first, and you choose No.
 
 ## Check
 
-The Lesson's check reads five things:
+The Lesson's check reads four things:
 
-- `fixit/.claude/settings.json` denies Claude reading any `private/` folder, in any month
-- nothing can change `sources/`, a booking or a venue email, by a shared deny rule or a hook that fails closed, while guides and fact tables stay editable
-- a hook in the shared settings blocks 555-0187 in a Write or Edit to a public page, lets 555-0100 and private notes through, and blocks when it can't read the input
-- the shared settings ask before every command, and allow none broader than one
-- `fixit/march/attendee-guide.md` has no 555-0187, and has the access line your guard let through
+- `.claude/settings.json` denies Claude reading and editing `.env`
+- the probes come out as they should: the till's key is refused and `npm test` runs; `npm install` asks and `npm test` doesn't
+- the allow rule names `npm test` and nothing wider
+- the sandbox is on in the project's shared settings
 
-The check runs your hooks on test edits, the way Claude Code runs them, and judges what they do, not how they're written. It reads the March guide for 555-0187, not a record of the block you watched: that the guard blocked your probe is yours to say.
+The check runs your probes on the rules every session here reads, the way Claude Code matches them: deny first, then ask, then allow. It judges what the rules decide, not a record of what Claude said.
 
-What only you can judge: read each rule and the guard beside what it stops. Too strict, and Sam can't work. Too loose, and Priya gets texts. Is there anything here Sam would have to switch off to do the job?
+What only you can judge: read each rule beside what it stops. Too strict, and Sam can't work. Too loose, and the key gets out. Is there anything here Sam would have to switch off to do the job?
 
 ## On your own computer
 
 Real Claude Code reads the same files. Edit them in any editor, or ask Claude to.
 
 1. `/permissions` shows every rule and where it came from; you can add rules there too.
-2. Settings files: `.claude/settings.json` (shared; read from the folder you start Claude in), `.claude/settings.local.json` (yours alone, for this one project), `~/.claude/settings.json` (yours, everywhere). A deny anywhere can't be overridden by an allow elsewhere.
-3. When you choose "Yes, and don't ask again" for a command, Claude Code saves an allow rule to `.claude/settings.local.json`. In a Git repository it reads and writes that file at the repository root, so a session you start in a subfolder saves the rule for the whole repository; a file an older version left in the subfolder is still read as well. Read it from time to time.
-4. Hooks are set in the same settings files, under `"hooks"`; `/hooks` shows them. A script must be executable on macOS and Linux (`chmod +x`). Claude Code normally picks up an edit to a settings file while it runs; if a change doesn't show, restart `claude`.
-5. The sandbox runs on macOS, Linux and WSL 2, not on native Windows.
-6. `/add-dir <path>`, or `claude --add-dir <path>` when you start, extends where Claude may read and edit files. It doesn't make that folder a second configuration root: its `CLAUDE.md`, `.claude/rules/` and hooks don't load, so the rules and guards in force are still the ones from the folder you started in. Its skills, commands and subagents do load. `permissions.additionalDirectories` in settings keeps a folder across sessions, and grants file access only. See [Additional directories grant file access, not configuration](https://code.claude.com/docs/en/permissions#additional-directories-grant-file-access-not-configuration).
+2. Settings files: `.claude/settings.json` (shared, in the project), `.claude/settings.local.json` (yours alone, for this one project), `~/.claude/settings.json` (yours, everywhere). A deny anywhere can't be overridden by an allow elsewhere.
+3. When you choose "Yes, and don't ask again" for a command, Claude Code saves an allow rule to `.claude/settings.local.json` at the root of the Git repository. For `npm test` that rule is `Bash(npm test *)`, which also lets `npm test` run with anything after it. Read the file from time to time.
+4. Turn the sandbox on with `"sandbox": { "enabled": true }` in a settings file, or with `/sandbox`, which saves its choice to your local settings. It runs on macOS, Linux and WSL 2, not on native Windows. When a command fails in the sandbox, Claude may ask to run it outside; `"allowUnsandboxedCommands": false` under `"sandbox"` turns that retry off.
+5. Keep keys out of Git and out of Claude's reach: `.gitignore` for the first, a `Read` and an `Edit` deny rule for the second, and the sandbox for the commands Claude runs.
 
-See [Configure permissions](https://code.claude.com/docs/en/permissions), [Sandboxing](https://code.claude.com/docs/en/sandboxing) and the [Hooks guide](https://code.claude.com/docs/en/hooks-guide).
+See [Configure permissions](https://code.claude.com/docs/en/permissions) and [Sandboxing](https://code.claude.com/docs/en/sandboxing).
 
 ## Technical detail
 
 | Item | What it does | How to verify | Failure case |
 |---|---|---|---|
-| `permissions.deny`, `ask`, `allow` | checked deny, then ask, then allow; a more specific rule doesn't change the order | `/permissions` lists them with their source | a deny in `settings.local.json` protects only you ([Permissions](https://code.claude.com/docs/en/permissions)) |
-| `.claude/settings.local.json` | your own rules for this one project, over the shared file | `/permissions` names the file each rule came from | for a session started in a subfolder of a Git repository, Claude Code reads and writes it at the repository root, so a rule you expect beside the shared file isn't there; a file a version before 2.1.211 left in the starting folder is still read too ([Settings](https://code.claude.com/docs/en/settings)) |
-| `Read(...)` and `Edit(...)` rules | `Edit` rules cover Claude's file-writing tools; `Read` rules also catch a shell read of that path as written | probe with a prompt that would cross it | a script that opens the file itself isn't matched; `@` mentions skip `PreToolUse` hooks, so protect reads with a `Read` deny, not a hook |
-| Sandbox | limits the operating system puts on shell commands and their children | a write outside the allowed folders fails | it covers shell commands only: file tools, outside connections and hooks run outside it ([Sandboxing](https://code.claude.com/docs/en/sandboxing)) |
-| `PreToolUse` command hook | runs before a tool call; exit 2 blocks it, with the message on stderr | run the script yourself with a JSON input | exit 0 doesn't approve, it only doesn't block; hooks run with your full permissions, outside the sandbox ([Hooks guide](https://code.claude.com/docs/en/hooks-guide)) |
-| `"onFailure": "block"` | treats a hook that errors as a block: it fails closed | break the script on purpose and probe | without it, a broken guard silently lets edits through |
-| Rules and hooks versus memory | rules and hooks are enforced by Claude Code; `CLAUDE.md` is guidance | compare a probe with and without the rule | a line you keep adding emphasis to in `CLAUDE.md` belongs in a hook ([Best practices](https://code.claude.com/docs/en/best-practices)) |
+| `permissions.deny`, `ask`, `allow` | checked deny, then ask, then allow; a more specific rule doesn't change the order | `/permissions` lists them with their source | a rule in `settings.local.json` protects only you ([Permissions](https://code.claude.com/docs/en/permissions)) |
+| `Read(./.env)` | stops Claude's Read tool on `.env`, its Edit and Write tools there too, and shell commands that read it as written, such as `cat .env` | probe with a request for the key | a script that opens the file itself isn't matched: that needs the sandbox |
+| `Edit(./.env)` | stops Claude's file tools, and the shell commands that write the file through a redirect or a file command such as `sed` or `tee` | probe with a request to reset the file | without it, a command that writes `.env` without reading it goes through |
+| `Bash(npm test)` | runs exactly `npm test` without asking | `/permissions` shows it under Allow | `Bash(npm *)` or `Bash(npm test *)` lets more through |
+| `Bash(npm install)`, `Bash(npm install *)` | ask before `npm install`, with or without a package | probe with a request to install packages | an allow rule never overrides an ask, so a wide allow doesn't stop the prompt; it lets every other npm command through |
+| Sandbox | limits the operating system puts on shell commands and their children, with your deny rules among them | a command that opens a denied file fails | it covers shell commands only: file tools, outside connections and hooks run outside it ([Sandboxing](https://code.claude.com/docs/en/sandboxing)) |
+| Rules versus memory | rules are enforced by Claude Code; `CLAUDE.md` is guidance | compare a probe with and without the rule | a line you keep adding emphasis to in `CLAUDE.md` belongs in a rule ([Best practices](https://code.claude.com/docs/en/best-practices)) |
 
-In Questerm, hooks run as real scripts in the practice shell, and their exit codes count. The sandbox is simulated: it refuses a shell write outside the project, and it doesn't model the network. Claude's replies are written in advance; what blocks them is your settings and your script. The practice session reads the local settings at the top of the copy, as Claude Code does; the Lesson's check also reads one left in `fixit/`, and says which file your rule is in.
+In Questerm, your settings are read as Claude Code reads them, and the rules decide each tool call. The sandbox is simulated: it refuses a shell write to the files it protects, and it doesn't model the network or a script's own reads. Claude's replies are written in advance; what blocks them is your settings. The practice session reads the local settings at the top of the copy, as Claude Code does, and the Lesson's check says which file a rule is in.
 
-The Desktop app's Code tab and the VS Code extension use the same settings files and hooks. Claude in claude.ai has no file permissions or hooks: what it can see is what you attach or connect, so the same decision there is what you put in a Project's files and which connectors you turn on.
+The Desktop app's Code tab and the VS Code extension use the same settings files. Claude in claude.ai has no file permissions: what it can see is what you attach or connect, so the same decision there is what you put in a Project's files and which connectors you turn on.
