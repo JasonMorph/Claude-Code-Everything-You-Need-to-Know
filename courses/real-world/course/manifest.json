@@ -150,7 +150,9 @@
       "steps": "course/steps/i-7.md",
       "check": "i-7",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        2
+      ]
     },
     {
       "id": "i-capstone",
