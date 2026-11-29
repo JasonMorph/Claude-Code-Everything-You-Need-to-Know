@@ -1,0 +1,11 @@
+{
+  "name": "juniper-street-bakery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The website of Juniper Street Bakery, 14 Juniper Street, Kettleford",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "preview": "node server.js"
+  }
+}

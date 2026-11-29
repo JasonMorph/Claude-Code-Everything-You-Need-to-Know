@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order for Christmas Eve · Juniper Street Bakery</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html"><img src="images/logo.svg" alt="" width="44" height="44"> Juniper Street Bakery</a>
+    <nav aria-label="Main">
+      <a href="index.html">Home</a>
+      <a href="menu.html">Menu</a>
+      <a href="visit.html">Visit us</a>
+      <a href="preorder.html">Pre-order</a>
+    </nav>
+  </header>
+  <p class="notice"><strong>Christmas:</strong> we're closed from Thursday 24 to Saturday 26 December. On Christmas Eve the door is open 07:00 to 11:00 for collecting Christmas pre-orders only. We're open again on Sunday 27 December.</p>
+
+  <main>
+    <h1>Pre-order for Chirstmas Eve</h1>
+    <p class="lead">Choose a time to collect on Thursday 24 December and what you'd like. You pay when you collect. The allergens in each item are listed with it, and our <a href="menu.html#allergens">allergen note</a> says what the kitchen handles.</p>
+
+    <form id="order-form" class="order-form">
+      <fieldset>
+        <legend>Your details</legend>
+        <label for="name">Your name</label>
+        <input id="name" name="name" autocomplete="name" required>
+        <label for="email">Email, for your confirmation</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+      </fieldset>
+
+      <fieldset>
+        <legend>When you'll collect</legend>
+        <label for="slot">Time on Thursday 24 December</label>
+        <select id="slot" name="slot" required></select>
+      </fieldset>
+
+      <fieldset>
+        <legend>What you'd like</legend>
+        <ul id="order-items" class="order-items"></ul>
+        <p>Total: <strong id="order-total">£0.00</strong></p>
+      </fieldset>
+
+      <button type="submit">Place my order</button>
+      <p id="order-message" role="status"></p>
+    </form>
+  </main>
+
+  <footer class="site-footer">
+    <p>Juniper Street Bakery, 14 Juniper Street, Kettleford</p>
+    <p>Phone 555-0142 · <a href="mailto:hello@juniperstreetbakery.example">hello@juniperstreetbakery.example</a></p>
+  </footer>
+  <script type="module" src="order.js"></script>
+</body>
+</html>
