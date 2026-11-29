@@ -265,7 +265,14 @@ export interface StepView {
   authoredTier: HelpTier;
   /** Where its work happens, or null where it names nowhere. */
   where: {
-    kind: "terminal" | "claude" | "claude-2" | "shell" | "editor" | "browser";
+    kind:
+      | "terminal"
+      | "claude"
+      | "claude-2"
+      | "shell"
+      | "editor"
+      | "browser"
+      | "preview";
     /** The terminal's number where the page numbers them, else null. */
     terminal: number | null;
     /** The folder it runs in, where the Lesson has a Work folder; else null. */

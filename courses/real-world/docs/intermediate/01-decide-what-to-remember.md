@@ -56,7 +56,7 @@ For each line, ask: does this hold every week, and can Claude not find it by loo
    | Theo's shifts | Cut | Wrong by Monday, and every session would repeat them. |
 
    Then tell Claude: `Save CLAUDE.md with only the rules that hold every week: prices are whole pence and only formatPrice turns them into pounds, allergens come only from menu.json, and run npm test before you say a change is done. Keep the commands. No specials, no shifts and no folder tour.` Open `CLAUDE.md` again: a few lines, each one true every week.
-4. **Prove a fresh session follows it.** Claude Code reads `CLAUDE.md` when a session starts, so test it in a new one. Type `/exit`, then `claude` again. Ask, without mentioning any rule: `what should the price of a new £4.50 loaf look like in menu.json?`
+4. **Prove a fresh session follows it.** Claude Code reads `CLAUDE.md` when a session starts, so test it in a new one. Type `/exit`, then `claude` again. Ask, without mentioning any rule: `what should the chestnut loaf's price, £4.60, look like in menu.json?`
 
    The prompt said nothing about pence. The session got it from memory. That's the proof Sam needs. In this practice workspace, Claude answers in pence only in a session that started after you saved `CLAUDE.md`.
 
@@ -66,7 +66,7 @@ Sam has four more notes they want Claude to just know.
 
 1. **Load a rule only where it matters.** Sam's second note is for the request handlers alone: take the time from `now`, read and write `data/` only through `api/store.js`, keep an order's total from `orderTotal`, give every refusal an `error` Theo can read out at the counter, and test every change. That matters only when Claude works on a request handler. In `CLAUDE.md` it would load for the website's pages too. In your own words, ask Claude to put Sam's rules for the request handlers in a rule file under `.claude/rules/` that loads only for files in `api/`.
 2. **Sort the other three notes.** Running `npm test` before a change is done is already in `CLAUDE.md`. Where should "I like answers as bullet points" go? A personal preference goes where only that person's sessions read it. `CLAUDE.local.md` stays out of the shared files. `CLAUDE.md` is shared: you'd get Sam's preference too, and so would whoever works on the back office next. The rule for `api/` is about how the request handlers work, not how Claude talks to Sam. The line that the pumpkin loaf is selling out by mid-morning goes nowhere in memory: it's true this week, and it belongs in Sam's notes for the week, where Claude reads it when it matters.
-3. **Check what a session loads.** Show that the rule loads when Claude works on a request handler, and not before. Start a fresh session and run `/memory`: it lists `CLAUDE.md`, but not your rule. Ask Claude for Sam's paper bag at 10p and cake box at 20p, as extras an order can include, without mentioning any rule. Run `/memory` again: the rule is now loaded, because Claude worked on a file in `api/`. If Claude wrote a price as a decimal, see what loaded before it did: the rule for `api/` loads only for files there, and `lib/` and `menu.json` hold prices too. Put the pence rule back in `CLAUDE.md`, or ask Claude to, then start a new session.
+3. **Check what a session loads.** Show that the rule loads when Claude works on a request handler, and not before. Start a fresh session and run `/memory`: it lists `CLAUDE.md`, but not your rule. Ask Claude for Sam's paper bag at 10p and cake box at 20p, as extras an order can include, without mentioning any rule. Run `/memory` again: the rule is now loaded, because Claude worked on a file in `api/`. If Claude wrote a price as a decimal, see what loaded before it did: the rule for `api/` loads only for files there, and `lib/` and `menu.json` hold prices too. Ask Claude to put the pence rule back in `CLAUDE.md` and redo the extras in pence.
 
    Then type `/context all`, which shows what this session is carrying and what each part of the window costs. The row shows its first lines: press `Ctrl+O` to read all of it, and `Ctrl+O` again to come back. Under **Memory files** are `CLAUDE.md` and your rule, the two this session loaded. `/memory` names the files a session here reads; `/context all` shows what this one is carrying now. The figures are small because this project is, and on a real project memory fills much more of the window.
 
@@ -78,7 +78,7 @@ The Lesson's check reads three things:
 - the scoped rule for the request handlers has `paths:` that match `api/**`, and loads when a session works on `api/orders.js`
 - `menu.json` gives the paper bag at 10 pence and the cake box at 20 as extras, and `test/order-total.test.js` passes with a test that the two come to 30
 
-A rule for the handlers in `api/CLAUDE.md` passes too: Claude Code also loads it only for work in `api/`.
+A rule for the handlers in `api/CLAUDE.md` passes too: Claude Code loads it only once Claude reads, writes or edits a file in `api/`, and a `Loaded` line in the terminal shows it loading. It isn't listed under **Memory files** in `/context all`.
 
 What only you can judge: could Sam read `CLAUDE.md` in a minute and know why each line is there?
 
@@ -94,7 +94,7 @@ The same steps work with real Claude Code. In your project folder, run `claude`,
 | `./CLAUDE.local.md` | your sessions in this project | no: keep it out of shared files |
 | `~/.claude/CLAUDE.md` | all your sessions, everywhere | no |
 | `./.claude/rules/*.md` with `paths:` | sessions that touch matching files | yes |
-| `CLAUDE.md` in a subfolder, such as `api/CLAUDE.md` | sessions, once Claude reads a file in that folder | yes |
+| `CLAUDE.md` in a subfolder, such as `api/CLAUDE.md` | sessions, once Claude reads, writes or edits another file in that folder, with a `Loaded` line in the terminal | yes |
 | Auto memory, `~/.claude/projects/<project>/memory/MEMORY.md` | your sessions in this project | no: Claude writes it |
 
 `/memory` shows what loaded, opens each file in your editor, opens the auto memory folder, and turns auto memory on or off. If your project already has an `AGENTS.md` for other tools, Claude Code reads it when there's no `CLAUDE.md`; once you add one, put a line in it that imports the other: `@AGENTS.md`. See [How Claude remembers your project](https://code.claude.com/docs/en/memory).

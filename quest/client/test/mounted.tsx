@@ -74,6 +74,7 @@ const LABELS = {
   shell: "Terminal · shell",
   editor: "Terminal · files",
   browser: "Terminal · browser",
+  preview: "Terminal · preview",
 } as const;
 
 /** Pages the page's own fetch serves: the static page index, which Settings reads. */
