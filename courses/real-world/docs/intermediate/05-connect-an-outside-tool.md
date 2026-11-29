@@ -25,7 +25,7 @@ This lesson starts on Saturday 14 November at 10:30, from the kit as it stands a
 
 An MCP server is a program that gives Claude extra tools: here, tools that read the till. Claude Code starts it, lists its tools in every session, and Claude calls them like its own.
 
-So first, a question: when does connecting Claude to the till beat the export it saves at closing? Always is too much: a connection is more access, one more thing that can be down, and tool descriptions that cost context in every session. For a count nobody reads during the day, the export is simpler. Never is too little: the export was true at 15:05 on Friday, and once the pumpkin loaves sell out on Saturday morning it still says 9. It earns its place when the count changes during the day and Theo sells from it.
+So first, a question: when is connecting Claude to the till worth more than the export it saves at closing? Always is too much: a connection is more access, one more thing that can be down, and tool descriptions that cost context in every session. For a count nobody reads during the day, the export is simpler. Never is too little: the export was true at 15:05 on Friday, and once the pumpkin loaves sell out on Saturday morning it still says 9. It earns its place when the count changes during the day and Theo sells from it.
 
 ## Worked example
 
