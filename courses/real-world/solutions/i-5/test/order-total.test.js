@@ -11,6 +11,7 @@ test('an order total is whole pence', () => {
     { id: 'juniper-sourdough', quantity: 1 },
     { id: 'butter-croissant', quantity: 2 },
   ]);
+  // menu.json prices the sourdough at 520 and a butter croissant at 220.
   assert.equal(total, 960);
 });
 
