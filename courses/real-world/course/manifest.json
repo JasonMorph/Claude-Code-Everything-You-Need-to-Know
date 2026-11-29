@@ -229,7 +229,9 @@
       "steps": "course/steps/a-7.md",
       "check": "a-7",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        2
+      ]
     },
     {
       "id": "a-9",
