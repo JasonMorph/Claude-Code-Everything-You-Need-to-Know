@@ -77,6 +77,7 @@ const WHERE: Record<NonNullable<StepView["where"]>["kind"], string> = {
   shell: "A shell",
   editor: "Your editor",
   browser: "Your browser",
+  preview: "The Preview tab",
 };
 
 /** The Tear down steps' opening line, while they are still to do. */
