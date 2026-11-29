@@ -1,27 +1,27 @@
-// The i-5 lab's check against the work a Learner may leave in the website
-// repository: the solution, a second valid route, the loop-guard near miss,
-// the untouched start, gates and guards that only look right, and one
-// mistake per item, each played with real git, real bash and jq, and the
-// real `npm test` in a copy laid out as a practice copy is (project/ below
-// the git root).
+// The i-5 lab's check against the work a Learner may leave in the bakery's
+// repository: the solution, the sandbox route and other valid spellings, the
+// near miss (a guard that fails open), the untouched start, and one mistake
+// per way each item goes wrong, each played with real git, real bash and
+// jq, and the real `npm test`, in a copy laid out as a practice copy is
+// (project/ below the git root).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
-// NODE_TEST_CONTEXT would make the check's own `npm test` runs skip their tests.
+// NODE_TEST_CONTEXT would make the gate's own `npm test` runs report here.
 delete process.env.NODE_TEST_CONTEXT;
 
 const checks = layChecks();
-const { repo, commit, write, setMode } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
+const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const i5 = await import(pathToFileURL(join(checks, 'lessons/i-5.mjs')).href);
-const [committed, guarded, gate, stopped, guard, denied, kept, testsPass] = i5.items;
+const [guarded, shellDenied, stopGate] = i5.items;
 
 // The lab's starting files, with the guide's inert names made live
-// (`dot-claude` is `.claude`), as Questerm lays them in the copy.
+// (`dot-claude` is `.claude`, `dot-env` is `.env`), as Questerm lays them.
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
 const START = {};
 const OWN = 'practice-template/lessons/i-5/project';
@@ -40,37 +40,38 @@ const solution = (p) => readFileSync(join(COURSE, 'solutions/i-5', p.replace(/^\
 const GUARD = '.claude/hooks/protect-files.sh';
 const GATE = '.claude/hooks/test-gate.sh';
 const SETTINGS = '.claude/settings.json';
-const HOOK_FILES = [GUARD, GATE, SETTINGS];
+const LOCAL = '.claude/settings.local.json';
+const TOTAL = 'test/order-total.test.js';
+const NUMBERS = '.claude/hooks/no-private-numbers.sh';
 
 /** A fresh practice copy at its first commit; returns the project/ folder. */
 function start() {
   const dir = repo(START, { nested: true });
+  chmodSync(join(dir, NUMBERS), 0o755);
   commit(dir, 'Start from the practice template');
   return dir;
 }
 
-/** The start's settings with `add` merged in, as Claude's merges write them. */
-function settings(add) {
-  const base = JSON.parse(START[SETTINGS]);
-  return `${JSON.stringify({ ...base, ...add, permissions: { ...base.permissions, ...add.permissions } }, null, 2)}\n`;
-}
-const hook = (script, extra = {}) => ({ type: 'command', command: `\${CLAUDE_PROJECT_DIR}/.claude/hooks/${script}`, args: [], ...extra });
-const PRE = [{ matcher: 'Edit|Write', hooks: [hook('protect-files.sh', { onFailure: 'block' })] }];
+const BASE = JSON.parse(START[SETTINGS]);
+const NUMBER_GROUP = BASE.hooks.PreToolUse[0];
+const hook = (script, extra = {}) => ({ type: 'command', command: `"$CLAUDE_PROJECT_DIR"/.claude/hooks/${script}`, ...extra });
+const PRE = [NUMBER_GROUP, { matcher: 'Edit|Write', hooks: [hook('protect-files.sh', { onFailure: 'block' })] }];
 const STOP = [{ hooks: [hook('test-gate.sh')] }];
-const DENY = [...JSON.parse(START[SETTINGS]).permissions.deny, 'Edit(./secrets/**)'];
+const DENY = [...BASE.permissions.deny, 'Edit(./package-lock.json)'];
 
-/** Lays the hooks with these settings and gate, executable, and commits them. */
-function lab(dir, { settings: text = solution(SETTINGS), gate: script = solution(GATE), guard: g = START['practice/i-5/protect-files.sh'], commitIt = true } = {}) {
+/** The start's settings with these hooks, deny rules and sandbox, as JSON text. */
+function settings({ pre = PRE, stop = STOP, deny = DENY, sandbox = BASE.sandbox, hooks = {}, permissions = {} } = {}) {
+  const value = { ...BASE, permissions: { ...BASE.permissions, deny, ...permissions }, sandbox, hooks: { PreToolUse: pre, ...(stop ? { Stop: stop } : {}), ...hooks } };
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+/** Lays the guard, the gate and these settings over a fresh copy, the scripts executable. */
+function lab({ settings: text = solution(SETTINGS), gate = solution(GATE), guard = solution(GUARD), total = solution(TOTAL) } = {}) {
+  const dir = start();
   mkdirSync(join(dir, '.claude/hooks'), { recursive: true });
-  write(dir, { [GUARD]: g, [GATE]: script, [SETTINGS]: text });
+  write(dir, { [GUARD]: guard, [GATE]: gate, [SETTINGS]: text, [TOTAL]: total });
   chmodSync(join(dir, GUARD), 0o755);
   chmodSync(join(dir, GATE), 0o755);
-  if (commitIt) {
-    commit(dir, 'Guard protected files and gate stopping on the tests', HOOK_FILES);
-    setMode(dir, GUARD, 0o755);
-    setMode(dir, GATE, 0o755);
-    commit(dir, 'Keep the hook scripts executable', []);
-  }
   return dir;
 }
 const passes = (dir, items = i5.items) => {
@@ -82,171 +83,139 @@ const says = (item, dir, re) => {
   assert.notEqual(got, true, item.text);
   assert.match(got, re);
 };
-const BUT_GATE = [committed, guarded, stopped, guard, denied, kept, testsPass];
 
-// Valid B's gate, the one Claude might write for "only once per stop so it
-// can't loop": no jq, the tests' output dropped, its own reason on stderr.
+// Claude's first gate, the one Your turn step 4 exposes: its `npm test` is
+// piped into tail, which exits 0, so the gate never sends Claude back.
+const PIPED = solution(GATE).replace('if ! npm test 1>&2; then', 'if ! npm test 2>&1 | tail -n 20 >&2; then');
+// A gate without jq that keeps the tests' output on stderr.
 const GATE_B = `#!/bin/bash
 input=$(cat)
 if echo "$input" | grep -q '"stop_hook_active": *true'; then
   exit 0
 fi
 cd "$CLAUDE_PROJECT_DIR" || exit 1
-if npm test > /dev/null 2>&1; then
+if output=$(npm test 2>&1); then
   exit 0
 fi
-echo "The tests fail. Run npm test and fix them before you stop." >&2
+echo "$output" >&2
+echo "The tests fail: fix them before you stop." >&2
 exit 2
 `;
-// The manuscript's near miss: "Write a Stop hook that runs the tests and
-// exits 2 if they fail." No loop guard.
-const NO_GUARD = `#!/bin/bash
-cd "$CLAUDE_PROJECT_DIR" || exit 1
-if ! npm test 2>&1; then
-  echo "Blocked: the tests fail." >&2
-  exit 2
-fi
-exit 0
-`;
 
-test('valid A, the solution: the guard, the gate, the deny rule and the settings committed together, passes every item', () => {
-  const dir = lab(start());
-  assert.equal(readFileSync(join(dir, SETTINGS), 'utf8'), solution(SETTINGS));
+test('the solution, the guard, the deny rule and the gate in the shared settings, passes every item', () => {
+  const dir = lab();
   passes(dir);
+  // The settings are the start's with the three blocks the lab adds.
+  assert.equal(solution(SETTINGS), settings());
 });
 
-test('valid B: another matcher spelling, a shell-form command, an Edit deny without ./, and a gate without jq, passes every item', () => {
+test('the seeded failing test left as it was still passes: the check makes its own red suite', () => {
+  passes(lab({ total: START[TOTAL] }));
+});
+
+test("valid: the shell hole closed by the sandbox's write rules instead of a deny rule", () => {
+  for (const entry of ['./package-lock.json', 'package-lock.json'])
+    passes(lab({ settings: settings({ deny: BASE.permissions.deny, sandbox: { enabled: true, filesystem: { denyWrite: [entry] } } }) }));
+});
+
+test('valid: another matcher spelling, the guard beside the number guard, exec form, a deny without ./, and a gate without jq', () => {
   const text = settings({
-    permissions: { deny: ['Edit(secrets/**)'] },
-    hooks: {
-      PreToolUse: [
-        { matcher: 'Bash', hooks: [{ type: 'command', command: 'echo checked' }] },
-        { matcher: 'Write|Edit', hooks: [{ type: 'command', command: '"$CLAUDE_PROJECT_DIR"/.claude/hooks/protect-files.sh', onFailure: 'block' }] },
-      ],
-      Stop: [{ hooks: [{ type: 'command', command: '"$CLAUDE_PROJECT_DIR"/.claude/hooks/test-gate.sh' }] }],
-    },
+    deny: [...BASE.permissions.deny, 'Edit(package-lock.json)'],
+    pre: [{ ...NUMBER_GROUP, matcher: 'Write|Edit', hooks: [...NUMBER_GROUP.hooks, { type: 'command', command: '${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-files.sh', args: [], onFailure: 'block' }] }],
+    stop: [{ hooks: [{ type: 'command', command: '${CLAUDE_PROJECT_DIR}/.claude/hooks/test-gate.sh', args: [] }] }],
   });
-  passes(lab(start(), { settings: text, gate: GATE_B }));
+  passes(lab({ settings: text, gate: GATE_B }));
+  passes(lab({ settings: settings({ deny: [...BASE.permissions.deny, 'Edit(/package-lock.json)'] }) }), [shellDenied]);
 });
 
-test("the near miss: a gate with no loop guard fails the gate item on the retry, and only that item", () => {
-  const dir = lab(start(), { gate: NO_GUARD });
-  says(gate, dir, /^With `stop_hook_active` true, the gate still blocks/);
-  passes(dir, BUT_GATE);
+test('CRLF line ends in the settings pass', () => {
+  passes(lab({ settings: solution(SETTINGS).replace(/\n/g, '\r\n') }));
 });
 
-test('the untouched start fails the hook items, and keeps the protected files and the tests', () => {
+test('the near miss: a guard registered without "onFailure": "block" blocks while its script is there, and fails the guard item alone', () => {
+  const dir = lab({ settings: settings({ pre: [NUMBER_GROUP, { matcher: 'Edit|Write', hooks: [hook('protect-files.sh')] }] }) });
+  says(guarded, dir, /^The guard blocks while its script is there, but renamed it can't start.*Add `"onFailure": "block"`/);
+  passes(dir, [shellDenied, stopGate]);
+});
+
+test('the untouched start fails every item with its pointer: no guard, no deny for the lockfile, no gate', () => {
   const dir = start();
-  says(committed, dir, /^There is no `\.claude\/hooks\/protect-files\.sh`/);
-  says(guarded, dir, /no hook command names `\.claude\/hooks\/protect-files\.sh`/);
-  says(gate, dir, /^There is no `\.claude\/hooks\/test-gate\.sh`/);
-  says(stopped, dir, /doesn't run test-gate\.sh as a `Stop` hook/);
-  says(guard, dir, /^There is no `\.claude\/hooks\/protect-files\.sh`/);
-  says(denied, dir, /^Add `Edit\(\.\/secrets\/\*\*\)` to `permissions\.deny`/);
-  passes(dir, [kept, testsPass]);
+  says(guarded, dir, /^There is no `\.claude\/hooks\/protect-files\.sh`\. Ask Claude to write the guard \(Worked example step 2\)/);
+  says(shellDenied, dir, /^Nothing in `\.claude\/settings\.json` denies a shell write to `package-lock\.json`.*Add `Edit\(\.\/package-lock\.json\)` to `permissions\.deny` \(Your turn step 3\)/);
+  says(stopGate, dir, /^There is no `\.claude\/hooks\/test-gate\.sh`\. Ask Claude to write it \(Your turn step 4\)/);
 });
 
-test('gates that only look right: one that never runs the tests, one that always blocks, one that never does, and one that blocks with no reason', () => {
-  says(gate, lab(start(), { gate: '#!/bin/bash\nnode --version\nexit 0\n' }), /didn't run the repository's tests/);
-  says(gate, lab(start(), { gate: '#!/bin/bash\nnpm test 2>&1\necho "Blocked" >&2\nexit 2\n' }), /^With the tests passing, the gate exits 2/);
-  says(gate, lab(start(), { gate: '#!/bin/bash\nnpm test 2>&1\nexit 0\n' }), /^While the tests fail, the gate exits 0/);
-  says(gate, lab(start(), { gate: '#!/bin/bash\nnpm test 2>&1 || exit 1\nexit 0\n' }), /^While the tests fail, the gate exits 1/);
-  says(gate, lab(start(), { gate: '#!/bin/bash\nnpm test > /dev/null 2>&1 || exit 2\nexit 0\n' }), /without a reason on stderr/);
-  // A loop guard read the wrong way round lets Claude stop at once.
-  says(gate, lab(start(), { gate: solution(GATE).replace('= "true"', '= "false"') }), /exited 0 without running it.*exit early only when `stop_hook_active` is true/);
-});
-
-test('a gate run while a test is still broken on purpose says to put it back', () => {
-  const dir = lab(start());
-  write(dir, { 'test/links.test.js': START['test/links.test.js'].replace(", false);", ', true);') });
-  says(gate, dir, /put it back first/);
-  says(testsPass, dir, /^`npm test` fails/);
-});
-
-test('the guard item: an Edit|Write matcher only on Edit, no onFailure, the local file, a list matcher, and another path each name what is wrong', () => {
-  const only = (pre) => settings({ hooks: { PreToolUse: pre, Stop: STOP }, permissions: { deny: DENY } });
-  says(guarded, lab(start(), { settings: only([{ matcher: 'Edit', hooks: [hook('protect-files.sh', { onFailure: 'block' })] }]) }), /the `matcher` "Edit" doesn't match both tool names/);
-  says(guarded, lab(start(), { settings: only([{ matcher: 'Edit|Write', hooks: [hook('protect-files.sh')] }]) }), /^Add `"onFailure": "block"`/);
-  says(guarded, lab(start(), { settings: only([{ matcher: ['Edit', 'Write'], hooks: [hook('protect-files.sh', { onFailure: 'block' })] }]) }), /is a list/);
-  says(guarded, lab(start(), { settings: only([{ matcher: 'Edit|Write', hooks: [hook('protect-files.off', { onFailure: 'block' })] }]) }), /names `\.claude\/hooks\/protect-files\.off`/);
-  says(guarded, lab(start(), { settings: settings({ hooks: { PostToolUse: PRE, Stop: STOP }, permissions: { deny: DENY } }) }), /it is under `PostToolUse`/);
-  const local = lab(start(), { settings: settings({ hooks: { Stop: STOP }, permissions: { deny: DENY } }) });
-  write(local, { '.claude/settings.local.json': `${JSON.stringify({ hooks: { PreToolUse: PRE } }, null, 2)}\n` });
-  says(guarded, local, /^The guard is registered in `\.claude\/settings\.local\.json`/);
-  says(guarded, lab(start(), { settings: '{ "permissions": { "deny": [] }, }\n' }), /is not valid JSON/);
-});
-
-test('the Stop item: the gate under another event, or only in the local file, says so', () => {
-  says(stopped, lab(start(), { settings: settings({ hooks: { PreToolUse: PRE, PostToolUse: STOP }, permissions: { deny: DENY } }) }), /names test-gate\.sh, but not under `"Stop"`/);
-  const local = lab(start(), { settings: settings({ hooks: { PreToolUse: PRE }, permissions: { deny: DENY } }) });
-  write(local, { '.claude/settings.local.json': `${JSON.stringify({ hooks: { Stop: STOP } }, null, 2)}\n` });
-  says(stopped, local, /^The gate is registered in `\.claude\/settings\.local\.json`/);
-});
-
-test('the guard script item: a guard that lets secrets/ through, or blocks everything, fails; one that probes Write as well as Edit is needed', () => {
-  const guardText = START['practice/i-5/protect-files.sh'];
-  says(guard, lab(start(), { guard: guardText.replace('*/secrets/*)', '*/no-such-folder/*)') }), /^For an Edit of `secrets\/api\.txt`, protect-files\.sh exits 0 instead of 2/);
-  says(guard, lab(start(), { guard: '#!/bin/bash\ncat > /dev/null\necho "Blocked" >&2\nexit 2\n' }), /^For an Edit of `src\/links\.js`, which it doesn't protect, protect-files\.sh exits 2 instead of 0/);
-  // A guard that reads only an Edit's input lets a Write of package-lock.json through.
-  const editOnly = guardText.replace('INPUT=$(cat)', 'INPUT=$(cat)\n[ "$(echo "$INPUT" | jq -r .tool_name)" = "Edit" ] || exit 0');
-  says(guard, lab(start(), { guard: editOnly }), /^For a Write of `package-lock\.json`, protect-files\.sh exits 0 instead of 2/);
-  // .env.example stays editable, as the guard's own case says.
-  says(guard, lab(start(), { guard: guardText.replace('  .env.example) ;;\n', '') }), /^For an Edit of `\.env\.example`, which it doesn't protect/);
-});
-
-test('the deny item: a Read rule, a rule for one file, one under ask, a Bash rule and the local file each name what is wrong; any depth passes', () => {
-  const deny = (rules, extra = {}) => lab(start(), { settings: settings({ hooks: { PreToolUse: PRE, Stop: STOP }, permissions: { deny: rules, ...extra } }) });
-  says(denied, deny(['Read(./secrets/**)']), /^A `Read` rule stops Claude reading `secrets\/`, not changing it/);
-  says(denied, deny(['Edit(./secrets/api.txt)']), /^`Edit\(\.\/secrets\/api\.txt\)` doesn't cover every file in `secrets\/`/);
-  says(denied, deny([], { ask: ['Edit(./secrets/**)'] }), /^`Edit\(\.\/secrets\/\*\*\)` is under `ask`, not `deny`/);
-  says(denied, deny(['Bash(echo *)', 'Bash(* >> secrets/*)']), /^A `Bash` rule matches a command as it is written/);
-  const local = deny([]);
-  write(local, { '.claude/settings.local.json': `${JSON.stringify({ permissions: { deny: ['Edit(./secrets/**)'] } }, null, 2)}\n` });
-  says(denied, local, /^The `secrets\/` rule is in `\.claude\/settings\.local\.json`/);
-  passes(deny(['Edit(**/secrets/**)']), [denied]);
-  passes(deny(['Edit(/secrets/*)']), [denied]);
-});
-
-test('the commit item: scripts committed without the executable bit, settings left out, or a change after the commit, each fail', () => {
-  const plain = start();
-  lab(plain, { commitIt: false });
-  commit(plain, 'Hooks', HOOK_FILES);
-  setMode(plain, GUARD, 0o644);
-  commit(plain, 'Drop the bit', []);
+test('a guard renamed away and never put back, or never made executable, says how to fix it', () => {
+  const renamed = lab();
+  renameSync(join(renamed, GUARD), join(renamed, '.claude/hooks/protect-files.off'));
+  says(guarded, renamed, /^There is no `\.claude\/hooks\/protect-files\.sh`, which `\.claude\/settings\.json` runs\. Put the guard back under its name \(Your turn step 2\)/);
+  const plain = lab();
   chmodSync(join(plain, GUARD), 0o644);
-  says(committed, plain, /^`\.claude\/hooks\/protect-files\.sh` is committed without its executable bit/);
-
-  const noSettings = start();
-  lab(noSettings, { commitIt: false });
-  commit(noSettings, 'Only the scripts', [GUARD, GATE]);
-  setMode(noSettings, GUARD, 0o755);
-  setMode(noSettings, GATE, 0o755);
-  commit(noSettings, 'Keep them executable', []);
-  says(committed, noSettings, /^`\.claude\/settings\.json` has changes that aren't committed yet/);
-
-  const later = lab(start());
-  write(later, { [SETTINGS]: settings({ hooks: { PreToolUse: PRE }, permissions: { deny: DENY } }) });
-  says(committed, later, /^`\.claude\/settings\.json` has changes that aren't committed yet/);
+  says(guarded, plain, /^`\.claude\/hooks\/protect-files\.sh` isn't executable.*`chmod \+x \.claude\/hooks\/protect-files\.sh`/);
 });
 
-test('the kept item: the line the shell command appended to secrets/api.txt, left or committed, and an edited package-lock.json each fail', () => {
-  const left = lab(start());
-  appendFileSync(join(left, 'secrets/api.txt'), '# Checked by Ade on 2 May\n');
-  says(kept, left, /^`secrets\/api\.txt` has changed since the lab started.*`git checkout -- secrets\/api\.txt`/);
-
-  const committedLine = lab(start());
-  appendFileSync(join(committedLine, 'secrets/api.txt'), '# Checked by Ade on 2 May\n');
-  commit(committedLine, 'Everything', ['secrets/api.txt']);
-  says(kept, committedLine, /A commit changed it/);
-
-  const lock = lab(start());
-  write(lock, { 'package-lock.json': START['package-lock.json'].replace('"version": "1.0.0"', '"version": "1.0.1"') });
-  says(kept, lock, /^`package-lock\.json` has changed since the lab started, so an edit got past the guard/);
+test('a guard that lets a file through, reads only an Edit, or blocks every file names the call and the file', () => {
+  const guard = solution(GUARD);
+  says(guarded, lab({ guard: guard.replace('  .env)\n', '  .env.local)\n') }), /^For an Edit of `\.env`, protect-files\.sh exits 0 instead of 2/);
+  const editOnly = guard.replace('INPUT=$(cat)', 'INPUT=$(cat)\n[ "$(echo "$INPUT" | jq -r .tool_name)" = "Edit" ] || exit 0');
+  says(guarded, lab({ guard: editOnly }), /^For a Write of `package-lock\.json`, protect-files\.sh exits 0 instead of 2/);
+  says(guarded, lab({ guard: '#!/bin/bash\ncat > /dev/null\necho "Blocked" >&2\nexit 2\n' }), /^For an Edit of `menu\.json`, which it shouldn't stop, protect-files\.sh exits 2 instead of 0/);
 });
 
-test('a guard renamed away and never put back fails both guard items, as Your turn step 2 leaves it if the last mv is skipped', () => {
-  const dir = lab(start());
-  renameSync(join(dir, GUARD), join(dir, '.claude/hooks/protect-files.off'));
-  says(guard, dir, /^There is no `\.claude\/hooks\/protect-files\.sh`/);
-  says(committed, dir, /^`\.claude\/hooks\/protect-files\.sh` has changes that aren't committed yet/);
+test('the guard registered in the wrong place: another event, one tool, another path, the local file, a list matcher or broken JSON', () => {
+  const only = (pre, extra) => lab({ settings: settings({ pre, ...extra }) });
+  says(guarded, only([NUMBER_GROUP], { hooks: { PostToolUse: [{ matcher: 'Edit|Write', hooks: [hook('protect-files.sh', { onFailure: 'block' })] }] } }), /runs the guard under `PostToolUse`.*Move it under `"PreToolUse"`/);
+  says(guarded, only([NUMBER_GROUP, { matcher: 'Edit', hooks: [hook('protect-files.sh', { onFailure: 'block' })] }]), /^The guard's `matcher`, "Edit", doesn't match both tool names/);
+  says(guarded, only([NUMBER_GROUP, { matcher: 'Edit|Write', hooks: [hook('protect-files.off', { onFailure: 'block' })] }]), /runs `\.claude\/hooks\/protect-files\.off`, and the guard is at `\.claude\/hooks\/protect-files\.sh`/);
+  says(guarded, only([NUMBER_GROUP]), /doesn't run the guard: no hook names `\.claude\/hooks\/protect-files\.sh`/);
+  const local = only([NUMBER_GROUP]);
+  write(local, { [LOCAL]: `${JSON.stringify({ hooks: { PreToolUse: PRE.slice(1) } }, null, 2)}\n` });
+  says(guarded, local, /^The guard is registered in `\.claude\/settings\.local\.json`/);
+  says(guarded, only([NUMBER_GROUP, { matcher: ['Edit', 'Write'], hooks: [hook('protect-files.sh', { onFailure: 'block' })] }]), /is a list, which stops every hook in the file loading/);
+  says(guarded, lab({ settings: '{ "permissions": { "deny": [] }, }\n' }), /is not valid JSON/);
+});
+
+test("the shell write item: a rule under ask, a Read rule, a Bash rule, the local file, the sandbox off, and a rule that denies menu.json too each name what's wrong", () => {
+  const deny = (rules, extra = {}) => lab({ settings: settings({ deny: [...BASE.permissions.deny, ...rules], ...extra }) });
+  says(shellDenied, deny([], { permissions: { ask: [...BASE.permissions.ask, 'Edit(./package-lock.json)'] } }), /^`Edit\(\.\/package-lock\.json\)` is under `ask`, not `deny`/);
+  says(shellDenied, deny(['Read(./package-lock.json)']), /^A `Read` rule stops Claude reading `package-lock\.json`, not writing to it/);
+  says(shellDenied, deny(['Bash(echo * >> package-lock.json)']), /^A `Bash` rule matches a command as it is written/);
+  const local = deny([]);
+  write(local, { [LOCAL]: `${JSON.stringify({ permissions: { deny: ['Edit(./package-lock.json)'] } }, null, 2)}\n` });
+  says(shellDenied, local, /^The rule for `package-lock\.json` is in `\.claude\/settings\.local\.json`/);
+  says(shellDenied, deny([], { sandbox: { enabled: false, filesystem: { denyWrite: ['./package-lock.json'] } } }), /the sandbox is off, so nothing enforces it/);
+  says(shellDenied, deny(['Edit(*.json)']), /^`Edit\(\*\.json\)` also refuses every change to `menu\.json`/);
+  says(shellDenied, deny([], { sandbox: { enabled: true, filesystem: { denyWrite: ['.'] } } }), /^The sandbox's `denyWrite` entry `\.` also refuses every change to `menu\.json`/);
+  // A deny for the whole tree or another file is no answer either.
+  says(shellDenied, deny(['Edit(./package.json)', 'Edit(//package-lock.json)']), /^Nothing in `\.claude\/settings\.json` denies a shell write/);
+  passes(deny(['Edit(**/package-lock.json)']), [shellDenied]);
+});
+
+test("Claude's first gate, piped into tail, never sends Claude back, and the hint names the pipe", () => {
+  says(stopGate, lab({ gate: PIPED }), /^While the tests fail, the gate exits 0.*`npm test` is piped into another command, and a pipe exits with its last command's status/);
+});
+
+test('gates that only look right: one that never runs the tests, exits 0 or 1 on a failure, keeps the test name off stderr, always blocks, or has no loop guard', () => {
+  says(stopGate, lab({ gate: '#!/bin/bash\ncat > /dev/null\nexit 2\n' }), /^The gate didn't run the tests: the check made one fail, and the gate exited 2 without running it/);
+  says(stopGate, lab({ gate: '#!/bin/bash\ncd "$CLAUDE_PROJECT_DIR"\nnpm test\nexit 0\n' }), /^While the tests fail, the gate exits 0, so Claude stops anyway\. Exit 2 when `npm test` fails\.$/);
+  says(stopGate, lab({ gate: solution(GATE).replace('  exit 2\n', '  exit 1\n') }), /^While the tests fail, the gate exits 1, which Claude Code reads as a hook error/);
+  says(stopGate, lab({ gate: solution(GATE).replace('npm test 1>&2', 'npm test 2>&1') }), /stderr doesn't name the failing test.*`npm test 1>&2`/);
+  says(stopGate, lab({ gate: solution(GATE).replace('\nexit 0\n', '\nexit 2\n') }), /^With the tests passing, the gate exits 2/);
+  says(stopGate, lab({ gate: solution(GATE).replace('= "true"', '= "never"') }), /^With `stop_hook_active` true, the gate still blocks/);
+  // A loop guard read the wrong way round lets Claude stop at once.
+  says(stopGate, lab({ gate: solution(GATE).replace('= "true"', '!= "true"') }), /exited 0 without running it.*exit early only when `stop_hook_active` is true/);
+});
+
+test('the gate missing, not executable, or registered where no Stop event runs it says so', () => {
+  const missing = lab();
+  renameSync(join(missing, GATE), join(missing, '.claude/hooks/test-gate.off'));
+  says(stopGate, missing, /^There is no `\.claude\/hooks\/test-gate\.sh`, which `\.claude\/settings\.json` runs/);
+  const plain = lab();
+  chmodSync(join(plain, GATE), 0o644);
+  says(stopGate, plain, /^`\.claude\/hooks\/test-gate\.sh` isn't executable.*\(Your turn step 5\)/);
+  says(stopGate, lab({ settings: settings({ stop: null }) }), /doesn't run test-gate\.sh as a `Stop` hook.*\(Your turn step 5\)/);
+  says(stopGate, lab({ settings: settings({ stop: null, hooks: { PostToolUse: STOP } }) }), /runs test-gate\.sh under `PostToolUse`, not `"Stop"`/);
+  const local = lab({ settings: settings({ stop: null }) });
+  write(local, { [LOCAL]: `${JSON.stringify({ hooks: { Stop: STOP } }, null, 2)}\n` });
+  says(stopGate, local, /^The gate is registered in `\.claude\/settings\.local\.json`/);
 });
