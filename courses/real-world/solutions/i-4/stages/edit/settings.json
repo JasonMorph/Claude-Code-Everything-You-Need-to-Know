@@ -3,10 +3,6 @@
     "deny": [
       "Read(./.env)",
       "Edit(./.env)"
-    ],
-    "ask": [
-      "Bash(npm install)",
-      "Bash(npm install *)"
     ]
   },
   "sandbox": {
