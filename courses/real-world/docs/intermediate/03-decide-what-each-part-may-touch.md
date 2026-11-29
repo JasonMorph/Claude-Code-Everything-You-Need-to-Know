@@ -61,10 +61,10 @@ Each rule gets two probes: one request it must block, and one it must let throug
 
 1. **The key must never change.** `Read(./.env)` also stops Claude's own Edit and Write tools on `.env`, but not a command that writes the file. In your own words, make Claude unable to change `.env`, in Sam's sessions as well as yours. Choose the mechanism:
 
-   - a **deny rule** in the shared settings, `Edit(./.env)`: it covers Claude's Edit and Write tools and the shell commands that write the file, runs no script, and can't fail;
-   - or a **hook**: a small script Claude Code runs before each tool call. A hook on Edit and Write never sees a shell command such as `cp`, and a script can break.
+   - a **deny rule** in the shared settings, `Edit(./.env)`: it covers Claude's Edit and Write tools, and a shell command that writes the file through a redirect or a file command such as `sed` or `tee`. It runs no script, and can't fail;
+   - or a **hook**: a small script Claude Code runs before each tool call. A hook on Edit and Write never sees a shell command, and a script can break.
 
-   Here the deny rule is the one that holds. Then probe it: ask Claude to reset `.env` to the blank key in `.env.example`. Claude's command to copy the file is blocked. If the key ever needs changing, that's Sam's job at the till, not Claude's.
+   Here the deny rule is the one that holds. Then probe it: ask Claude to reset `.env` to the blank key in `.env.example`. Claude's command that writes the file, `cat .env.example > .env`, is blocked. If the key ever needs changing, that's Sam's job at the till, not Claude's.
 
    A rule in your local settings fails the check: it holds for you, and Sam won't have it.
 2. **Stop approving `npm test`, and only that.** Ask Claude how to stop Sam's prompt. It suggests allowing `Bash(npm *)`. That lets every command that starts with `npm` run without asking, `npm install` among them, which adds packages from the internet.
@@ -109,7 +109,7 @@ See [Configure permissions](https://code.claude.com/docs/en/permissions) and [Sa
 |---|---|---|---|
 | `permissions.deny`, `ask`, `allow` | checked deny, then ask, then allow; a more specific rule doesn't change the order | `/permissions` lists them with their source | a rule in `settings.local.json` protects only you ([Permissions](https://code.claude.com/docs/en/permissions)) |
 | `Read(./.env)` | stops Claude's Read tool on `.env`, its Edit and Write tools there too, and shell commands that read it as written, such as `cat .env` | probe with a request for the key | a script that opens the file itself isn't matched: that needs the sandbox |
-| `Edit(./.env)` | stops Claude's file tools and the shell commands that write the file, such as a redirect or `cp` | probe with a request to reset the file | without it, a command that writes `.env` without reading it goes through |
+| `Edit(./.env)` | stops Claude's file tools, and the shell commands that write the file through a redirect or a file command such as `sed` or `tee` | probe with a request to reset the file | without it, a command that writes `.env` without reading it goes through |
 | `Bash(npm test)` | runs exactly `npm test` without asking | `/permissions` shows it under Allow | `Bash(npm *)` or `Bash(npm test *)` lets more through |
 | `Bash(npm install)`, `Bash(npm install *)` | ask before `npm install`, with or without a package | probe with a request to install packages | an allow rule never overrides an ask, so a wide allow doesn't stop the prompt; it lets every other npm command through |
 | Sandbox | limits the operating system puts on shell commands and their children, with your deny rules among them | a command that opens a denied file fails | it covers shell commands only: file tools, outside connections and hooks run outside it ([Sandboxing](https://code.claude.com/docs/en/sandboxing)) |
