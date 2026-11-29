@@ -56,7 +56,7 @@ For each line, ask: does this hold every week, and can Claude not find it by loo
    | Theo's shifts | Cut | Wrong by Monday, and every session would repeat them. |
 
    Then tell Claude: `Save CLAUDE.md with only the rules that hold every week: prices are whole pence and only formatPrice turns them into pounds, allergens come only from menu.json, and run npm test before you say a change is done. Keep the commands. No specials, no shifts and no folder tour.` Open `CLAUDE.md` again: a few lines, each one true every week.
-4. **Prove a fresh session follows it.** Claude Code reads `CLAUDE.md` when a session starts, so test it in a new one. Type `/exit`, then `claude` again. Ask, without mentioning any rule: `what should the price of a new £4.50 loaf look like in menu.json?`
+4. **Prove a fresh session follows it.** Claude Code reads `CLAUDE.md` when a session starts, so test it in a new one. Type `/exit`, then `claude` again. Ask, without mentioning any rule: `what should the chestnut loaf's price, £4.60, look like in menu.json?`
 
    The prompt said nothing about pence. The session got it from memory. That's the proof Sam needs. In this practice workspace, Claude answers in pence only in a session that started after you saved `CLAUDE.md`.
 
@@ -94,7 +94,7 @@ The same steps work with real Claude Code. In your project folder, run `claude`,
 | `./CLAUDE.local.md` | your sessions in this project | no: keep it out of shared files |
 | `~/.claude/CLAUDE.md` | all your sessions, everywhere | no |
 | `./.claude/rules/*.md` with `paths:` | sessions that touch matching files | yes |
-| `CLAUDE.md` in a subfolder, such as `api/CLAUDE.md` | sessions, once Claude reads a file in that folder | yes |
+| `CLAUDE.md` in a subfolder, such as `api/CLAUDE.md` | sessions, once Claude reads, writes or edits another file in that folder, with a `Loaded` line in the terminal | yes |
 | Auto memory, `~/.claude/projects/<project>/memory/MEMORY.md` | your sessions in this project | no: Claude writes it |
 
 `/memory` shows what loaded, opens each file in your editor, opens the auto memory folder, and turns auto memory on or off. If your project already has an `AGENTS.md` for other tools, Claude Code reads it when there's no `CLAUDE.md`; once you add one, put a line in it that imports the other: `@AGENTS.md`. See [How Claude remembers your project](https://code.claude.com/docs/en/memory).
