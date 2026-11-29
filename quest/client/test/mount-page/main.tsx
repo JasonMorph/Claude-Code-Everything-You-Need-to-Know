@@ -53,6 +53,7 @@ const slots: ClientSlots = {
       shell: "Terminal · shell",
       editor: "Terminal · files",
       browser: "Terminal · browser",
+      preview: "Terminal · preview",
     },
     focus: () => undefined,
   },

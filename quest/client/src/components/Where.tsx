@@ -11,6 +11,7 @@ const ICONS: Record<WhereKind, IconName> = {
   shell: "shell",
   editor: "editor",
   browser: "browser",
+  preview: "browser",
 };
 
 export interface WhereProps {

@@ -914,6 +914,50 @@ test("a second session, the browser and long waits: the grammar (103)", () => {
   );
 });
 
+// spec: where.where
+test("a preview beat is the Preview tab: no terminal number or folder, and it verifies as a claude beat does (simulator 72)", () => {
+  // The browser beat read in the Preview instead, checked by the Check.
+  const PREVIEW_B2 = WAIT_B2.replace(
+    "- where: browser\n- verify: none",
+    "- where: preview\n- verify: check 0",
+  );
+  const y2 = parseLesson(PREVIEW_B2, "b-2.md").steps.find((s) => s.id === "Y2");
+  assert.deepEqual(
+    y2.beats.map((b) => [b.where, b.verify.kind]),
+    [
+      ["preview", "check"],
+      ["claude-2", "file"],
+    ],
+  );
+  // What a Preview page writes is a local file the app reads itself.
+  for (const verify of ["self", "none", "file data/orders.json"])
+    assert.doesNotThrow(() =>
+      parseLesson(
+        PREVIEW_B2.replace(
+          "- where: preview\n- verify: check 0",
+          `- where: preview\n- verify: ${verify}`,
+        ),
+        "b-2.md",
+      ),
+    );
+  assert.deepEqual(
+    project(onWaitB2("Y2", 0, PREVIEW_B2).state).lesson.step.where,
+    {
+      kind: "preview",
+      terminal: null,
+      folder: null,
+    },
+  );
+  assert.throws(
+    () =>
+      parseLesson(
+        PREVIEW_B2.replace("- where: preview", "- where: website"),
+        "b-2.md",
+      ),
+    /unknown where website/,
+  );
+});
+
 test("a second session, the browser and long waits: a long wait claims nothing the app cannot see (103)", () => {
   // was learn-flow:2832
   const d = onWaitB2("Y2", 1);
