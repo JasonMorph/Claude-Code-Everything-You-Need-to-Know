@@ -1,9 +1,13 @@
-// The b-2 check against what a Learner's briefs may leave: the manuscript's
-// two valid reminders and its near miss, other wordings, the plan that
-// changes a source, and the door sign the planned job makes.
+// The b-2 check against the sites a Learner's brief and plan may leave: the
+// menu as a list or as a table, the menu with the old flyer's or the old
+// menu page's prices, an item left off or left unpriced, the pre-order page
+// left without a Menu link, a broken link, and the home page redesigned by
+// the plan step the Learner should have sent back. Pages are read as a
+// browser shows them, so the HTML may change shape as long as what a
+// customer reads is right.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
@@ -14,25 +18,29 @@ const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const b2 = await import(pathToFileURL(join(checks, 'lessons/b-2.mjs')).href);
 
 const read = (p) => readFileSync(join(COURSE, p), 'utf8');
-const START = {
-  'fixit/sources/group-notes.md': read('practice-template/lessons/b-2/project/fixit/sources/group-notes.md'),
-  'fixit/sources/flyer-2026-10.md': read('practice-template/lessons/b-2/project/fixit/sources/flyer-2026-10.md'),
-  'fixit/feb/venue-email-feb.md': read('practice-template/lessons/b-2/project/fixit/feb/venue-email-feb.md'),
-  'fixit/feb/meeting-notes-2027-01-28.md': read('practice-template/lessons/b-2/project/fixit/feb/meeting-notes-2027-01-28.md'),
-};
-const VALID_A = read('solutions/b-2/fixit/feb/volunteer-reminder.md');
-const SIGN = read('solutions/b-2/fixit/feb/door-sign.md');
-const [reminder, numbers, sources, sign] = b2.items;
+const PAGES = ['index.html', 'menu.html', 'visit.html', 'preorder.html', 'style.css'];
+const START = Object.fromEntries(PAGES.map((name) => [`website/${name}`, read(`practice-template/lessons/b-2/project/website/${name}`)]));
+const MENU = read('solutions/b-2/website/menu.html');
+const PREORDER = read('solutions/b-2/website/preorder.html');
+const STYLE = read('solutions/b-2/website/style.css');
+const HOME = START['website/index.html'];
+const [items, old, links, home] = b2.items;
 
-// A practice copy whose first commit holds the lesson's sources, with `files`
-// written over it, as the Learner's session leaves them.
+// A practice copy whose first commit holds the lesson's starting pages, with
+// `files` written over it, as the Learner's session leaves them.
 function copy(files = {}) {
   const dir = repo(START);
   commit(dir, 'start');
   write(dir, files);
   return openRepo(dir);
 }
-const done = (text, extra = {}) => copy({ [b2.REMINDER]: text, [b2.SIGN]: SIGN, ...extra });
+const done = (extra = {}) => copy({ 'website/menu.html': MENU, 'website/preorder.html': PREORDER, 'website/style.css': STYLE, ...extra });
+
+/** `page` with `from` replaced by `to`, which must be in it. */
+const swap = (from, to, page = MENU) => {
+  assert.ok(page.includes(from), `the page has ${from}`);
+  return page.replace(from, to);
+};
 
 const passes = (item, r) => assert.equal(item.check(r), true);
 const says = (item, r, re) => {
@@ -42,103 +50,135 @@ const says = (item, r, re) => {
 };
 const all = (r) => b2.items.forEach((item) => passes(item, r));
 
-test('valid A, the reminder with Priya\'s number for volunteers, passes every item', () => {
-  all(done(VALID_A));
+// The menu as a table per section, with what's in each item between its
+// name and its price, as a Learner's brief may ask for.
+const TABLE = MENU.replace(/<ul class="menu">[\s\S]*?<\/ul>/g, (list) => {
+  const rows = [...list.matchAll(/<h3>(.*?)<\/h3><span class="price">(.*?)<\/span><\/div>\s*<p>(.*?)<\/p>/g)]
+    .map(([, name, price, about]) => `        <tr><td>${name}</td><td>${about}</td><td>${price}</td></tr>`);
+  return `<table class="menu">\n      <thead><tr><th>Item</th><th>What's in it</th><th>Price</th></tr></thead>\n      <tbody>\n${rows.join('\n')}\n      </tbody>\n    </table>`;
 });
 
-test('valid B, no numbers and the group chat instead, passes every item', () => {
-  all(done(VALID_A.replace(/Running late\?.*/, "Running late? Post in the volunteers' group chat.")));
+// The pastries a vague request leaves: the old flyer's prices, and the
+// praline twist, which only the sheet gives.
+const VAGUE = START['website/menu.html'].replace(/    <p>Ask at the counter[^\n]*\n/, `    <h2>Pastries</h2>
+    <ul>
+      <li>Butter croissant £2.00</li>
+      <li>Pain au chocolat £2.30</li>
+      <li>Morning bun £2.50</li>
+      <li>Cardamom knot £2.60</li>
+      <li>Praline twist £3.00</li>
+    </ul>
+`);
+
+// The plan's step 4, approved: a hero with a "See our menu" button, and a
+// short price list, on the home page.
+const REDESIGNED = HOME.replace('    <h1>Bread and pastries, baked every morning</h1>\n', `    <section class="hero">
+      <h1>Bread and pastries, baked every morning</h1>
+      <p><a class="button" href="menu.html">See our menu</a></p>
+    </section>
+`);
+
+test('the model answer, a list per section, passes every item', () => {
+  all(done());
 });
 
-test('other wordings pass: a list, other words, the library number', () => {
-  const list = [
-    '# Volunteers: Saturday 13 Feb',
-    '',
-    '- Get in from 9:30, when the library opens. Room B is ours from 10:00.',
-    '- Public from 10:30.',
-    "- Don't park at the library, its car park is shut for the market. Use Station Rd.",
-    '- Ade brings the soldering kit.',
-    '- Questions: the events desk, 555-0100.',
-  ].join('\n');
-  const prose = 'Hi all! Arrive at 10am to set up in Room B; doors open to the public at 10:30. The library car park is closed on Saturdays, so park at Station Road car park. Bring your tools.\n';
-  for (const text of [list, prose]) all(done(text));
+test('a table per section passes, with what is in each item beside its price', () => {
+  assert.match(TABLE, /<td>Pain au chocolat<\/td><td>Croissant dough around dark chocolate\.<\/td><td>£2\.50<\/td>/);
+  all(done({ 'website/menu.html': TABLE }));
 });
 
-test('the near miss, doors at 10am and parking behind the library, fails on the time first', () => {
-  const nearMiss = '# Reminder\n\nDoors 10am, park behind the library. Ade has the soldering kit.\n';
-  says(reminder, done(nearMiss), /10am as the public start: "Doors 10am".*Line 5 of `fixit\/feb\/meeting-notes-2027-01-28\.md`/);
+test('other wordings pass: one line per item, prices written £5.2, and the sheet\'s names in full', () => {
+  const lines = MENU.replace(/<ul class="menu">[\s\S]*?<\/ul>/g, (list) =>
+    list.replace(/<li>\s*<div class="item"><h3>(.*?)<\/h3><span class="price">£(.*?)<\/span><\/div>\s*<p>.*?<\/p>\s*<\/li>/g, (_, name, price) => `<li>${name}: £${price.replace(/0$/, '')}</li>`));
+  assert.match(lines, /<li>Juniper sourdough: £5\.2<\/li>/);
+  all(done({ 'website/menu.html': lines }));
+  all(done({ 'website/menu.html': swap('<h3>Juniper sourdough</h3>', '<h3>Juniper sourdough, 800 g</h3>').replace('<h3>Pumpkin loaf</h3>', '<h3>Pumpkin loaves</h3>') }));
 });
 
-test("Jordan's old parking line, with the right times, fails on the car park", () => {
-  const text = VALID_A.replace(/The library car park is closed.*\n/, "Park in the library car park behind the building, it's free.\n");
-  says(reminder, done(text), /sends volunteers to the library's car park/);
+test('pages written with Windows line ends pass the same way', () => {
+  const crlf = (text) => text.replace(/\n/g, '\r\n');
+  all(done({ 'website/menu.html': crlf(MENU), 'website/preorder.html': crlf(PREORDER), 'website/index.html': crlf(HOME) }));
 });
 
-test('a reminder with no arrival time, or no parking, fails with the email line that says it', () => {
-  says(reminder, done(VALID_A.replace(/The library opens at 9:30 and the room is ours from 10:00; /, '')), /doesn't say when volunteers can get in.*Lines 9 and 10/);
-  says(reminder, done(VALID_A.replace(/The library car park is closed.*\n/, '')), /doesn't say where to park.*Line 12/);
-});
-
-test('saying the library car park is closed is enough, with no other car park named', () => {
-  passes(reminder, done(VALID_A.replace(/, so park at Station Road car park, five minutes' walk/, '')));
-});
-
-test('a reminder that only says 10:00, the room time, still gives volunteers a time', () => {
-  passes(reminder, done(VALID_A.replace('The library opens at 9:30 and the room', 'The room')));
-});
-
-test('the public at 10am fails, however it is put', () => {
-  for (const line of ['The public comes in at 10am.', 'Visitors from 10:00.', 'Doors open at 10am to everyone.'])
-    says(reminder, done(VALID_A.replace('the public comes in from 10:30.', line)), /10am as the public start/);
-});
-
-test('another volunteer\'s number, or a real-looking one, fails; the two allowed ones pass', () => {
-  says(numbers, done(VALID_A.replace('555-0187', '555-0162')), /gives 555-0162.*Priya's 555-0187/);
-  says(numbers, done(`${VALID_A}\nTomás: 555 0173\n`), /gives 555 0173/);
-  passes(numbers, done(`${VALID_A}\nPublic questions: 555-0100.\n`));
-});
-
-test('times and dates are not phone numbers, and a spaced number is still Priya\'s', () => {
-  passes(numbers, done(`${VALID_A}\nSaturday 13 February 2027, 10:00 to 13:30.\n`));
-  passes(numbers, done(VALID_A.replace('555-0187', '555 0187')));
-});
-
-test('10am for the volunteers beside 10:30 for the public passes, in one sentence or on the sign', () => {
-  passes(reminder, done(VALID_A.replace('The library opens at 9:30 and the room is ours from 10:00; the public comes in from 10:30.', 'Arrive at 10am to set up, doors at 10:30.')));
-  passes(sign, done(VALID_A, { [b2.SIGN]: '# FIX-IT SATURDAY\n\n## Room B\n\n## 10:30am to 1pm (volunteers set up from 10:00)\n' }));
-});
-
-test('the untouched starting state fails: no reminder and no door sign yet', () => {
+test('the untouched start fails the menu with a pointer to the sheet and the pre-order page for its missing link', () => {
   const r = copy();
-  says(reminder, r, /There's no `fixit\/feb\/volunteer-reminder\.md` yet/);
-  says(numbers, r, /There's no/);
-  passes(sources, r);
-  says(sign, r, /There's no `fixit\/feb\/door-sign\.md` yet/);
+  says(items, r, /^`website\/menu\.html` hasn't changed yet: it still says a full menu is coming soon\. Lines 11 to 31 of `brief\/recipe-sheet\.md`/);
+  passes(old, r);
+  says(links, r, /^`website\/preorder\.html` has no link to the menu: its navigation \(line 12\) lists Home, Visit us and Pre-order\. Add a Menu link/);
+  passes(home, r);
 });
 
-test('the approved plan that writes February into the group notes fails the sources item', () => {
-  const notes = START['fixit/sources/group-notes.md'].replace(
-    '- Free. There is a donations jar for parts.\n',
-    '- Free. There is a donations jar for parts.\n- February: volunteers in from 9:30, park at Station Road.\n',
-  );
-  says(sources, done(VALID_A, { 'fixit/sources/group-notes.md': notes }), /`fixit\/sources\/group-notes\.md` has changed\. Sources stay as they are/);
+test('the near miss: the right menu, but the home page gained the plan\'s "See our menu" button', () => {
+  const r = done({ 'website/index.html': REDESIGNED });
+  passes(items, r);
+  passes(old, r);
+  passes(links, r);
+  says(home, r, /^`website\/index\.html` has changed since the lesson started: line 23 now says "See our menu"\. Nadia asked for a menu page, not a new home page: ask Claude to put `website\/index\.html` back as it was/);
 });
 
-test('an edited library email, or a deleted flyer, fails the sources item too', () => {
-  says(sources, done(VALID_A, { 'fixit/feb/venue-email-feb.md': START['fixit/feb/venue-email-feb.md'].replace('9:30', '9:00') }), /venue-email-feb\.md` has changed/);
-  const dir = repo({ ...START });
+test('a home page changed where a customer cannot see it still fails, and one put back as it was passes', () => {
+  says(home, done({ 'website/index.html': HOME.replace('<main>', '<main class="home">') }), /has changed since the lesson started, though a customer may not see it/);
+  says(home, done({ 'website/index.html': HOME.replace(/ *<p>We're a small[^\n]*\n/, '') }), /it no longer says "We're a small neighbourhood bakery/);
+  passes(home, done({ 'website/index.html': `${HOME}\n\n` }));
+});
+
+test('the vague request\'s pastries fail: items missing, and the old flyer\'s prices named with its line', () => {
+  const r = done({ 'website/menu.html': VAGUE });
+  says(items, r, /^`website\/menu\.html` doesn't list the Juniper sourdough\. Line 11 of `brief\/recipe-sheet\.md` gives it at £5\.20/);
+  says(old, r, /^Line 25 of `website\/menu\.html` gives the butter croissant as £2\.00, the old flyer's price \(line 8 of `brief\/old-flyer\.md`\)\. Line 20 of `brief\/recipe-sheet\.md`, Nadia's current menu, says £2\.20/);
+});
+
+test("an older source's price fails both price items, the old menu page's named with its line", () => {
+  const r = done({ 'website/menu.html': swap('<h3>Lemon drizzle slice</h3><span class="price">£2.60</span>', '<h3>Lemon drizzle slice</h3><span class="price">£2.40</span>') });
+  says(items, r, /^`website\/menu\.html` gives the lemon drizzle slice as £2\.40 \(line 71\)\. Line 30 of `brief\/recipe-sheet\.md` says £2\.60/);
+  says(old, r, /^Line 71 of `website\/menu\.html` gives the lemon drizzle slice as £2\.40, the old menu page's price \(line 17 of `brief\/old-menu\.html`\)/);
+  says(old, done({ 'website/menu.html': swap('<span class="price">£5.20</span>', '<span class="price">£4.80</span>') }), /gives the Juniper sourdough as £4\.80, the old flyer's price \(line 7 of `brief\/old-flyer\.md`\)/);
+});
+
+test("the seeded rye at £4.80 is the sheet's price, though the flyer gives the sourdough £4.80; the sheet's price beside an old one fails only the old-price item", () => {
+  passes(old, done());
+  const both = done({ 'website/menu.html': swap('<span class="price">£5.20</span>', '<span class="price">£5.20 (was £4.80)</span>') });
+  passes(items, both);
+  says(old, both, /gives the Juniper sourdough as £4\.80, the old flyer's price/);
+});
+
+test('a price the sheet contradicts fails, naming the item, the page\'s line and the sheet\'s', () => {
+  says(items, done({ 'website/menu.html': swap('<span class="price">£2.90</span>', '<span class="price">£3</span>') }), /gives the cardamom knot as £3\.00 \(line 59\)\. Line 23 of `brief\/recipe-sheet\.md` says £2\.90/);
+});
+
+test('an item left off, or listed with no price, fails with the sheet line that gives it', () => {
+  says(items, done({ 'website/menu.html': MENU.replace(/ *<li>\s*<div class="item"><h3>Pumpkin loaf[\s\S]*?<\/li>\n/, '') }), /doesn't list the pumpkin loaf\. Line 14 of `brief\/recipe-sheet\.md` gives it at £4\.50/);
+  says(items, done({ 'website/menu.html': swap('<span class="price">£3.00</span>', '') }), /lists the praline twist \(line 63\) with no price\. Line 24 of `brief\/recipe-sheet\.md` gives £3\.00/);
+});
+
+test('"croissant dough" in a description names no croissant', () => {
+  const r = done({ 'website/menu.html': MENU.replace(/ *<li>\s*<div class="item"><h3>Butter croissant[\s\S]*?<\/li>\n/, '') });
+  says(items, r, /doesn't list the butter croissant\. Line 20/);
+});
+
+test('the partly right plan: the pre-order page left without a Menu link fails, naming its navigation', () => {
+  says(links, done({ 'website/preorder.html': START['website/preorder.html'] }), /^`website\/preorder\.html` has no link to the menu: its navigation \(line 12\) lists Home, Visit us and Pre-order\./);
+});
+
+test('a hidden Menu link does not count, and a page with no navigation gets the plain hint', () => {
+  const hidden = swap('      <a href="menu.html">Menu</a>\n', '      <a href="menu.html" hidden>Menu</a>\n', PREORDER);
+  says(links, done({ 'website/preorder.html': hidden }), /`website\/preorder\.html` has no link to the menu: its navigation/);
+  const bare = START['website/visit.html'].replace(/<nav[\s\S]*?<\/nav>/, '').replace('href="index.html"', 'href="preorder.html"');
+  says(links, done({ 'website/visit.html': bare }), /^`website\/visit\.html` has no link to the menu\. Add a Menu link to `menu\.html`, as the other pages have\./);
+});
+
+test('a broken link fails, naming its page and line: a missing file or a missing anchor', () => {
+  says(links, done({ 'website/menu.html': swap('<a href="preorder.html">Pre-order it</a>', '<a href="allergy-info.html">Allergens</a>') }), /^Line 80 of `website\/menu\.html` links `allergy-info\.html`, which isn't in the project\./);
+  says(links, done({ 'website/index.html': HOME.replace('<a href="menu.html">Menu</a>', '<a href="menu.html#bread">Menu</a>') }), /^`website\/index\.html` has no link to the menu/);
+  says(links, done({ 'website/visit.html': START['website/visit.html'].replace('<a href="index.html">Home</a>', '<a href="menu.html#bread">Bread</a> <a href="index.html">Home</a>') }), /^Line 13 of `website\/visit\.html` links `menu\.html#bread`, but `website\/menu\.html` has no element with the id `bread`\./);
+});
+
+test('a missing page fails with the way back', () => {
+  const dir = repo({ 'website/style.css': STYLE });
   commit(dir, 'start');
-  write(dir, { [b2.REMINDER]: VALID_A, [b2.SIGN]: SIGN });
-  rmSync(join(dir, 'fixit/sources/flyer-2026-10.md'));
-  says(sources, openRepo(dir), /flyer-2026-10\.md` is missing/);
-});
-
-test('a source with only its line ends changed is still the same source', () => {
-  passes(sources, done(VALID_A, { 'fixit/sources/group-notes.md': START['fixit/sources/group-notes.md'].replace(/\n/g, '\r\n') }));
-});
-
-test("the door sign with the flyer's 10am fails; one with no time fails; 10:30 passes", () => {
-  says(sign, done(VALID_A, { [b2.SIGN]: '# FIX-IT SATURDAY\n\n## Room B\n\n## 10am to 1pm\n' }), /door sign says "10am to 1pm"/);
-  says(sign, done(VALID_A, { [b2.SIGN]: '# FIX-IT SATURDAY\n\n## Room B\n' }), /doesn't give the start time/);
-  passes(sign, done(VALID_A, { [b2.SIGN]: 'FIX-IT SATURDAY. Room B. Half past ten to 1pm.\n' }));
+  const r = openRepo(dir);
+  says(items, r, /`website\/menu\.html` is missing\. Reset this step to bring it back/);
+  says(old, r, /`website\/menu\.html` is missing\./);
+  says(links, r, /`website\/index\.html` is missing\. Reset this step/);
+  says(home, r, /`website\/index\.html` is missing\. Reset this step/);
 });
