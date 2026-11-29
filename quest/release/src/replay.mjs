@@ -20,7 +20,13 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-/** Inert name to live name: the inverse of the Guide's inertness RENAME, plus dot-claude-plugin. */
+/**
+ * Inert name to live name: the inverse of the Guide's inertness RENAME, plus
+ * dot-claude-plugin and the real-world course's project files that no
+ * checkout may hold under their own names: `.env` and `.env.example`, which
+ * the template refuses as local leftovers, and a project `.gitignore`, which
+ * would ignore files in the guide's own tree.
+ */
 export const RESTORE = {
   "dot-claude": ".claude",
   "dot-mcp.json": ".mcp.json",
@@ -28,6 +34,9 @@ export const RESTORE = {
   "CLAUDE.local.example.md": "CLAUDE.local.md",
   "AGENTS.example.md": "AGENTS.md",
   "dot-claude-plugin": ".claude-plugin",
+  "dot-env": ".env",
+  "dot-env.example": ".env.example",
+  "dot-gitignore": ".gitignore",
 };
 
 const AUTHOR = { name: "Practice Learner", email: "learner@example.invalid" };
