@@ -184,9 +184,8 @@
       "check": "i-5",
       "folder": "copy",
       "slow": [
-        2,
-        4,
-        7
+        0,
+        2
       ],
       "optional": true
     },
