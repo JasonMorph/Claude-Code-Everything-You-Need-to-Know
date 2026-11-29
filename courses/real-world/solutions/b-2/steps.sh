@@ -1,11 +1,11 @@
 #!/bin/sh
-# b-2 (Fix-It): the handout from the clear brief, the door sign and the
-# handout's last line from the planned job, then the volunteers' reminder from
-# the Learner's own brief. Claude writes each file; the Learner approves the
-# edits and sends back the plan that would change a source, so no source
-# changes.
-# Runs in <copy>/project; $SOLUTION holds this lesson's files.
+# b-2: the menu list's style rules from the worked example's planned job,
+# then the full menu from Nadia's recipe sheet and the Menu link on the
+# pre-order page, from the plan the Learner approved once its home page
+# redesign was sent back. The home page stays b-1's.
+# Runs in the practice copy, the project at its root; $SOLUTION holds this
+# lesson's files.
 set -eu
-cp "$SOLUTION/fixit/feb/door-sign.md" fixit/feb/door-sign.md
-cp "$SOLUTION/fixit/feb/what-to-bring.md" fixit/feb/what-to-bring.md
-cp "$SOLUTION/fixit/feb/volunteer-reminder.md" fixit/feb/volunteer-reminder.md
+cp "$SOLUTION/website/style.css" website/style.css
+cp "$SOLUTION/website/menu.html" website/menu.html
+cp "$SOLUTION/website/preorder.html" website/preorder.html
