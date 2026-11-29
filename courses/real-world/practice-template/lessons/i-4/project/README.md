@@ -9,3 +9,5 @@ The bakery's website and the back office Theo uses on the counter's tablet, in o
 - `brief/` holds what Nadia sent. `notes/` holds Sam's notes for the week.
 
 `npm run preview` serves the project, `npm test` runs the tests.
+
+To add a new item to the menu, start Claude here and type `/add-menu-item` with the item's name, such as `/add-menu-item chestnut loaf`.
