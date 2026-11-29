@@ -133,7 +133,10 @@
       "steps": "course/steps/i-6.md",
       "check": "i-6",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        1,
+        2
+      ]
     },
     {
       "id": "i-7",
@@ -179,9 +182,8 @@
       "check": "i-5",
       "folder": "copy",
       "slow": [
-        2,
-        4,
-        7
+        0,
+        2
       ],
       "optional": true
     },
@@ -227,7 +229,9 @@
       "steps": "course/steps/a-7.md",
       "check": "a-7",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        2
+      ]
     },
     {
       "id": "a-9",
