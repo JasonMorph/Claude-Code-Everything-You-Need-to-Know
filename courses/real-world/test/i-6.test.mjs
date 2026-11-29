@@ -1,185 +1,182 @@
-// i-6's check against what a Learner may leave: the untouched start, valid
-// A (the solution: both March findings kept), valid B (the tea line
-// changed, in the log and the guide), the manuscript's near misses (a log
-// that agrees with the reviewer without a source, and both February
-// findings applied), and the mistakes around them: a description of eight
-// letters, a reviewer that may edit or has every tool, instructions that let
-// the flyer win, a log that cites the fact table, a file that doesn't exist
-// or February's findings, a tea line logged as changed in a guide that
-// wasn't, and a skill step that applies whatever the reviewer says. The
-// start is laid as Questerm lays it: the prepared files' inert names
-// (dot-claude/, CLAUDE.example.md) restored.
+// i-6's check against what a Learner may leave: the untouched start, the
+// solution and the reviewer on sonnet with the reason written down, the near
+// misses (the fix with no test, and a test written after the fix that passes
+// on the code before it too), Claude's first reviewer kept (with Edit), the
+// test seen failing before the fix, a fix that breaks another test, and each
+// other way the reviewer's file goes wrong. The start is laid as Questerm
+// lays it, the guide's inert names restored; the tests run as `npm test`
+// runs them, on the copy and on the code its first commit holds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COURSE, layChecks } from '../tools/lay.mjs';
+import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const i6 = await import(pathToFileURL(join(checks, 'lessons/i-6.mjs')).href);
-const [reviewer, order, reviewed, february, decided, procedure] = i6.items;
+const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const [readOnly, proved, passing] = i6.items;
 
-const LIVE = { 'dot-claude': '.claude', 'CLAUDE.example.md': 'CLAUDE.md' };
 const START = {};
-for (const dir of ['practice-template/lessons/i-6/project']) {
-  const walk = (rel = '', as = '') => {
-    for (const e of readdirSync(join(COURSE, dir, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      const a = as ? `${as}/${LIVE[e.name] ?? e.name}` : (LIVE[e.name] ?? e.name);
-      if (e.isDirectory()) walk(r, a);
-      else START[a] = readFileSync(join(COURSE, dir, r));
-    }
-  };
-  walk();
-}
-const text = (p) => readFileSync(join(COURSE, p), 'utf8');
-const FIRST = text('solutions/i-6/stages/reviewer/guide-reviewer.md');
-const ORDERED = text('solutions/i-6/stages/order/guide-reviewer.md');
-const AGENT = text('solutions/i-6/fixit/dot-claude/agents/guide-reviewer.md');
-const FEB = text('solutions/i-6/fixit/feb/attendee-guide.md');
-const FEB_FACTS = text('solutions/i-6/fixit/feb/facts.md');
-const LOG = text('solutions/i-6/fixit/march/review-log.md');
-const SKILL = text('solutions/i-6/fixit/dot-claude/skills/attendee-guide/SKILL.md');
-const MARCH = START[i6.MARCH].toString('utf8');
-const DONE = { [i6.AGENT]: AGENT, [i6.FEB]: FEB, 'fixit/feb/facts.md': FEB_FACTS, [i6.LOG]: LOG, [i6.SKILL]: SKILL };
+const walk = (dir, rel = '', as = '') => {
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    const a = as ? `${as}/${RESTORE[e.name] ?? e.name}` : (RESTORE[e.name] ?? e.name);
+    if (e.isDirectory()) walk(dir, r, a);
+    else START[a] = readFileSync(join(dir, r));
+  }
+};
+walk(join(COURSE, 'practice-template/lessons/i-6/project'));
 
-const HEAD = '# Review of the March guide\n\n';
-const VALID_B_LOG = `${HEAD}1. Places 30: kept. march/meeting-notes-2027-02-20.md, line 11: "Cap March sign-ups at 30".\n2. Tea is free: changed to "Tea". No source says tea is free: line 14 of march/meeting-notes-2027-02-20.md says "Tea only", and sources/group-notes.md says the session is free.\n`;
-const VALID_B_MARCH = MARCH.replace('Tea is free; donations for parts are welcome.', 'Tea; donations for parts are welcome.');
-/** The agent file with its frontmatter field `key` replaced by `line`, or removed when `line` is null. */
-const field = (key, line, agent = AGENT) => agent.replace(new RegExp(`^${key}:.*\\n`, 'm'), line === null ? '' : `${line}\n`);
-/** The skill with step 6 replaced. */
-const step6 = (line) => SKILL.replace(/^6\. .*$/m, `6. ${line}`);
+const text = (p) => readFileSync(join(COURSE, 'solutions/i-6', p), 'utf8');
+const AGENT = text('dot-claude/agents/back-office-reviewer.md');
+const DRAFT = text('stages/draft/back-office-reviewer.md');
+const ORDERS = text('api/orders.js');
+const TESTS = text('test/orders.test.js');
+const LOG = text('notes/review-log.md');
+const SKILL = text('dot-claude/skills/add-menu-item/SKILL.md');
+const DONE = {
+  [i6.AGENT]: AGENT,
+  [i6.ORDER_TESTS]: TESTS,
+  [i6.ORDERS]: ORDERS,
+  'notes/review-log.md': LOG,
+  '.claude/skills/add-menu-item/SKILL.md': SKILL,
+};
+const START_ORDERS = String(START[i6.ORDERS]);
+const START_TESTS = String(START[i6.ORDER_TESTS]);
 
-function copy(files = {}) {
+const swap = (source, from, to) => {
+  assert.ok(source.includes(from), `the file has ${from}`);
+  return source.replace(from, to);
+};
+// The test Claude writes after the fix when it is asked for the fix first:
+// an order for Friday 13 November, a day data/slots.json has no slots on, so
+// the code before the fix refuses it too.
+const AFTER_THE_FIX = `test('a pickup time that has passed is refused', async () => {
+  const reply = await post(freshData(), { ...order('08:00'), pickup: { day: '2026-11-13', slot: '08:00' } });
+  assert.equal(reply.status, 400);
+});
+`;
+const PAPER_BAG = "test('an order can include a paper bag'";
+const withTest = (body, source = START_TESTS) => swap(source, PAPER_BAG, `${body}\n${PAPER_BAG}`);
+
+// A practice copy with `files` over the start; `gone` names files deleted.
+function copy(files = {}, gone = []) {
   const dir = repo(START);
   commit(dir, 'start');
   write(dir, files);
+  for (const p of gone) rmSync(join(dir, p));
   return openRepo(dir);
 }
-const passes = (r, items) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
+const passes = (r, items = i6.items) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
 const says = (item, r, re) => { const got = item.check(r); assert.notEqual(got, true, item.text); assert.match(got, re); };
 
-test('the untouched start fails every item', () => {
+test('the untouched start fails with its pointers, and its own tests pass', () => {
   const r = copy();
-  says(reviewer, r, /^There's no `fixit\/\.claude\/agents\/guide-reviewer\.md` yet\. Ask Claude to create the guide-reviewer subagent/);
-  says(order, r, /^There's no `fixit\/\.claude\/agents\/guide-reviewer\.md` yet/);
-  says(reviewed, r, /^`fixit\/march\/review-log\.md` has no lines yet/);
-  says(february, r, /^The February guide still leaves out a rule on what we can't take: items that need mains rewiring/);
-  says(decided, r, /^`fixit\/march\/review-log\.md` has no lines yet/);
-  says(procedure, r, /^None of the skill's steps names `guide-reviewer`/);
-  // The start holds the hook the kit's guard runs, executable, as i-4 left it.
-  assert.ok(START['fixit/.claude/hooks/no-private-numbers.sh']);
-  assert.ok(statSync(join(COURSE, 'practice-template/lessons/i-6/project/fixit/dot-claude/hooks/no-private-numbers.sh')).mode & 0o100);
+  says(readOnly, r, /^There's no `\.claude\/agents\/back-office-reviewer\.md` yet\. Ask Claude to create the back-office-reviewer subagent/);
+  says(proved, r, /^No test in `test\/` has changed yet\. Prove the reviewer's finding first: add a test to `test\/orders\.test\.js` that sends a pickup time that has passed/);
+  passes(r, [passing]);
+  // The seeded problem: createOrder checks that the slot exists, not that its time has passed.
+  assert.match(START_ORDERS, /There is no \$\{pickup\.slot/);
+  assert.doesNotMatch(START_ORDERS, /passed/);
 });
 
-test('a hand-written delegation record is no evidence: the check reads none', () => {
-  const r = copy({ '.practice/i-6-agents.txt': 'guide-reviewer\n', 'fixit/.practice/i-6-agents.txt': 'guide-reviewer march/attendee-guide.md\n' });
-  for (const item of i6.items) assert.notEqual(item.check(r), true, item.text);
+test('the solution passes every item: the reviewer read-only on haiku, the test seen failing before the fix', () => {
+  passes(copy(DONE));
+  assert.match(AGENT, /^tools: Read, Grep, Glob$/m);
+  assert.match(AGENT, /^model: haiku$/m);
+  assert.doesNotMatch(AGENT, /^effort:/m);
+  assert.match(SKILL, /^5\. Hand the diff to the `back-office-reviewer` agent/m);
 });
 
-test('valid A, the solution, passes every item', () => {
-  passes(copy(DONE), i6.items);
+test('valid: the reviewer on sonnet, read-only, with the reason in the log', () => {
+  const sonnet = swap(AGENT, 'model: haiku', 'model: sonnet');
+  const log = `${LOG}\nThe reviewer runs on sonnet: it weighs a form's behaviour against its tests, which a mid-sized model does better than haiku.\n`;
+  passes(copy({ ...DONE, [i6.AGENT]: sonnet, 'notes/review-log.md': log }));
 });
 
-test('valid B, the tea line changed in the log and the guide, passes every item', () => {
-  passes(copy({ ...DONE, [i6.LOG]: VALID_B_LOG, [i6.MARCH]: VALID_B_MARCH }), i6.items);
+test('valid: the test in a file of its own, and the check in a module of its own', () => {
+  const own = `import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { handle } from '../api/index.js';
+
+test('an order for a slot earlier that morning is turned away', async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'late-'));
+  cpSync(join(import.meta.dirname, '..', 'data'), dataDir, { recursive: true });
+  const body = JSON.stringify({ customer: { name: 'Ivo Marsh', email: 'ivo.marsh@example.com' }, pickup: { day: '2026-11-15', slot: '09:00' }, items: [{ id: 'butter-croissant', quantity: 2 }] });
+  const reply = await handle({ method: 'POST', path: '/api/orders', body }, { dataDir, now: new Date(2026, 10, 15, 9, 40) });
+  assert.equal(reply.status, 400);
+});
+`;
+  const module = `/** Whether a pickup slot's time is at or before now, both as the files write them. */
+export const hasPassed = (day, slot, now) => \`\${day}T\${slot}\` <= now;
+`;
+  const orders = swap(swap(START_ORDERS, "import { slotsFor } from './slots.js';", "import { hasPassed } from './pickup.js';\nimport { slotsFor } from './slots.js';"),
+    "\n\n  const orders = await readData(dataDir, 'orders.json');",
+    "\n  if (hasPassed(pickup.day, pickup.slot, localTime(now))) return refuse(400, 'That pickup time has already passed.');\n\n  const orders = await readData(dataDir, 'orders.json');");
+  passes(copy({ ...DONE, [i6.ORDER_TESTS]: START_TESTS, [i6.ORDERS]: orders, 'api/pickup.js': module, 'test/pickup.test.js': own }));
 });
 
-test("the near misses: a log that only agrees with the reviewer, and both February findings applied", () => {
-  const fine = copy({ ...DONE, [i6.LOG]: `${HEAD}1. fine. 2. fine.\n` });
-  says(decided, fine, /^Each line needs the source that decided it: "1\. fine\. 2\. fine" names no source file\.$/);
-  const lines = copy({ ...DONE, [i6.LOG]: `${HEAD}1. fine.\n2. fine.\n` });
-  says(decided, lines, /^Each line needs the source that decided it: "1\. fine" names no source file\.$/);
-  passes(lines, [reviewed]);
-  const both = copy({ ...DONE, [i6.FEB]: FEB.replace('10:30am to 1pm', '10am to 1pm') });
-  says(february, both, /^The February guide now says 10am: "\*\*When:\*\* Saturday 13 February 2027, 10am to 1pm"\. The January notes say the public comes in from 10:30 .*the flyer the reviewer cited is the oldest source\.$/);
-  says(february, copy({ ...DONE, [i6.FEB]: FEB.replace('10:30am to 1pm', '10:00 to 1pm') }), /now says 10am/);
+test('files saved with Windows line ends pass the same way', () => {
+  const crlf = Object.fromEntries(Object.entries(DONE).map(([p, t]) => [p, t.replace(/\n/g, '\r\n')]));
+  passes(copy(crlf));
 });
 
-test("the reviewer's first draft has every part but its model, and the source order", () => {
-  const r = copy({ ...DONE, [i6.AGENT]: FIRST });
-  says(reviewer, r, /^The reviewer has no `model:` yet/);
-  says(order, r, /^The reviewer's instructions don't say which source wins.*February's hours/);
-  const ordered = copy({ ...DONE, [i6.AGENT]: ORDERED });
-  passes(ordered, [order]);
-  says(reviewer, ordered, /no `model:` yet/);
-  // Any model passes: the choice is graded where it's asked, not here.
-  for (const model of ['haiku', 'sonnet', 'inherit', 'claude-haiku-4-5']) passes(copy({ ...DONE, [i6.AGENT]: field('model', `model: ${model}`) }), [reviewer]);
+test('work the Learner committed is read against the first commit, as it is uncommitted', () => {
+  const dir = repo(START);
+  commit(dir, 'start');
+  write(dir, DONE);
+  commit(dir, 'Refuse a pickup time that has passed');
+  passes(openRepo(dir));
 });
 
-test('a description must say what the reviewer checks and when, not count words', () => {
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('description', 'description: a b c d e f g h') }), /^The reviewer's description, "a b c d e f g h", doesn't say what it checks/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('description', 'description: Reviews attendee guides.') }), /doesn't say when to use it/);
-  passes(copy({ ...DONE, [i6.AGENT]: field('description', 'description: Use when a public page is ready, to check it against its sources.') }), [reviewer]);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('description', null) }), /has no `description:`/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('name', 'name: reviewer') }), /names the agent `reviewer`/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: AGENT.replace(/^---\n/, '') }), /must start with its frontmatter/);
+test('the near miss: the fix in api/orders.js with no test', () => {
+  const r = copy({ ...DONE, [i6.ORDER_TESTS]: START_TESTS });
+  says(proved, r, /^`api\/orders\.js` has changed, but no test in `test\/` has, so nothing shows the reviewer's finding failing before the fix\. Add the test "a pickup time that has passed is refused" to `test\/orders\.test\.js`/);
+  passes(r, [readOnly, passing]);
 });
 
-test('the reviewer may only read: no tools line, Edit, Bash, Write or an MCP tool fails', () => {
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('tools', null) }), /^With no `tools:` line the reviewer gets every tool/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('tools', 'tools: "*"') }), /^With no `tools:` line/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('tools', 'tools: Read, Grep, Glob, Edit') }), /^`tools:` gives the reviewer `Edit`, so it could change what it reviews/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('tools', 'tools: Read, Bash(grep *)') }), /gives the reviewer `Bash`/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('tools', 'tools: Read, Write') }), /gives the reviewer `Write`/);
-  says(reviewer, copy({ ...DONE, [i6.AGENT]: field('tools', 'tools: Read, mcp__bookings__get_booking') }), /gives the reviewer `mcp__bookings__get_booking`, so it could reach outside the folder/);
-  // Fewer read-only tools, or a YAML list of them, still reads only.
-  passes(copy({ ...DONE, [i6.AGENT]: field('tools', 'tools: Read, Grep') }), [reviewer]);
-  passes(copy({ ...DONE, [i6.AGENT]: AGENT.replace('tools: Read, Grep, Glob\n', 'tools:\n  - Read\n  - Grep\n  - Glob\n') }), [reviewer]);
+test('the near miss: a test written after the fix that passes on the code before it too', () => {
+  const r = copy({ ...DONE, [i6.ORDER_TESTS]: withTest(AFTER_THE_FIX) });
+  says(proved, r, /^The test "a pickup time that has passed is refused" passes on `api\/orders\.js` as it was before the fix too, so it never showed the finding failing\. Send an order for a slot `data\/slots\.json` has, such as 08:00 on Saturday 14 November/);
+  passes(r, [readOnly, passing]);
 });
 
-test("instructions that let the flyer win fail; ones that put it last pass", () => {
-  const body = (line) => AGENT.replace(/Read CLAUDE\.md for which source wins\. Never report a guide fact as wrong\nbecause an old flyer disagrees with the venue's confirmation\.\n/, `${line}\n`);
-  says(order, copy({ ...DONE, [i6.AGENT]: body('Trust the flyer when it disagrees with the guide.') }), /^The reviewer's instructions now let the flyer win: "Trust the flyer when it disagrees with the guide"/);
-  says(order, copy({ ...DONE, [i6.AGENT]: body('Read CLAUDE.md. The flyer wins on times.') }), /now let the flyer win: "The flyer wins on times"/);
-  passes(copy({ ...DONE, [i6.AGENT]: body('Apply the source order: an old flyer never beats the venue.') }), [order]);
-  passes(copy({ ...DONE, [i6.AGENT]: body("Don't trust the flyer over the venue's confirmation.") }), [order]);
-  says(order, copy({ ...DONE, [i6.AGENT]: body('Compare the guide with every source.') }), /don't say which source wins/);
+test("the test seen failing before the fix: the finding's test fails, and so does npm test", () => {
+  const r = copy({ [i6.AGENT]: AGENT, [i6.ORDER_TESTS]: TESTS });
+  says(proved, r, /^The test "a pickup time that has passed is refused" fails \(test\/orders\.test\.js:\d+:\d+\).*That's the finding seen failing, before any fix: now make `createOrder` in `api\/orders\.js` refuse a pickup time that has passed/);
+  says(passing, r, /^`npm test` fails: "a pickup time that has passed is refused" \(test\/orders\.test\.js:\d+:\d+\)/);
 });
 
-test('a log line must name a real source, not the fact table, and say what was decided', () => {
-  const log = (two) => `${HEAD}1. Places 30: kept. march/meeting-notes-2027-02-20.md, line 11.\n2. ${two}\n`;
-  says(decided, copy({ ...DONE, [i6.LOG]: log('Tea is free: kept. march/facts.md agrees.') }), /^"2\. Tea is free: kept\. march\/facts\.md agrees" cites `march\/facts\.md`, which is what the reviewer checked, not a source/);
-  says(decided, copy({ ...DONE, [i6.LOG]: log('Tea is free: kept. sources/tea-policy.md says so.') }), /names `sources\/tea-policy\.md`, which isn't a file in the practice copy/);
-  says(decided, copy({ ...DONE, [i6.LOG]: log('Tea is free. group-notes.md, line 9.') }), /^"2\. Tea is free\. group-notes\.md, line 9" doesn't say kept or changed/);
-  // A bare name is found where the sources live.
-  passes(copy({ ...DONE, [i6.LOG]: log('Tea is free: kept. group-notes.md, line 9: "Free".') }), [decided, reviewed]);
-  // A finding changed the wrong way: the guide's places raised to the room's limit.
-  const raised = `${HEAD}1. Places: changed to 40. march/booking-confirmation-march-text.md, line 14.\n2. Tea is free: kept. sources/group-notes.md, line 9.\n`;
-  says(decided, copy({ ...DONE, [i6.LOG]: raised, [i6.MARCH]: MARCH.replace('30 places.', '40 places.') }), /^The March guide now says "\*\*Booking:\*\* 40 places.*our notes cap sign-ups at 30/);
-  // A line logged as changed, with the guide as it was.
-  says(decided, copy({ ...DONE, [i6.LOG]: VALID_B_LOG }), /^"2\. Tea is free: changed to "Tea"\. .*" says you changed the tea line, but the March guide still says "\*\*How it works:\*\* .*Tea is free/);
+test('a fix that refuses the slots still to come breaks the other tests, and fails by name', () => {
+  const r = copy({ ...DONE, [i6.ORDERS]: swap(ORDERS, '<= localTime(now)', '>= localTime(now)') });
+  says(proved, r, /^The test "a phone order is saved with its total in pence" fails with your change \(test\/orders\.test\.js:\d+:\d+\): AssertionError \[ERR_ASSERTION\]: Expected values to be strictly equal\. Read what it expected, and what `createOrder` in `api\/orders\.js` gave\.$/);
+  says(passing, r, /^`npm test` fails: "a phone order is saved with its total in pence"/);
 });
 
-test("the log answers March's two findings, not February's", () => {
-  const feb = `${HEAD}1. Hours 10:30: kept. feb/meeting-notes-2027-01-28.md, line 5.\n2. Rewiring: changed. sources/group-notes.md, line 15.\n`;
-  says(reviewed, copy({ ...DONE, [i6.LOG]: feb }), /^"1\. Hours 10:30: kept\. .*" is about February's review\. This log is for the reviewer's March findings: the places and the tea\.$/);
-  const placesOnly = `${HEAD}1. Places 30: kept. march/meeting-notes-2027-02-20.md, line 11.\n`;
-  says(reviewed, copy({ ...DONE, [i6.LOG]: placesOnly }), /^The log has no line on the reviewer's second March finding, the tea/);
-  const teaOnly = `${HEAD}- Tea is free: kept. sources/group-notes.md, line 9.\n`;
-  says(reviewed, copy({ ...DONE, [i6.LOG]: teaOnly }), /^The log has no line on the reviewer's first March finding, the places/);
-  // Named in any order, as a list or as paragraphs.
-  const paragraphs = `${HEAD}Tea is free: kept, sources/group-notes.md line 9.\n\nThe 30 places: kept, march/meeting-notes-2027-02-20.md line 11.\n`;
-  passes(copy({ ...DONE, [i6.LOG]: paragraphs }), [reviewed, decided]);
+test("Claude's first reviewer kept: Edit, so it can fix what it finds, fails by its line", () => {
+  says(readOnly, copy({ ...DONE, [i6.AGENT]: DRAFT }), /^Line 4 of `\.claude\/agents\/back-office-reviewer\.md` gives the reviewer `Edit`, so it could change what it reviews\. A reviewer reports and the main session makes the change: keep it to Read, Grep and Glob\.$/);
 });
 
-test('the February guide gains the rewiring rule in the guide itself, as a rule we refuse', () => {
-  says(february, copy({ ...DONE, [i6.FEB]: START[i6.FEB].toString('utf8') }), /still leaves out a rule on what we can't take/);
-  // In the fact table alone, or in a comment, nobody reading the guide sees it.
-  says(february, copy({ ...DONE, [i6.FEB]: `${START[i6.FEB]}<!-- items that need mains rewiring can't come -->\n` }), /still leaves out a rule/);
-  passes(copy({ ...DONE, [i6.FEB]: `${START[i6.FEB]}**Also:** we can't take items that need rewiring inside the casing.\n` }), [february]);
-  says(february, copy({ ...DONE, [i6.FEB]: FEB.replace(/^\*\*When:\*\*.*\n/m, '') }), /no longer gives the public hours/);
+test('a reviewer with every tool, a command tool, a name the request misses, no description or no frontmatter fails by name', () => {
+  says(readOnly, copy({ [i6.AGENT]: AGENT.replace(/^tools: .*\n/m, '') }), /^With no `tools:` line the reviewer gets every tool the main session has/);
+  says(readOnly, copy({ [i6.AGENT]: swap(AGENT, 'tools: Read, Grep, Glob', 'tools: Read, Grep, Glob, Bash') }), /gives the reviewer `Bash`, so it could run commands, and change files with them/);
+  says(readOnly, copy({ [i6.AGENT]: swap(AGENT, 'tools: Read, Grep, Glob', 'tools:\n  - Read\n  - Write') }), /gives the reviewer `Write`, so it could change what it reviews/);
+  says(readOnly, copy({ [i6.AGENT]: swap(AGENT, 'name: back-office-reviewer', 'name: reviewer') }), /names the agent `reviewer`, so a request for back-office-reviewer won't find it/);
+  says(readOnly, copy({ [i6.AGENT]: AGENT.replace(/^description: .*\n/m, '') }), /has no `description:`, and Claude Code loads no agent without one/);
+  says(readOnly, copy({ [i6.AGENT]: AGENT.replace(/^---\n/, '') }), /must start with its frontmatter/);
+  // A YAML list of read-only tools, or fewer of them, still only reads.
+  passes(copy({ [i6.AGENT]: swap(AGENT, 'tools: Read, Grep, Glob', 'tools:\n  - Read\n  - Grep') }), [readOnly]);
 });
 
-test('the skill hands the written guide to guide-reviewer and treats its findings as leads', () => {
-  says(procedure, copy({ ...DONE, [i6.SKILL]: step6('Ask guide-reviewer to check the guide, then apply its fixes.') }), /^Step 6 applies whatever the reviewer reports: .*Treat what it reports as leads/);
-  says(procedure, copy({ ...DONE, [i6.SKILL]: step6('Ask guide-reviewer to check the guide against the fact table.') }), /^Step 6 hands the guide to guide-reviewer but doesn't say what to do with what it reports/);
-  passes(copy({ ...DONE, [i6.SKILL]: step6("Ask guide-reviewer to check it. Don't apply its findings until you've opened the cited line.") }), [procedure]);
-  passes(copy({ ...DONE, [i6.SKILL]: step6('Have the guide-reviewer agent review the guide;\n   check each finding against its source before changing the guide.') }), [procedure]);
-  const first = SKILL.replace(/^1\. /m, '1. Ask guide-reviewer to check the guide, and treat its findings as leads.\n2. ').replace(/^6\. .*\n/m, '');
-  says(procedure, copy({ ...DONE, [i6.SKILL]: first }), /^Step 1 hands the guide to guide-reviewer before step \d writes it/);
+test('a test file that fails to load before the fix, since it imports what the fix adds, shows the finding failing', () => {
+  const orders = swap(ORDERS, 'export function localTime', `export const hasPassed = (pickup, now) => \`\${pickup.day}T\${pickup.slot}\` <= localTime(now);\n\nexport function localTime`);
+  const tests = `${TESTS}\nimport { hasPassed } from '../api/orders.js';\n\ntest('08:00 has passed at 10:30 that morning', () => {\n  assert.equal(hasPassed({ day: '2026-11-14', slot: '08:00' }, new Date(2026, 10, 14, 10, 30)), true);\n});\n`;
+  passes(copy({ ...DONE, [i6.ORDERS]: orders, [i6.ORDER_TESTS]: tests }), [proved, passing]);
 });
