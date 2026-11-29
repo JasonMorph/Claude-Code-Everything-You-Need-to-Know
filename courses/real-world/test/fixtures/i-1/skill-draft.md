@@ -1,16 +1,12 @@
 ---
-name: attendee-guide
-description: Helps with Fix-It Saturday documents.
-argument-hint: "<month folder>"
+name: add-menu-item
+description: Use for any change to the menu or prices.
+argument-hint: "<item name>"
 ---
 
-# Attendee guide
+# Add a menu item
 
-Make the attendee guide for the session in `$ARGUMENTS/`.
-
-1. Read every file in `$ARGUMENTS/` except `private/`, plus `sources/group-notes.md`.
-2. Write a fact table in `$ARGUMENTS/facts.md`: each fact, its source file and line, and which source lost.
-3. Apply the source order in CLAUDE.md.
-4. Mark anything unconfirmed as *being confirmed* with the venue's public number.
-5. Write `$ARGUMENTS/attendee-guide.md` from `template.md`.
-6. Report the guide's path and the open items.
+1. Find the item in `brief/recipe-sheet.md`. If the sheet gives no allergens for it, stop and ask Nadia. Never add an item without its allergens.
+2. Add it to `menu.json`, after the last item in its section, with every field: an id in kebab case, its name, its section, its price in whole pence, a description from what's in it, its allergens and `keepsDays`.
+3. Add a test in `test/`, named after the item, that checks its price and that its label lists every allergen in it.
+4. Run `npm test`, then open `/back-office/labels.html` in the Preview tab and read the new label.
