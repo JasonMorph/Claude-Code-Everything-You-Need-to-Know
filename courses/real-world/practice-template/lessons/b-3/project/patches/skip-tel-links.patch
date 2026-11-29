@@ -1,0 +1,21 @@
+Skip tel: links in the link checker
+
+I made the phone number in each page's footer tappable, with a tel: link,
+and npm test failed: the link checker looks for a file called tel:555-0142.
+This makes it skip tel: links, as it skips https: and mailto: links. It
+changes nothing else.
+
+Ade
+
+diff --git a/tools/links.js b/tools/links.js
+--- a/tools/links.js
++++ b/tools/links.js
+@@ -5,7 +5,7 @@ import { join } from 'node:path';
+ 
+ /** Links the checker leaves alone: other websites, email addresses and places on the same page. */
+ export function isExternal(href) {
+-  return /^(https?:|mailto:)/i.test(href) || href.startsWith('#');
++  return /^(https?:|mailto:|tel)/i.test(href) || href.startsWith('#');
+ }
+ 
+ /** Every href and src on a page, in the order they appear. */
