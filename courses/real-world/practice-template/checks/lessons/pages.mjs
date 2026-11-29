@@ -487,7 +487,7 @@ const HOME = 'website/';
  */
 
 /** @param {string} text */
-const decodeURI_ = (text) => {
+const percentDecoded = (text) => {
   try {
     return decodeURIComponent(text);
   } catch {
@@ -536,8 +536,8 @@ export function openSite(read) {
   const resolve = (href, from) => {
     const target = href.trim();
     const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(target)?.[1]?.toLowerCase();
-    if (scheme === 'tel') return { kind: 'tel', number: decodeURI_(target.slice(4)).trim() };
-    if (scheme === 'mailto') return { kind: 'mailto', address: decodeURI_(target.slice(7).split('?')[0] ?? '').trim() };
+    if (scheme === 'tel') return { kind: 'tel', number: percentDecoded(target.slice(4)).trim() };
+    if (scheme === 'mailto') return { kind: 'mailto', address: percentDecoded(target.slice(7).split('?')[0] ?? '').trim() };
     if (scheme === 'http' || scheme === 'https' || target.startsWith('//')) return { kind: 'external', url: target };
     if (scheme) return { kind: 'other', scheme };
     let url;
@@ -546,11 +546,11 @@ export function openSite(read) {
     } catch {
       return { kind: 'other', scheme: '' };
     }
-    let path = decodeURI_(url.pathname).replace(/^\/+/, '');
+    let path = percentDecoded(url.pathname).replace(/^\/+/, '');
     if (path === '') path = HOME;
     if (path.endsWith('/')) path += 'index.html';
     else if (textOf(path) === null && textOf(`${path}/index.html`) !== null) path += '/index.html';
-    const fragment = decodeURI_(url.hash.slice(1));
+    const fragment = percentDecoded(url.hash.slice(1));
     if (textOf(path) === null) return { kind: 'file', path, fragment, broken: 'file' };
     const anchored =
       !fragment ||
