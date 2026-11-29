@@ -1,16 +1,21 @@
 #!/bin/sh
-# a-2 (Fix-It): the battery rule on the three session pages and then the
-# schedule, then an easy-read version beside each session page, with the
-# pages themselves left as they were. Claude makes every change; the
-# learner asks and checks, then fills in how-to-run.md with the way each
-# of two jobs runs, in the files tab. Runs in <copy>/project; $SOLUTION
-# holds this lesson's files.
+# a-2: Nadia's five jobs for Friday, each run the way it needs. The audit's
+# five readers write their findings to notes/split.md; this session then
+# raises each slot to 20, checks each line's quantity, counts a gift box as
+# its six pastries in the kitchen list and the prep report, offers the box
+# on the order page and fixes the heading's typo; the learner writes each
+# job's pattern, its reason and the cost into notes/split.md. Runs in the
+# practice copy, the project at its root; $SOLUTION holds this lesson's
+# files.
 set -eu
-cp "$SOLUTION/fixit/summer/public/june.md" fixit/summer/public/june.md
-cp "$SOLUTION/fixit/summer/public/july.md" fixit/summer/public/july.md
-cp "$SOLUTION/fixit/summer/public/august.md" fixit/summer/public/august.md
-cp "$SOLUTION/fixit/summer/public/schedule.md" fixit/summer/public/schedule.md
-cp "$SOLUTION/fixit/summer/public/june-easy.md" fixit/summer/public/june-easy.md
-cp "$SOLUTION/fixit/summer/public/july-easy.md" fixit/summer/public/july-easy.md
-cp "$SOLUTION/fixit/summer/public/august-easy.md" fixit/summer/public/august-easy.md
-cp "$SOLUTION/fixit/summer/a-2/how-to-run.md" fixit/summer/a-2/how-to-run.md
+cp "$SOLUTION/data/slots.json" data/slots.json
+cp "$SOLUTION/test/slots.test.js" test/slots.test.js
+cp "$SOLUTION/api/orders.js" api/orders.js
+cp "$SOLUTION/test/orders.test.js" test/orders.test.js
+cp "$SOLUTION/kitchen/list.js" kitchen/list.js
+cp "$SOLUTION/jobs/messages.js" jobs/messages.js
+cp "$SOLUTION/test/kitchen.test.js" test/kitchen.test.js
+cp "$SOLUTION/website/order.js" website/order.js
+cp "$SOLUTION/test/order-page.test.js" test/order-page.test.js
+cp "$SOLUTION/website/order.html" website/order.html
+cp "$SOLUTION/notes/split.md" notes/split.md
