@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)"
+    ],
+    "ask": [
+      "Bash(npm install)",
+      "Bash(npm install *)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true
+  }
+}

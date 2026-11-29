@@ -1,10 +1,11 @@
 {
   "permissions": {
     "deny": [
-      "Read(./**/private/**)"
+      "Read(./.env)"
     ],
     "ask": [
-      "Bash"
+      "Bash(npm install)",
+      "Bash(npm install *)"
     ]
   }
 }
