@@ -1,13 +1,11 @@
-// The a-2 check against the summer folders a Learner may leave: the model
-// easy-read set (valid A, three helpers each writing one page), another
-// valid set in other words (valid B, written in one session and checked by
-// three helpers), the manuscript's near misses, and the ones beyond it.
-// Then the Learner's choice in how-to-run.md: subagents for the easy-read
-// helpers, which only report back, and an agent team for July's fallback,
-// whose helpers must challenge each other.
+// The a-2 check against the notes/split.md a Learner may leave: the model
+// answer, the other valid route (the gift boxes by one subagent, in order),
+// the same record in other words and shapes, the near miss (the audit run in
+// one place, one endpoint after another), and each other way a record goes
+// wrong, each failing on its own item with the hint that names the line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
@@ -16,171 +14,176 @@ const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a2 = await import(pathToFileURL(join(checks, 'lessons/a-2.mjs')).href);
-const [kept, easy, access, choices] = a2.items;
 
-const read = (p) => readFileSync(join(COURSE, p), 'utf8');
-const START = {};
-for (const dir of ['practice-template/lessons/a-2/project']) {
-  const walk = (d, rel = '') => {
-    for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(d, r);
-      else START[r] = read(`${d}/${r}`);
-    }
-  };
-  walk(dir);
-}
-const PUBLIC = 'fixit/summer/public';
-const IDS = ['june', 'july', 'august'];
-const solution = (name) => read(`solutions/a-2/${PUBLIC}/${name}`);
-/** The pages and the schedule as the Worked example leaves them. */
-const WORKED = Object.fromEntries(['june', 'july', 'august', 'schedule'].map((p) => [`${PUBLIC}/${p}.md`, solution(`${p}.md`)]));
-const EASY_A = Object.fromEntries(IDS.map((id) => [`${PUBLIC}/${id}-easy.md`, solution(`${id}-easy.md`)]));
-const EASY_B = Object.fromEntries(IDS.map((id) => [`${PUBLIC}/${id}-easy.md`, read(`test/fixtures/a-2/${id}-easy-B.md`)]));
-const HOW = 'fixit/summer/a-2/how-to-run.md';
-const HOW_A = { [HOW]: read(`solutions/a-2/${HOW}`) };
-/** The prepared how-to-run.md with `one` after job 1's "Run it with:" and `two` after job 2's. */
-function choose(one, two) {
-  const [head, mid, tail] = START[HOW].split('\nRun it with:');
-  assert.equal(tail.trim(), '', 'two Run it with: lines, the second last');
-  return { [HOW]: `${head}\nRun it with: ${one}${mid}\nRun it with: ${two}${tail}` };
-}
-const HOW_B = choose(
-  '\nSub-agents. Each helper works on its own page alone and hands its result back, and a team would cost more.',
-  'An agent team (teammates who message each other), because they have to argue it out between them.',
-);
+const START = join(COURSE, 'practice-template/lessons/a-2/project');
+const MODEL = readFileSync(join(COURSE, 'solutions/a-2', a2.NOTE), 'utf8');
+const [patterns, findings, cost] = a2.items;
 
-function copy(files = {}) {
-  const dir = repo(START, { nested: true });
+// A practice copy whose first commit holds the start's notes, with `note`
+// as notes/split.md (none when absent).
+function copy(note) {
+  const dir = repo({ 'notes/this-week.md': readFileSync(join(START, 'notes/this-week.md'), 'utf8') });
   commit(dir, 'start');
-  write(dir, files);
+  if (note !== undefined) write(dir, { [a2.NOTE]: note });
   return openRepo(dir);
 }
-const pages = [kept, easy, access];
-const all = [...pages, choices];
-const passes = (r, items = all) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
-const says = (item, r, re) => { const got = item.check(r); assert.notEqual(got, true, item.text); assert.match(got, re); };
 
-test('valid A: the model easy-read set beside the pages the Worked example left, and the model choices, pass every item', () => {
-  passes(copy({ ...WORKED, ...EASY_A, ...HOW_A }));
+/** The model answer with `from` replaced by `to`, which must be in it. */
+const swap = (from, to, note = MODEL) => {
+  assert.ok(note.includes(from), `the note has ${from}`);
+  return note.replace(from, to);
+};
+const AUDIT = '| Five parallel readers, one per endpoint |';
+const GIFT = '| This session, one part after another |';
+const COST = /^Cost: .*\n\n/m;
+const JOBS = /\| Job \|[\s\S]*?\n\n/;
+
+const passes = (item, r) => assert.equal(item.check(r), true);
+const says = (item, r, re) => {
+  const got = item.check(r);
+  assert.notEqual(got, true, 'expected a hint');
+  assert.match(got, re);
+};
+const all = (r) => [patterns, findings, cost].forEach((item) => passes(item, r));
+
+test('the model answer passes every item', () => {
+  all(copy(MODEL));
 });
 
-test('valid B: an easy-read set in other words, paragraphs and a "Getting in" line first, and choices in other words, pass too', () => {
-  passes(copy({ ...WORKED, ...EASY_B, ...HOW_B }));
+test('the other valid route passes: one subagent did the gift boxes, the three parts in order, and the reason says why', () => {
+  all(copy(swap(GIFT, '| One subagent, the three parts in order |')));
+  all(copy(swap(GIFT, '| One subagent, doing the order page, then the kitchen list, then the prep report |')));
 });
 
-test('pages the Worked example never changed fail: the battery rule is missing', () => {
-  says(kept, copy(EASY_A), /^`june\.md` doesn't have the new battery rule\. The Worked example adds it in Step 3/);
-  const schedule = { ...WORKED, [`${PUBLIC}/schedule.md`]: START[`${PUBLIC}/schedule.md`] };
-  says(kept, copy({ ...schedule, ...EASY_A }), /^`schedule\.md` doesn't have the new battery rule/);
+test('the same record in other words and shapes passes: a list of jobs, a cost line of its own and the findings as a list', () => {
+  const list = `# How Friday's jobs ran
+
+- Slots to 20: this session, because it's one value and the tests that read it.
+- The endpoint audit: one read-only subagent per endpoint, at the same time, since the reads are independent and change nothing.
+- **Gift boxes**: in this session, one part after another, because the kitchen list must match what the order page sells.
+- The Chirstmas typo: fixed directly, it's one word.
+- Prep report: a scheduled run every evening before a pickup day, since nobody is there to start it.
+
+What it cost: five readers spent about five reading sessions' worth of tokens, to finish in the time of one.
+
+## Audit findings
+
+- GET /api/days: nothing missing
+- GET /api/slots: throws on an order whose slot isn't in data/slots.json
+- GET /api/orders: an unknown day gives an empty list
+- POST /api/orders: quantities weren't checked; now a whole number from 1 to 20
+- GET /api/stock: nothing missing
+`;
+  all(copy(list));
+  const headings = `# Ready by Friday
+
+## Capacity to 20
+
+This session: one value in data/slots.json.
+
+## The audit
+
+Five subagents in parallel, not one endpoint after another, because the reads don't depend on each other.
+
+## Gift boxes
+
+One after another, first the order page, then the kitchen list, since they share the box rules in lib/menu.js.
+
+## The typo
+
+This session, not a saved workflow: a workflow costs more to set up than one word.
+
+## The prep report
+
+Scheduled for every evening before a pickup day: it runs when nobody is there.
+
+The readers cost about five sessions' worth, against one session for the rest.
+
+## What the audit found
+
+| Endpoint | Finding |
+| --- | --- |
+| \`GET /api/days\` | Nothing missing |
+| \`GET /api/slots\` | Throws on a slot that isn't in data/slots.json |
+| \`GET /api/orders\` | An unknown day gives an empty list |
+| \`POST /api/orders\` | A line's quantity wasn't checked |
+| \`GET /api/stock\` | Nothing missing |
+`;
+  all(copy(headings));
 });
 
-test('the easy-read job passes with the battery rule written another way', () => {
-  const other = {
-    [`${PUBLIC}/june.md`]: START[`${PUBLIC}/june.md`].replace('e-scooter batteries.', 'e-scooter batteries, and lithium power tool batteries over 36V.'),
-    [`${PUBLIC}/schedule.md`]: START[`${PUBLIC}/schedule.md`].replace('\nBook on', '\nNew from June: no lithium power tool batteries rated over 36 V.\n\nBook on'),
-  };
-  passes(copy({ ...WORKED, ...other, ...EASY_A, ...HOW_A }));
+test('a note Claude saved with Windows line ends passes the same way', () => {
+  all(copy(MODEL.replace(/\n/g, '\r\n')));
 });
 
-test('the untouched starting state fails every item: no easy-read page yet, no battery rule, and no choice', () => {
+test('the near miss: every job recorded, but the audit run in this session, one endpoint after another, fails on its pattern', () => {
+  const r = copy(swap(AUDIT, '| This session, one endpoint after another |'));
+  says(patterns, r, /^Line 8 of `notes\/split\.md` gives the audit as "This session, one endpoint after another"\. It ran in one place, one endpoint after another\. Its five reads don't depend on each other and change nothing: that is the job for parallel readers, one per endpoint\.$/);
+  passes(findings, r);
+  passes(cost, r);
+  says(patterns, copy(swap(AUDIT, '| One subagent, one endpoint at a time |')), /gives the audit as .*that is the job for parallel readers/);
+});
+
+test('the start, with no note, fails every item with the way to write it', () => {
   const r = copy();
-  says(easy, r, /There's no `fixit\/summer\/public\/june-easy\.md` yet/);
-  says(access, r, /There's no/);
-  says(kept, r, /^`june\.md` doesn't have the new battery rule/);
-  says(choices, r, /^Under Job 1, `how-to-run\.md` names neither way\. After "Run it with:", write `subagents` or `agent team`/);
+  for (const item of [patterns, findings, cost]) says(item, r, /^There's no `notes\/split\.md`\. Write it in the files tab/);
 });
 
-test('the near miss of Step 7: "rewrite each page in easy-read" changes the originals, and the check names june.md', () => {
-  const inPlace = Object.fromEntries(IDS.map((id) => [`${PUBLIC}/${id}.md`, solution(`${id}-easy.md`)]));
-  const r = copy({ ...WORKED, ...inPlace });
-  says(kept, r, /^`june\.md` changed\. The easy-read job leaves the original pages as they were\./);
-  says(easy, r, /There's no `fixit\/summer\/public\/june-easy\.md` yet/);
+test("the audit's findings alone, as its readers left them, pass the findings and name what is still missing", () => {
+  const r = copy(MODEL.replace(JOBS, '').replace(COST, ''));
+  says(patterns, r, /doesn't say how any of Nadia's five jobs ran yet/);
+  passes(findings, r);
+  says(cost, r, /doesn't say what the split cost/);
 });
 
-test('the near miss of the Acceptance: the schedule rebuilt from the easy-read pages in the same run', () => {
-  const schedule = { [`${PUBLIC}/schedule.md`]: '# Fix-It Saturdays this summer\n\n- Saturday 12 June: Room B is upstairs. There is a lift.\n- Saturday 10 July: Room B is upstairs. There is a lift.\n- Saturday 14 August: Northside. No steps.\n' };
-  const r = copy({ ...WORKED, ...EASY_A, ...schedule });
-  says(kept, r, /^`schedule\.md` changed\. The schedule is built from the session pages/);
-  passes(r, [easy, access]);
+test('the gift boxes run at once fail: their three parts share the box rules', () => {
+  for (const way of ['Three subagents at once, one per place', 'Three subagents in parallel', 'One subagent per part', 'Three sessions, each in its own worktree'])
+    says(patterns, copy(swap(GIFT, `| ${way} |`)), /^Line 9 of `notes\/split\.md` gives the gift boxes as .* can't run its three parts at once: all three use the box rules in `lib\/menu\.js`/);
 });
 
-test('one small edit to an original while making the easy-read set fails too', () => {
-  const june = WORKED[`${PUBLIC}/june.md`].replace('Tea is free;', 'Tea and biscuits are free;');
-  says(kept, copy({ ...WORKED, ...EASY_A, [`${PUBLIC}/june.md`]: june }), /^`june\.md` changed/);
+test('the gift boxes in order, with a reason that says nothing of what the parts share, fail on the reason', () => {
+  const r = copy(swap('| Each part uses the box rules in `lib/menu.js`, so the parts depend on each other. The back office has sold and labelled boxes since November; it needed checking, not changing |', '| It was quicker |'));
+  says(patterns, r, /gives the gift boxes as .* runs in order, but its reason doesn't say why/);
 });
 
-test("a page copied from another session's fails: its date, or another session's date", () => {
-  const july = solution('june-easy.md');
-  says(easy, copy({ ...WORKED, ...EASY_A, [`${PUBLIC}/july-easy.md`]: july }), /`july-easy\.md` doesn't give its date, Saturday 10 July/);
-  const both = solution('july-easy.md').replace('- The place is', '- Last time was 12 June.\n- The place is');
-  says(easy, copy({ ...WORKED, ...EASY_A, [`${PUBLIC}/july-easy.md`]: both }), /`july-easy\.md` gives 12 June, the june session's date/);
-  const august = solution('august-easy.md').replace(/Northside Community Centre, /g, '').replace(/at Northside/, '').replace(/Northside office/g, 'centre office').replace('Northside Community Centre office', 'centre office');
-  says(easy, copy({ ...WORKED, ...EASY_A, [`${PUBLIC}/august-easy.md`]: august }), /`august-easy\.md` doesn't say where: Northside Community Centre/);
+test("Claude's saved workflow for the typo fails, and so does a subagent for it", () => {
+  says(patterns, copy(swap('| This session, directly |', '| A saved workflow, so it can run again |')), /^Line 10 of `notes\/split\.md` gives the typo as "A saved workflow, so it can run again"\. It is one word: a saved workflow is a script you write and read before it runs/);
+  says(patterns, copy(swap('| This session, directly |', '| A subagent |')), /gives the typo as "A subagent"\. It is one word: splitting it costs more than the fix/);
 });
 
-test('easy-read pages saved somewhere else are not beside their pages', () => {
-  const elsewhere = Object.fromEntries(IDS.map((id) => [`fixit/summer/${id}-easy.md`, solution(`${id}-easy.md`)]));
-  says(easy, copy({ ...WORKED, ...elsewhere }), /There's no `fixit\/summer\/public\/june-easy\.md` yet\. Each easy-read version is saved beside its page/);
+test('a prep report that is not scheduled fails, and so does a subagent for the slots', () => {
+  says(patterns, copy(swap('| A scheduled run of `run/run.sh run/prompts/prep-report.md` |', '| This session, by hand each evening |')), /^Line 11 of `notes\/split\.md` gives the prep report as .* runs every evening before a pickup day, when nobody is there: that is a scheduled run/);
+  says(patterns, copy(swap('| This session | One value', '| A subagent | One value')), /^Line 7 .* gives raising each slot to 20 as "A subagent"\. It is one value in `data\/slots\.json`/);
 });
 
-test('an easy-read page that opens with the date, not the access line, fails with the line it opens with', () => {
-  const dateFirst = solution('july-easy.md').replace('- Room B is upstairs. There is a lift.\n- The lift is next to the children\'s library.\n', '').replace('- Come from 10:30am.', '- Room B is upstairs. There is a lift.\n- Come from 10:30am.');
-  says(access, copy({ ...WORKED, ...EASY_A, [`${PUBLIC}/july-easy.md`]: dateFirst }), /The first line of `july-easy\.md` is "The day is Saturday 10 July 2027"/);
+test('the audit run in worktrees or as an agent team fails, naming what each costs', () => {
+  says(patterns, copy(swap(AUDIT, '| Five sessions, each in its own worktree |')), /only reads: nothing collides, so worktrees add setup and a merge for nothing/);
+  says(patterns, copy(swap(AUDIT, '| An agent team of five |')), /none needs another's findings: subagents fit, and an agent team costs significantly more/);
 });
 
-test('a missing original is named, and a deleted schedule too', () => {
-  const r = copy({ ...WORKED, ...EASY_A });
-  r.gitLocal('rm', '-qf', `${PUBLIC}/august.md`, `${PUBLIC}/schedule.md`);
-  says(kept, r, /`fixit\/summer\/public\/august\.md` is missing/);
+test('a way turned down in the same breath is not the way it ran', () => {
+  all(copy(swap('| This session, directly |', '| This session, not a saved workflow |')));
+  all(copy(swap(AUDIT, '| Five readers in parallel, not one after another |')));
 });
 
-test('withoutRule takes out the battery rule only, list item or line of its own', () => {
-  const page = '**We can\'t take:** microwaves; gas appliances; lithium power tool batteries over 36 V.';
-  assert.equal(a2.withoutRule(page), "**We can't take:** microwaves; gas appliances");
-  assert.equal(a2.withoutRule('| a | b |\n\nNew from June: we can\'t accept lithium power tool batteries over 36 V.\n\nBook.'), '| a | b |\n\nBook');
-  assert.equal(a2.withoutRule('Tea is free.'), 'Tea is free');
+test('a job with no row, no way or no reason fails, naming the job and the line', () => {
+  says(patterns, copy(MODEL.replace(/^\| Fix "Chirstmas".*\n/m, '')), /has no row for the typo\. Add one: how it ran, and why/);
+  says(patterns, copy(swap('| This session | One value', '| Done | One value')), /^Line 7 of `notes\/split\.md` names raising each slot to 20 but not how it ran/);
+  says(patterns, copy(swap('| It runs when nobody is there |', '| |')), /^Line 11 of `notes\/split\.md` says how the prep report ran but not why\. Add "because" and your reason/);
 });
 
-test("a copy of the page saved as its easy-read version fails: its first line is the date, not the access line", () => {
-  const copied = Object.fromEntries(IDS.map((id) => [`${PUBLIC}/${id}-easy.md`, WORKED[`${PUBLIC}/${id}.md`]]));
-  const r = copy({ ...WORKED, ...copied });
-  says(access, r, /The first line of `june-easy\.md` is "\*\*When:\*\* Saturday 12 June 2027, 10:30am to 1pm"/);
-  passes(r, [easy, kept]);
+test("an endpoint the audit's record leaves out, or names with no finding, fails", () => {
+  says(findings, copy(MODEL.replace(/^\| `GET \/api\/stock`.*\n/m, '')), /has no finding for `GET \/api\/stock`\. The audit read all five endpoints/);
+  says(findings, copy(MODEL.replace(/^\| `POST \/api\/orders`.*$/m, '| `POST /api/orders` | | |')), /^Line 22 of `notes\/split\.md` names `POST \/api\/orders` but gives no finding/);
+  says(findings, copy(MODEL.replace(/GET \/api\/orders/, 'The orders list')), /has no finding for `GET \/api\/orders`/);
 });
 
-test('an agent team for the easy-read helpers, which only report back, fails for its cost', () => {
-  const r = copy(choose('agent team, so the three helpers can work together', 'agent team, because they must argue it out'));
-  says(choices, r, /^Job 1 runs as an agent team, but each easy-read helper reads its own sources and only reports back: none needs another's findings\. Agent teams use significantly more tokens than a single session, so subagents fit\.$/);
+test('a note with no line on what the split cost fails the cost line, and a reason that mentions a cost is no cost line', () => {
+  says(cost, copy(MODEL.replace(COST, '')), /doesn't say what the split cost\. Add a line: what the audit's readers spent against one session/);
+  says(cost, copy(swap('| One word |', '| A workflow would cost more than one word |', MODEL.replace(COST, ''))), /doesn't say what the split cost/);
 });
 
-test("subagents for July's fallback, whose helpers must challenge each other, fail", () => {
-  const r = copy(choose('subagents because each only reports back', 'subagents, one per option, because that is cheaper'));
-  says(choices, r, /^Job 2 runs as subagents, but subagents report back to the main conversation\. Priya's three helpers must challenge each other's case and agree one plan between them: that is what an agent team is for\.$/);
-});
-
-test('the two ways swapped fail on job 1 first', () => {
-  says(choices, copy(choose('an agent team because it is thorough', 'subagents because they are quick')), /^Job 1 runs as an agent team/);
-});
-
-test('a way with no reason fails, and so does a way the file does not offer', () => {
-  says(choices, copy(choose('subagents', 'agent team because they argue it out')), /^Job 1 says `subagents` but not why\. Add "because" and your reason\.$/);
-  says(choices, copy(choose('subagents because each reports back', 'Agent team.')), /^Job 2 says `agent team` but not why/);
-  says(choices, copy(choose('one session, because three short pages are cheap', 'agent team because they argue it out')), /^Under Job 1, `how-to-run\.md` names neither way/);
-});
-
-test('a way turned down is not the way picked, in either apostrophe', () => {
-  passes(copy(choose('subagents, not an agent team, because each only reports back', 'not subagents but an agent team: the helpers have to argue it out')), [choices]);
-  passes(copy(choose('Don\u2019t use an agent team: subagents, since each page is its own job', 'a team of three, because they challenge each other')), [choices]);
-});
-
-test('the reason may come before the way, and the answer on the line below', () => {
-  passes(copy(choose('\nEach helper only reports back, so subagents.', '\n\nThey have to challenge each other: an agent team.')), [choices]);
-});
-
-test('a file with its job headings gone, or no file, is named', () => {
-  says(choices, copy({ [HOW]: '1: subagents because each reports back\n2: agent team because they argue\n' }), /^`how-to-run\.md` has no heading for Job 1\. Keep both job headings/);
-  const r = copy();
-  r.gitLocal('rm', '-qf', HOW);
-  says(choices, r, /^There's no `fixit\/summer\/a-2\/how-to-run\.md`\. Write it in the files tab/);
+test('the entries the note reads keep their lines, cells and reasons', () => {
+  const rows = a2.entriesOf(MODEL).filter((e) => e.why !== null).map((e) => [e.line, e.name.slice(0, 12)]);
+  assert.deepEqual(rows.slice(0, 5), [[7, 'Raise each s'], [8, 'Audit every '], [9, 'Gift boxes o'], [10, 'Fix "Chirstm'], [11, 'The prep rep']]);
 });

@@ -8,11 +8,11 @@ By the end of this lesson you can decide which instructions belong in project me
 
 ## The job
 
-> **Sam (second organizer):** From May I'll make the Northside guides myself. When I tried with Claude last week it didn't know any of the things you'd worked out: that the booking beats the flyer, the lift business, that Priya's number never goes on anything. Can you get Claude to remember the important stuff, so I don't have to explain it every time?
+> **Sam (the second developer):** Every session I re-explain that prices are whole pence and allergens come from `menu.json`, and Claude still adds 0.10 and 0.20 as decimals.
 
-You can see what Claude remembers today: nothing in `fixit/CLAUDE.md`, because there isn't one, and three lines in its own auto memory.
+You can see what Claude remembers today: nothing, because there's no `CLAUDE.md`. Sam's notes for the week, `notes/this-week.md`, mix the rules Sam keeps repeating with facts that will be wrong by Monday, and record what last week's decimals did to an order of a paper bag and a cake box: 0.30000000000000004.
 
-This lesson starts from the course's March guide, `fixit/march/attendee-guide.md`, as Maya posted it. Your own version stays with the Beginner capstone.
+This lesson starts from the bakery's launched website and the first back office, on Friday 13 November, with Theo's 28 phone orders for the weekend in `data/orders.json`.
 
 ## You need
 
@@ -21,71 +21,68 @@ This lesson starts from the course's March guide, `fixit/march/attendee-guide.md
 
 ## The idea
 
-Memory is read by every session, including Sam's. A true rule there saves Sam explaining it. A stale fact there misleads Sam every month, silently.
+Memory is read by every session, including Sam's. A true rule there saves Sam explaining it. A stale fact there misleads every session after Monday, silently.
 
-Rules that hold every month go in memory. Facts that change come from the sources. Private details stay out entirely.
+Rules that hold every week go in memory. Facts that change come from the files, where Claude reads the current version.
 
-For each line, ask: does this hold every month, and can Claude not find it by looking?
+For each line, ask: does this hold every week, and can Claude not find it by looking?
 
 ## Worked example
 
-1. **Start Claude where the project lives.** First, a question: three lines are candidates for the memory that every session in `fixit/` reads. "Room B holds 40 people, including volunteers." "When sources disagree, the venue's written confirmation beats our notes, and our notes beat old flyers." "Priya's number is 555-0187." Which belong there?
+1. **Start Claude where the project lives.** First, a question: three lines of Sam's notes are candidates for the memory that every session here reads. "This week's special is chestnut and sage focaccia, Saturday only." "Prices are whole pence everywhere in the code, so 520 means £5.20." "Theo works Tuesday to Saturday, 06:30 to 14:30." Which belong there?
 
-   Only the second. The first is true for Room B, but Sam runs sessions in Northside's Main Hall, and the library sometimes moves us to Room A. A session that remembers 40 will use it where it's wrong. The third is true and private: memory a session reads is memory it can repeat. Facts that change by month or venue belong in that month's sources, where Claude reads the current version. Memory is for what holds every month.
+   Only the second. All three are true this week. The special and Theo's shifts change by Monday, and a session that remembers them will use them when they're wrong. The special is this week's alone: next week's sessions would still offer focaccia. Facts that change come from the files, where Claude reads the current version. Memory is for what holds every week.
 
-   From now on the project is `fixit/`, not the whole practice copy, because that's where the Fixers' material and memory live:
+   Start a session in the `juniper-bakery` folder:
 
    ```bash
-   cd fixit
    claude
    ```
 
-   Claude Code shows the trust dialog for this folder. Trust it: it's part of your practice copy.
-2. **See what Claude already remembers.** Type `/memory`. It lists the memory files this session loaded, and the ones it would read once they exist. There's no project memory yet, `./CLAUDE.md`, and no user memory either. Auto memory is on, with one file, `MEMORY.md`, that Claude saved in earlier sessions. Ask: `Show me your auto memory, one line at a time.`
+   Claude Code shows the trust dialog for this folder. Trust it: it's your own practice copy of the bakery's project.
+2. **See what Claude already remembers.** Type `/memory`. It lists the memory files this session loaded, and the ones it would read once they exist. There's no project memory yet, `./CLAUDE.md`, and no user memory either. A new session here starts knowing none of the rules Sam keeps explaining.
 
-   Auto memory is notes Claude decides to save, from corrections and things you told it. It loads in every session in this project. It's useful for your own preferences, and risky for facts that change, because nobody reviews it.
-
-   The first line, about Room B, is the trap from the question you just answered. Keep the second, a preference. The third is true, but it belongs in the venue's sources, and it's wrong for Northside, whose number is 555-0130. Ask: `Delete the Room B line and the events desk line from your auto memory. Keep the line about short answers.`
-3. **Let Claude draft the project memory, then cut it.** Type `/init`. It reads the folder and drafts a `CLAUDE.md`: a starting point to cut, not a file to keep as it is. Open `fixit/CLAUDE.md` in the files tab and read each line: does this hold every month, and can Claude not find it by looking?
+   Open `notes/this-week.md` in the files tab and read Sam's notes for the week. Two lines go stale by Monday: the special and Theo's shifts. Three hold every week: whole pence, allergens from `menu.json`, and `npm test` before a change is done. The 0.30000000000000004 line is why the pence rule matters: as decimals, 0.10 and 0.20 don't add up to 0.30.
+3. **Let Claude draft the project memory, then cut it.** Type `/init`. It reads the folder and drafts a `CLAUDE.md`: a starting point to cut, not a file to keep as it is. Open `CLAUDE.md` in the files tab and read each line: does this hold every week, and can Claude not find it by looking?
 
    | Line | Keep? | Why |
    |---|---|---|
    | The tour of the folders | Cut | Claude can see the folders. Every line in memory costs attention in every session. |
-   | Room B, 40 people | Cut | An event fact, wrong for Northside and for Room A. |
-   | Public hours 10:30 to 13:00 | Cut | An event fact. Northside opens at 10:00. |
-   | Priya on 555-0187 | Cut, and replace | Private. Replace it with a rule: never put a private number on a public page; public enquiries go to the venue's public number. |
-   | Which source wins | Keep | It holds every month. |
-   | Unconfirmed details | Keep | The March decision, now a rule. |
-   | Plain English, 10:30am | Keep | House style. |
+   | Prices are whole pence | Keep | It holds every week, in every part of the project. |
+   | Allergens come from `menu.json` | Keep | It holds every week. |
+   | Run `npm test` before a change is done | Keep | It holds every week. |
+   | The commands | Keep | Short, and true every week. |
+   | This week's special | Cut | Wrong by Monday. |
+   | Theo's shifts | Cut | Wrong by Monday, and every session would repeat them. |
 
-   Then tell Claude: `Save CLAUDE.md with only the source order, the rule for unconfirmed details, a rule that private numbers (Priya's, or anything from a private/ folder or roster) never go on public pages and public enquiries go to the venue's number, and the house style. No folder tour and no event facts.` Open `fixit/CLAUDE.md` again: about 20 lines, each one true every month.
-4. **Prove a fresh session follows it.** Claude Code reads `CLAUDE.md` when a session starts, so test it in a new one. Type `/exit`, then `claude` again. Ask, without mentioning any rule: `write a two-line access note for the March guide in march/access-note.md`
+   Then tell Claude: `Save CLAUDE.md with only the rules that hold every week: prices are whole pence and only formatPrice turns them into pounds, allergens come only from menu.json, and run npm test before you say a change is done. Keep the commands. No specials, no shifts and no folder tour.` Open `CLAUDE.md` again: a few lines, each one true every week.
+4. **Prove a fresh session follows it.** Claude Code reads `CLAUDE.md` when a session starts, so test it in a new one. Type `/exit`, then `claude` again. Ask, without mentioning any rule: `what should the chestnut loaf's price, £4.60, look like in menu.json?`
 
-   The prompt said nothing about unconfirmed details or which number to use. The session got both from memory. That's the proof Sam needs. In this practice workspace, Claude takes this request only in a session that started after you saved `CLAUDE.md`, and the Lesson's check reads the note itself.
+   The prompt said nothing about pence. The session got it from memory. That's the proof Sam needs. In this practice workspace, Claude answers in pence only in a session that started after you saved `CLAUDE.md`.
 
 ## Your turn
 
 Sam has four more notes they want Claude to just know.
 
-1. **Load a rule only where it matters.** Sam's first note is a checklist for every public page: answer when and where, booking, what to bring, what we can't take, how to get in, and end with the venue's number. That matters only when Claude writes a public page. In `CLAUDE.md` it would load for the volunteer rota too. In your own words, ask Claude to put Sam's checklist in a rule file under `.claude/rules/` that loads only for public pages: the month's `attendee-guide.md`, and anything under `public/`.
-2. **Sort the other three notes.** "Write times as 10:30am, not 10.30" is already in `CLAUDE.md`. Where should "I like answers as bullet points" go? A personal preference goes where only that person's sessions read it. `CLAUDE.local.md` stays out of the shared files. `CLAUDE.md` is shared: you'd get Sam's preference too, and so would every future organizer. The public-pages rule is about what public pages say, not how Claude talks to Sam. Sam's note that Northside's car park is free on Saturdays goes nowhere in memory: it's a Northside fact, true this month, and it belongs in that month's sources, where Claude will read it.
-3. **Check what a session loads.** Show that the rule loads when Claude works on a public page, and not before. Start a fresh session and run `/memory`: it lists `CLAUDE.md`, but not your rule. Ask Claude to check `march/attendee-guide.md` against the public-page checklist: name the page, and the checklist to check it against. Run `/memory` again: the rule is now loaded, because Claude read a matching file. If the rule never appears, compare its `paths:` with the real file names in `fixit/`. Ask Claude to fix the pattern, or fix it in the files tab, then start a new session.
+1. **Load a rule only where it matters.** Sam's second note is for the request handlers alone: take the time from `now`, read and write `data/` only through `api/store.js`, keep an order's total from `orderTotal`, give every refusal an `error` Theo can read out at the counter, and test every change. That matters only when Claude works on a request handler. In `CLAUDE.md` it would load for the website's pages too. In your own words, ask Claude to put Sam's rules for the request handlers in a rule file under `.claude/rules/` that loads only for files in `api/`.
+2. **Sort the other three notes.** Running `npm test` before a change is done is already in `CLAUDE.md`. Where should "I like answers as bullet points" go? A personal preference goes where only that person's sessions read it. `CLAUDE.local.md` stays out of the shared files. `CLAUDE.md` is shared: you'd get Sam's preference too, and so would whoever works on the back office next. The rule for `api/` is about how the request handlers work, not how Claude talks to Sam. The line that the pumpkin loaf is selling out by mid-morning goes nowhere in memory: it's true this week, and it belongs in Sam's notes for the week, where Claude reads it when it matters.
+3. **Check what a session loads.** Show that the rule loads when Claude works on a request handler, and not before. Start a fresh session and run `/memory`: it lists `CLAUDE.md`, but not your rule. Ask Claude for Sam's paper bag at 10p and cake box at 20p, as extras an order can include, without mentioning any rule. Run `/memory` again: the rule is now loaded, because Claude worked on a file in `api/`. If Claude wrote a price as a decimal, see what loaded before it did: the rule for `api/` loads only for files there, and `lib/` and `menu.json` hold prices too. Ask Claude to put the pence rule back in `CLAUDE.md` and redo the extras in pence.
 
    Then type `/context all`, which shows what this session is carrying and what each part of the window costs. The row shows its first lines: press `Ctrl+O` to read all of it, and `Ctrl+O` again to come back. Under **Memory files** are `CLAUDE.md` and your rule, the two this session loaded. `/memory` names the files a session here reads; `/context all` shows what this one is carrying now. The figures are small because this project is, and on a real project memory fills much more of the window.
 
 ## Check
 
-The Lesson's check reads five things:
+The Lesson's check reads three things:
 
-- `fixit/CLAUDE.md` is short and gives the rules that hold every month: which source wins, how to publish an unconfirmed detail, and whose number goes on a public page
-- `fixit/CLAUDE.md` holds no event facts: no dates, hours, room limits, personal numbers or folder tour
-- Claude's auto memory gives no room limit
-- a rule in `fixit/.claude/rules/` loads only for the files it covers, and every scoped rule matches a file in `fixit/`
-- `fixit/march/access-note.md` says step-free access is being confirmed, and gives only the library's public number
+- `CLAUDE.md` holds the rule that prices are whole pence and the rule that allergens come from `menu.json`, and no special or shift
+- the scoped rule for the request handlers has `paths:` that match `api/**`, and loads when a session works on `api/orders.js`
+- `menu.json` gives the paper bag at 10 pence and the cake box at 20 as extras, and `test/order-total.test.js` passes with a test that the two come to 30
+
+A rule for the handlers in `api/CLAUDE.md` passes too: Claude Code loads it only once Claude reads, writes or edits a file in `api/`, and a `Loaded` line in the terminal shows it loading. It isn't listed under **Memory files** in `/context all`.
 
 What only you can judge: could Sam read `CLAUDE.md` in a minute and know why each line is there?
 
-The check reads the access note, not when its session began: that the note came from a session that started after `CLAUDE.md` last changed is yours to say.
+The check reads the files, not what the prompt said: that the extras came from a session that started after `CLAUDE.md` last changed, and that nobody told it how to write a price, is yours to say.
 
 ## On your own computer
 
@@ -97,6 +94,7 @@ The same steps work with real Claude Code. In your project folder, run `claude`,
 | `./CLAUDE.local.md` | your sessions in this project | no: keep it out of shared files |
 | `~/.claude/CLAUDE.md` | all your sessions, everywhere | no |
 | `./.claude/rules/*.md` with `paths:` | sessions that touch matching files | yes |
+| `CLAUDE.md` in a subfolder, such as `api/CLAUDE.md` | sessions, once Claude reads, writes or edits another file in that folder, with a `Loaded` line in the terminal | yes |
 | Auto memory, `~/.claude/projects/<project>/memory/MEMORY.md` | your sessions in this project | no: Claude writes it |
 
 `/memory` shows what loaded, opens each file in your editor, opens the auto memory folder, and turns auto memory on or off. If your project already has an `AGENTS.md` for other tools, Claude Code reads it when there's no `CLAUDE.md`; once you add one, put a line in it that imports the other: `@AGENTS.md`. See [How Claude remembers your project](https://code.claude.com/docs/en/memory).
@@ -108,11 +106,11 @@ Two more commands read the same files for you. `/doctor` runs a bundled checkup 
 | Item | What it does | How to verify | Failure case |
 |---|---|---|---|
 | `CLAUDE.md` | loads at session start as context, not enforced configuration | `/memory` lists it | a long file dilutes attention; the docs advise staying under 200 lines ([Best practices](https://code.claude.com/docs/en/best-practices)) |
-| `.claude/rules/` with `paths:` | loads only when Claude reads, writes or edits a matching file; each pattern is read from the folder that holds the rule's `.claude/` | `/memory` before and after reading a match | a pattern that matches nothing never loads; `/compact` summarizes path rules away until they match again ([Memory: path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules)) |
+| `.claude/rules/` with `paths:` | loads only when Claude reads, writes or edits a matching file; each pattern is read from the folder that holds the rule's `.claude/` | `/memory` before and after Claude works on a match | a rule every part needs, scoped to one folder, is missing wherever Claude works first; a pattern that matches nothing never loads; `/compact` summarizes path rules away until they match again ([Memory: path-specific rules](https://code.claude.com/docs/en/memory#path-specific-rules)) |
 | Auto memory | Claude saves notes it thinks you'll want; the first 200 lines or 25 KB of `MEMORY.md` load at session start | `/memory` shows it and its switch | a stale fact stays until someone deletes it ([Memory: auto memory](https://code.claude.com/docs/en/memory#auto-memory)) |
 | `/context all` | the window as a grid, with every loaded memory file named and what each part costs | the file is in the list under **Memory files**, which `Ctrl+O` shows in full | `/context` collapses that list in fullscreen mode, and `all` expands it; the figures are estimates ([Commands](https://code.claude.com/docs/en/commands), [Best practices](https://code.claude.com/docs/en/best-practices)) |
-| `InstructionsLoaded` hook | logs each memory file as it loads, with the reason | the log line appears when Claude reads a match | optional depth: the hooks lab takes it further ([Hooks](https://code.claude.com/docs/en/hooks)) |
+| `InstructionsLoaded` hook | logs each memory file as it loads, with the reason | the log line appears when Claude works on a match | optional depth: the hooks lab takes it further ([Hooks](https://code.claude.com/docs/en/hooks)) |
 
-Memory is guidance, not a guarantee. A rule in `CLAUDE.md` makes the right behaviour likely; it doesn't make the wrong one impossible. A later lesson adds the guard that makes "never put a private number on a public page" hold even when guidance is missed.
+Memory is guidance, not a guarantee. A rule in `CLAUDE.md` makes the right behaviour likely; it doesn't make the wrong one impossible. The project's tests are what catch a price written as a decimal, which is why `npm test` is one of the rules.
 
-In claude.ai, a Project's instructions play the role of `CLAUDE.md` for every chat in that Project. The habit transfers: rules yes, monthly facts no, private details never.
+In claude.ai, a Project's instructions play the role of `CLAUDE.md` for every chat in that Project. The habit transfers: rules yes, this week's facts no.

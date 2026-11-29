@@ -10,6 +10,7 @@ test.each<WhereKind>([
   "shell",
   "editor",
   "browser",
+  "preview",
 ])("%s shows its icon, the place in bold and the note", (kind) => {
   const { container } = render(
     <Where kind={kind} label="Your terminal" note="in your Practice copy" />,

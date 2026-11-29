@@ -8,11 +8,11 @@ By the end of this lesson you can package a procedure as a skill, run a skill by
 
 ## The job
 
-> **Sam (second organizer):** I watched you make the March guide. It's the same five moves every month: read the sources, check every fact, decide what wins, mark what isn't confirmed, write it up. Can Claude just know how to do that when I ask for "the April guide"? I don't want to paste your checklist every time.
+> **Nadia (owner, Juniper Street Bakery), Friday 13 November:** Every month I add a seasonal item, and every time it's the same: the menu, the label, the allergens and a test. This month it's the chestnut loaf, on sale from Tuesday 17 November. It keeps three days, like the pumpkin loaf. Can Claude just know how to do it, so Sam can add the next one without me?
 
-You can see the March guide and its readiness note in `fixit/march/`. The steps you took are listed under "How I checked".
+Nadia adds a seasonal item every month, and each one touches the same four things: the menu, the label, the allergens and a test. The loaf is on line 15 of her recipe sheet, `brief/recipe-sheet.md`. The menu is `menu.json`, and the back office prints one allergen label for each item in it, on `/back-office/labels.html`.
 
-This lesson starts with the reference kit as it stands after Lesson 1: `fixit/CLAUDE.md` and the public-pages rule. Your own version stays in Lesson 1. The course's March guide is kept as `march/attendee-guide.reference.md`, so you can compare the skill's guide with it.
+This lesson starts with the kit as it stands after Lesson 1: `CLAUDE.md`, the scoped rule for `api/`, and the paper bag and the cake box as extras. Your own version stays in Lesson 1.
 
 ## You need
 
@@ -23,67 +23,78 @@ This lesson starts with the reference kit as it stands after Lesson 1: `fixit/CL
 
 A skill is the procedure Sam can't forget to paste. Claude sees its one-line description in every session, and reads its steps only when a request matches.
 
-That makes the description the part that decides. A description that fits every request loads for the wrong ones: it starts writing a public page when Sam asked for a volunteer rota. That's worse than no skill at all.
+That makes the description the part that decides. A description that fits every request loads for the wrong ones: it starts adding an item to the menu when Sam asked about the order total. That's worse than no skill at all.
 
 So you write the description, then probe it both ways: a request it should load for, and one it shouldn't.
 
 ## Worked example
 
-1. **Start Claude where the kit lives.** Work in `fixit/`, as you did in Lesson 1, and start Claude there:
+1. **Start Claude where the kit lives.** Start Claude in the `juniper-bakery` folder, where the project and its kit live, and trust the folder: it's your practice copy.
 
    ```bash
-   cd fixit
    claude
    ```
 
-   Trust the folder: it's part of your practice copy.
-2. **Turn the March steps into a skill.** First, a question: you make an attendee guide every month with the same five steps. Where should those steps live?
+2. **Turn the steps into a skill.** First, a question: Nadia adds a seasonal item every month, and each one takes the same four steps. Where should those steps live?
 
-   In a skill. `CLAUDE.md` loads in every session, the rota and the minutes included, and a procedure you need once a month shouldn't cost attention every time. Pasting the steps into the prompt works, for you, but Sam doesn't have your checklist, and a pasted checklist drifts: one month a step gets dropped.
+   In a skill. `CLAUDE.md` loads in every session, the order total and the back office's look included. A procedure you need once a month shouldn't cost attention every time. Pasting the steps into the prompt works, for you. Sam doesn't have your checklist, and a pasted checklist drifts: one month a step gets dropped. Claude sees a skill's one-line description in every session, and reads its steps only when a request matches.
 
-   Ask Claude to turn how you made the March guide into a skill. The steps you took are under How I checked, in `march/readiness-note.md`: `Make a project skill called attendee-guide from how I made the March guide: the How I checked list in march/readiness-note.md. It takes a month folder. Steps: read that folder and sources/group-notes.md, write a fact table with a source for every fact, apply the source order in CLAUDE.md, mark open items as being confirmed, write the guide from a template, and report the open items. Description: Helps with Fix-It Saturday documents.`
+   Ask Claude to turn how an item goes on the menu into a skill: `Make a project skill called add-menu-item for adding a new item to the menu. It takes the item's name. Steps: find the item in brief/recipe-sheet.md and stop if the sheet gives no allergens for it; add it to menu.json with every field, the price in whole pence; add a test in test/ named after the item; run npm test and check its label on /back-office/labels.html.`
 
-   A skill is a folder in `.claude/skills/` with a `SKILL.md`: a short description at the top, then the steps. Open `fixit/.claude/skills/attendee-guide/SKILL.md` in the files tab. The description, between the two lines of dashes at the top, is what Claude reads in every session to decide whether to use this skill. The steps below it load only when the skill runs. The description is the one you dictated. You'll come back to it.
-3. **Run it by name on February.** Claude Code watches the skill folders that existed when this session started. `.claude/skills/` is new, so load it: type `/reload-skills`. From now on, a change to the skill shows at your next message. Then run it by name, with the month's folder after it: `/attendee-guide feb`. `$ARGUMENTS` in the steps becomes `feb`, so the skill reads that folder.
+   A skill is a folder in `.claude/skills/` with a `SKILL.md`: a short description at the top, then the steps. Open `.claude/skills/add-menu-item/SKILL.md` in the files tab. The description, between the two lines of dashes at the top, is what Claude reads in every session to decide whether to use this skill. The steps below it load only when the skill runs. Claude wrote the description itself: Use for any change to the menu or prices. You'll come back to it.
+3. **Run it by name on the chestnut loaf.** Claude Code watches the skill folders that existed when this session started. `.claude/skills/` is new, so load it: type `/reload-skills`. From now on, a change to the skill shows at your next message. Then run it by name, with the item after it: `/add-menu-item chestnut loaf`. What you type after the name goes to the skill as its argument, so it looks up the chestnut loaf.
 
-   Claude writes `feb/facts.md` and `feb/attendee-guide.md`. It was right on the hours and the hidden note, and rightly unsure about the limit: the library allows 40 people including volunteers, and the January notes cap sign-ups at 32, so it wrote "places are limited" and asked. That doubt is a gap in the skill, not in Claude: nothing says whose rule wins on our own arrangements. You'll fix it in Your turn.
-4. **Watch the description fail.** A skill can also load without its name, when a request matches its description. Start a clean conversation with `/clear`, so nothing earlier steers which skill loads. Then ask for something that has nothing to do with attendee guides: `draft the volunteer rota for March`
+   Claude adds the loaf to `menu.json` after the pumpkin loaf, at 460 in whole pence, writes a test for it, and `npm test` passes. Read the new label in the Preview tab: type `/back-office/labels.html` in its address bar. Before Sam relies on it, compare its allergens with line 15 of `brief/recipe-sheet.md`. You'll come back to them in Your turn.
+4. **Watch the description fail.** A skill can also load without its name, when a request matches its description. Start a clean conversation with `/clear`. Nothing earlier in the conversation steers which skill loads. Then ask for something that has nothing to do with adding an item: `fix the order total`
 
-   Claude's first action is Skill: attendee-guide. Press `Esc` straight away. Why it loaded: "Helps with Fix-It Saturday documents" describes the rota too. Had you not pressed `Esc`, Claude would have started a fact table for a public page.
+   Claude's first action is Skill: add-menu-item. Press `Esc` straight away. Why it loaded: Use for any change to the menu or prices describes the order total too. Had you not pressed `Esc`, Claude would have started adding an item to `menu.json`.
 
 ## Your turn
 
-1. **Write a description that chooses correctly.** In the files tab, rewrite the skill's `description:` in your own words, so it loads for requests about the public attendee guide and not for rotas, volunteer briefs or meeting notes. Say what it does and when to use it. Who reads the thing this skill makes? Name the output, then say what it is not for, in a sentence of its own.
+1. **Write a description that chooses correctly.** In the files tab, rewrite the skill's `description:` in your own words, so it loads for adding a new item to the menu and not for fixing the order total, changing a price or the back office's look. Say what it does and when to use it. What does this skill add, and where? Name what it adds, then say what it is not for, in a sentence of its own.
 
-   The check tries four requests on the saved file:
+   The check tries two requests on the saved file: add the chestnut loaf, which should load it, and fix the order total, which shouldn't.
 
    | Request | Should it load? |
    |---|---|
-   | make the attendee guide for february | yes |
-   | can you check the March attendee guide | yes |
-   | draft the volunteer rota for March | no |
-   | summarise the 20 February meeting | no |
+   | add the chestnut loaf | yes |
+   | fix the order total | no |
 
-2. **Probe it both ways.** In a clean conversation, ask for February's attendee guide without naming the skill. When you see Skill: attendee-guide, press `Esc`: you only wanted to see it load. Clear it again, and ask for March's volunteer rota. Claude should start on the rota without the skill. It offers to write the rota: say no, or press `Esc`. If the rota request still loads it, press `Esc`, edit the description, clear the conversation and ask again.
-3. **Fix the gap on a second input.** Run the skill on March, where you have a reference guide to compare with. Claude reports the same open item as February: the booking allows 40 people including volunteers, the notes cap sign-ups at 30, so it writes "places are limited". Where do you fix this? In the skill's step 3: it's part of how the guide is made, so it belongs in the procedure. Editing this month's guide fixes March only, and Sam gets "places are limited" again in April. `CLAUDE.md` would also work, but it loads for every task, and its source order is about the venue's facts.
+   One description that does: `description: Adds a new item to the bakery's menu, such as a seasonal loaf, with its price, allergens, label and test. Use when asked to add an item to the menu or put one on it. Not for changing an existing price, fixing an order total or changing how the back office looks.`
+2. **Probe it both ways.** In a clean conversation, ask Claude to add the chestnut loaf without naming the skill. When you see Skill: add-menu-item, press `Esc`: you only wanted to see it load. Clear the conversation first, so nothing earlier steers the choice. Ask in plain words, such as: add the chestnut loaf
 
-   Change the skill so it settles this itself, every month: the venue's confirmation wins on the room's limits, but our notes win on our own arrangements, such as the sign-up cap and what to bring. Run it on March again, and compare its guide with the reference copy. The guide now says 30 places, the open item is gone, and the access line is still being confirmed.
+   Clear it again, and ask Claude to fix the order total. Claude should start on the order total without the skill. Ask in plain words, such as: fix the order total. Claude asks which total looks wrong. Leave it there, or press `Esc`: the probe has done its job. If the order total request still loads it, press `Esc`, edit the description, clear the conversation and ask again.
+3. **Fix the gap the loaf showed.** Open `menu.json` in the files tab and compare the chestnut loaf's allergens with line 15 of `brief/recipe-sheet.md`. The sheet's last column gives each item's allergens.
 
-   Watch the rule's reach. "Our notes always win" settles March, but it would also let our notes beat the venue on the room and the access, and the check says so.
-4. **When a skill is overkill.** Maya asks for a one-off thank-you note to the library, for hosting a year of sessions. Do you make a `thank-you-note` skill? No: a skill pays when a procedure repeats and someone else must run it the same way. A one-off note is a prompt. Now tell the next organizer how to run the skill you did make: in `fixit/KIT.md`, under How to run it, add one line with the skill's name and the folder to give it.
+   Claude gave the chestnut loaf tree nuts (chestnuts), and line 15 of the recipe sheet gives gluten (wheat) and milk. Where do you fix this? In the skill's `menu.json` step. It's part of how an item is added, so it belongs in the procedure: the allergens exactly as the recipe sheet lists them, never worked out from what's in it. Chestnuts aren't one of the 14 tree nuts. Editing the loaf's allergens by hand fixes the loaf, but next month's item goes through the same skill, and Sam gets the same guess. Fix the procedure, not this month's output. Telling Claude the allergens each time is the pasted checklist again.
+
+   Change the skill so it settles this itself, for every item: its allergens go into `menu.json` exactly as the recipe sheet lists them, never worked out from what's in it. Which step of the skill writes the item into `menu.json`? Say where the allergens come from, and what Claude must never do with them:
+
+   ```text
+   2. Add it to `menu.json`, after the last item in its section, with every field: an id in kebab case, its name, its section, its price in whole pence, a description from what's in it, its allergens exactly as the recipe sheet lists them, in lower case, and `keepsDays`. Never work an allergen out from what's in it.
+   ```
+
+   Run the skill on the chestnut loaf again, and read the loaf in `menu.json`. The same command as before: the skill reads its steps afresh each time it runs. The loaf now has gluten (wheat) and milk, from line 15 of the sheet, its test checks them, and `npm test` passes.
+4. **When a skill is overkill.** Nadia wants one notice in the shop window, saying the chestnut loaf is on sale from Tuesday 17 November. Do you make a skill for it? No. There's only one notice. A skill pays when a procedure repeats and someone else must run it the same way. A one-off job is a prompt. Adding it as a step of `add-menu-item` is worse: then every new item would get a window notice, and the skill would do a job nobody asked it to.
+
+   Now tell Sam how to run the skill you did make: in `README.md`, under the line about `npm test`, add one line with the skill's name and what to give it. What would Sam type to add next month's item?
+
+   ```text
+   To add a new item to the menu, start Claude here and type `/add-menu-item` with the item's name, such as `/add-menu-item chestnut loaf`.
+   ```
 
 ## Check
 
 The Lesson's check reads four things:
 
-- `fixit/.claude/skills/attendee-guide/SKILL.md` has a name and a description that load it for requests about the attendee guide, and not for the volunteer rota or a meeting summary
-- the skill's steps ask for a fact table with sources, apply the source order, publish open items as being confirmed, and let our notes decide only our own arrangements
-- `fixit/march/attendee-guide.md` was saved after your last change to the skill, gives 30 places or says places are limited, never 40, 60 or just turn up, and says step-free access is being confirmed
-- `fixit/KIT.md` says how to run the skill: `/attendee-guide` with the month's folder
+- `.claude/skills/add-menu-item/SKILL.md` has a description that loads it for adding the chestnut loaf, and not for fixing the order total
+- the chestnut loaf is in `menu.json` at 460, with gluten (wheat) and milk
+- the chestnut loaf's label on `/back-office/labels.html` shows £4.60, its allergens and Best eaten within 3 days
+- a test in `test/` names the chestnut loaf, and `npm test` passes
 
-The check reads the March guide and when it was saved, not which Skill call wrote it: that it came from the skill, run after your last change, is yours to say.
+The check reads the menu, the label it prints and the tests, not which Skill call wrote them: that the loaf in `menu.json` came from the skill, run after your last change to it, is yours to say.
 
-What only you can judge: put `SKILL.md` beside `march/readiness-note.md`. Is anything you did by hand in March missing from the steps?
+What only you can judge: put `SKILL.md` beside line 15 of the recipe sheet. Would its steps add next month's item without you?
 
 ## On your own computer
 
@@ -104,7 +115,7 @@ Skills follow the Agent Skills open standard. Skills you made in claude.ai sync 
 |---|---|---|---|
 | `SKILL.md` frontmatter `name`, `description` | the description is in context in every session; the body loads on use | `/skills` lists it | a vague description loads for unrelated requests; a too-narrow one never loads on its own ([Skills](https://code.claude.com/docs/en/skills)) |
 | `$ARGUMENTS`, `argument-hint` | passes what follows `/<name>` into the body | run it with and without an argument | with no argument, the body should say what to do |
-| Supporting files (`template.md`) | loaded only when the body points to them | ask Claude which files it read | a missing file fails silently |
+| Supporting files | loaded only when the body points to them | ask Claude which files it read | a missing file fails silently |
 | `disable-model-invocation: true` | only an explicit `/<name>` runs it | the probe no longer loads it | none |
 | `/reload-skills` | reads the skill folders again | the edited description shows in `/skills` | none ([Commands](https://code.claude.com/docs/en/commands)) |
 
