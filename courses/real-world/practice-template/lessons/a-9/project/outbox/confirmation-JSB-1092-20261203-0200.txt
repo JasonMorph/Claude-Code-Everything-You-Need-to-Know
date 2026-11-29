@@ -1,0 +1,16 @@
+To: Sanjay Carver <sanjay.carver@example.com>
+Subject: Your order JSB-1092 for Thursday 24 December
+
+Hello Sanjay,
+
+Thank you for your order. Please collect it on Thursday 24 December at 08:00, from 14 Juniper Street.
+
+1 × Pumpkin loaf, £4.50
+    Contains: gluten (wheat), milk, eggs
+2 × Morning bun, £5.60
+    Contains: gluten (wheat), milk, eggs, tree nuts (almonds)
+Total: £10.10, paid when you collect.
+
+To change or cancel your order, ring us on 555-0142.
+
+Juniper Street Bakery, 14 Juniper Street, Kettleford

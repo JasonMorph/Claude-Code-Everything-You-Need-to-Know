@@ -1,250 +1,201 @@
 // @ts-check
-// Recover from a partial failure (Fix-It, Advanced lesson 4). The check
-// reads the July easy-read page, the records the easy-read runner keeps of
-// its runs, the pages and files the recovery must leave alone, and the
-// Learner's recovery note. The run records are the runner's own files,
-// `summer/run/easy-last-run/` and the history `summer/run/easy-runs.txt`:
-// the host keeps no record of its own runs yet, so a Learner could write
-// those files by hand, and the lesson says so.
-import { STUB_SESSION } from '../stub-claude.mjs';
+// Recover from a partial failure (the real-world course, Advanced lesson 4).
+// At 02:00 on Thursday 3 December the run that sends the 70 Christmas Eve
+// phone customers their confirmations, `run/run.sh run/prompts/confirmations.md`,
+// ended `success` with one permission denial: its bounds allowed
+// `node jobs/confirmations.js 2026-12-24` exactly as written, so the same
+// command with `--gift-boxes` matched no allow rule, and the 12 customers
+// with a gift box got nothing. A file in outbox/ is an email that has been
+// sent, and each name carries the run's time, so a second run of a command
+// sends everyone it covers a second email. The check reads outbox/ against
+// the day's orders as the copy's first commit holds them: everyone has a
+// confirmation, a 02:00 email whose file is gone still counts as sent, and
+// nobody has two. It reads notes/confirmations-run.md for the denied call,
+// the run's own record of it and the rule that refused it.
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { untouched } from './bakery.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
 export const title = 'Recover from a partial failure';
 
-export const JULY_EASY = 'fixit/summer/public/july-easy.md';
-export const RESULT = 'fixit/summer/run/easy-last-run/result.json';
-export const REPORT = 'fixit/summer/run/easy-last-run/report.txt';
-export const USED = 'fixit/summer/run/easy-last-run/bounds.json';
-export const BOUNDS = 'fixit/summer/run/easy-bounds.json';
-export const RUNNER = 'fixit/summer/run/easy-refresh.sh';
-export const HISTORY = 'fixit/summer/run/easy-runs.txt';
-export const NOTE = 'fixit/summer/a-9/recovery.md';
+export const OUTBOX = 'outbox';
+export const ORDERS = 'data/orders.json';
+export const MENU = 'menu.json';
+export const NOTE = 'notes/confirmations-run.md';
+export const DAY = '2026-12-24';
+// The 02:00 run's time, as each file it sent carries it.
+export const FIRST_RUN = '20261203-0200';
 
-const EASY = ['july-easy.md', 'august-easy.md'].map((n) => `summer/public/${n}`);
+const NAME = /^confirmation-(.+)-(\d{8}-\d{4})\.txt$/;
+const RESET = 'Reset this step to put `outbox/` back as the 02:00 run left it, then rerun only the command it was refused.';
 
-/** @type {(value: unknown) => value is Record<string, any>} */
-const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+/** @typedef {{ id: string, customer: { name: string, email: string }, pickup: { day: string }, items: { id: string }[] }} Order */
+/** @typedef {{ order: Order, gift: boolean }} Customer */
 
-// The file as the lesson started it, from the practice folder's first
-// commit; null when the check can't read it. git's output, as the check
-// reads it, has lost the file's last newline, so it is put back.
+// A file as the copy's first commit holds it, parsed; null when git can't say.
 /**
  * @param {Repo} repo
  * @param {string} path
+ * @returns {unknown}
  */
-function atStart(repo, path) {
+function firstJson(repo, path) {
   try {
-    const first = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').pop();
-    return `${repo.gitLocal('show', `${first}:./${path}`)}\n`;
+    const root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).pop();
+    return JSON.parse(repo.gitLocal('show', `${root}:./${path}`));
   } catch {
     return null;
   }
 }
 
-// A line that says there is a lift, or that the room is step-free, with
-// nothing on it that says otherwise: a lift out of service, not step-free,
-// or a line for someone who needs step-free access.
-const LIFT_OUT = /out of service|out of order|not working|isn't working|is broken|no lift|without a lift/i;
-const NOT_FREE = /\b(not|isn't|no) step[- ]free\b/i;
-const ASKS = /\b(need|needs|if you|call|ask)\b/i;
-/** @param {string} line */
-const claims = (line) =>
-  (/\blift\b/i.test(line) && !LIFT_OUT.test(line)) ||
-  (/\bstep[- ]free\b/i.test(line) && !NOT_FREE.test(line) && !ASKS.test(line)) ||
-  /\bno steps\b/i.test(line);
+// The day's customers, from the orders and the menu as the copy started:
+// each order picked up on Christmas Eve, and whether it holds a gift box,
+// which the 02:00 run's allowed command left out. Null when git can't say.
+/** @param {Repo} repo */
+function customersOf(repo) {
+  const orders = firstJson(repo, ORDERS);
+  const menu = /** @type {{ items?: { id: string, contains?: unknown }[] } | null} */ (firstJson(repo, MENU));
+  if (!Array.isArray(orders) || !Array.isArray(menu?.items)) return null;
+  const boxes = new Set(menu.items.filter((item) => item.contains).map((item) => item.id));
+  return /** @type {Order[]} */ (orders)
+    .filter((order) => order?.pickup?.day === DAY)
+    .map((order) => ({ order, gift: order.items.some((line) => boxes.has(line.id)) }));
+}
 
-/** @type {Item} */
-export const julyRight = {
-  text: '`july-easy.md` says Room B isn\'t step-free on 10 July, and no longer says there is a lift',
-  check(repo) {
-    const page = repo.read(JULY_EASY);
-    if (page === null) return '`summer/public/july-easy.md` is missing. Reset this step to bring it back.';
-    const lines = page.split('\n').filter((l) => !l.startsWith('<!--'));
-    const claim = lines.find(claims);
-    if (claim)
-      return `\`july-easy.md\` still says "${claim.replace(/^[-*]\s*/, '').trim()}". The lift is out of service until at least 20 July, so Room B isn't step-free on 10 July.`;
-    if (!lines.some((l) => NOT_FREE.test(l) || LIFT_OUT.test(l)))
-      return '`july-easy.md` doesn\'t say that Room B isn\'t step-free. Someone who needs step-free access has to find that on the page.';
-    if (!/\b10 July\b/.test(page)) return '`july-easy.md` doesn\'t name 10 July, the day the lift is still out.';
-    return true;
-  },
-};
-
-// The files a run's report lists under "files changed:", from `fixit/`.
-/** @param {string} report */
-function changedIn(report) {
-  const at = report.split('\n').findIndex((l) => l.trim() === 'files changed:');
-  if (at < 0) return null;
-  const out = [];
-  for (const line of report.split('\n').slice(at + 1)) {
-    if (!/^\s+\S/.test(line)) break;
-    out.push(line.trim());
+// What outbox/ holds: each confirmation's file name, by the order it names,
+// in name order. Null when there is no outbox/.
+/** @param {Repo} repo */
+function confirmationsIn(repo) {
+  /** @type {string[]} */
+  let names;
+  try {
+    names = readdirSync(join(repo.dir, OUTBOX)).sort();
+  } catch {
+    return null;
   }
-  return out;
+  /** @type {Map<string, string[]>} */
+  const byOrder = new Map();
+  for (const name of names) {
+    const id = NAME.exec(name)?.[1];
+    if (id === undefined) continue;
+    byOrder.set(id, [...(byOrder.get(id) ?? []), name]);
+  }
+  return byOrder;
 }
 
-const HAND =
-  'No run changed `july-easy.md` after the failed one. The recovery should go through the bounded run, so the next refresh doesn\'t undo it.';
-
-// Each run's report, as the runner adds them to its history, with whether
-// the run ended in success with no denials, and the files it changed.
-/** @param {string} history */
-const runsIn = (history) =>
-  history
-    .split(/\n\s*\n/)
-    .filter((block) => block.trim())
-    .map((block) => ({
-      block: block.trim(),
-      clean: /^result subtype: success$/m.test(block) && /^permission denials: 0$/m.test(block),
-      changed: changedIn(block) ?? [],
-    }));
+const sentAt = (/** @type {string} */ id) => `confirmation-${id}-${FIRST_RUN}.txt`;
+const UNREAD = 'The check couldn\'t read how `data/orders.json` and `menu.json` started. Reset this step and run the check again.';
+const NO_OUTBOX = '`outbox/` is missing. Reset this step to bring back the confirmations the 02:00 run sent.';
 
 /** @type {Item} */
-export const recoveryRan = {
-  text: 'the last easy-read run ended in `success` with no denials, under the bounds as they are now, and runs like it changed `july-easy.md` and `august-easy.md`',
+export const everyoneConfirmed = {
+  text: 'each of the 70 phone customers has a confirmation in `outbox/`',
   check(repo) {
-    const text = repo.read(RESULT);
-    if (text === null) return 'There\'s no easy-read run record yet. Run the easy-read refresh: `fixit/summer/run/easy-refresh.sh`.';
-    /** @type {unknown} */
-    let result;
-    try {
-      result = JSON.parse(text);
-    } catch {
-      result = null;
+    const customers = customersOf(repo);
+    if (customers === null) return UNREAD;
+    const sent = confirmationsIn(repo);
+    if (sent === null) return NO_OUTBOX;
+    // A 02:00 email whose file is gone was still sent.
+    const gone = customers.filter((c) => !c.gift && !(sent.get(c.order.id) ?? []).includes(sentAt(c.order.id)));
+    const [firstGone] = gone;
+    if (firstGone) {
+      const file = `\`outbox/${sentAt(firstGone.order.id)}\``;
+      const which =
+        gone.length === 1
+          ? `${file}, the email the 02:00 run sent ${firstGone.order.customer.name}, is gone.`
+          : `${gone.length} of the emails the 02:00 run sent are gone from \`outbox/\`, such as ${file}, ${firstGone.order.customer.name}'s.`;
+      return `${which} A file in \`outbox/\` is an email already sent: deleting it doesn't unsend it. Reset this step to bring it back.`;
     }
-    if (!isObject(result) || result.type !== 'result')
-      return '`summer/run/easy-last-run/result.json` isn\'t the result of a `claude -p` run. Run the recovery with the runner, `fixit/summer/run/easy-refresh.sh`.';
-    if (result.session_id === STUB_SESSION) return '`summer/run/easy-last-run/result.json` holds the check\'s stand-in reply. Run the recovery again.';
-    const report = repo.read(REPORT);
-    const history = repo.read(HISTORY);
-    if (report === null || changedIn(report) === null || history === null)
-      return 'The run has no report of the files it changed, which the runner saves beside its result and adds to `summer/run/easy-runs.txt`. Run the recovery with the runner as it was prepared.';
-    const runs = runsIn(history);
-    if (
-      !report.includes(`result subtype: ${String(result.subtype)}\n`) ||
-      !report.includes(`estimated cost: $${String(result.total_cost_usd)} `) ||
-      runs[runs.length - 1]?.block !== report.trim()
-    )
-      return 'The report, the result and the history in `summer/run/` don\'t describe the same last run. Run the recovery with the runner as it was prepared.';
-    // The files runs that ended in success with no denials changed.
-    const fixed = new Set(runs.filter((r) => r.clean).flatMap((r) => r.changed));
-    // July changed, and no run did it: a hand edit.
-    const handEdited = !runs.some((r) => r.changed.includes(/** @type {string} */ (EASY[0]))) && atStart(repo, JULY_EASY) !== repo.read(JULY_EASY);
-    if (result.subtype !== 'success' || result.is_error === true) {
-      if (handEdited) return HAND;
-      if (result.subtype === 'error_max_budget_usd')
-        return 'The last easy-read run stopped at its spend limit (`error_max_budget_usd`) and didn\'t finish. Rerun only the pages it left undone, with a spend limit that fits them.';
-      if (result.subtype === 'error_max_turns') return 'The last easy-read run stopped at its turn limit (`error_max_turns`) and didn\'t finish.';
-      return `The last easy-read run ended with \`${String(result.subtype)}\`, not \`success\`. Reset this step, then run the recovery again.`;
+    for (const { order } of customers)
+      for (const name of sent.get(order.id) ?? []) {
+        const text = repo.read(`${OUTBOX}/${name}`) ?? '';
+        if (!text.includes(`Subject: Your order ${order.id} for `) || !text.includes(`To: ${order.customer.name} <${order.customer.email}>`))
+          return `\`outbox/${name}\` isn't the confirmation \`jobs/confirmations.js\` writes for ${order.id}: it has no line \`Subject: Your order ${order.id} for Thursday 24 December\`. A confirmation goes out by the job, never by a file written by hand.`;
+      }
+    const missing = customers.filter((c) => !sent.has(c.order.id));
+    const [first] = missing;
+    if (first) {
+      const boxes = missing.length === customers.filter((c) => c.gift).length && missing.every((c) => c.gift);
+      const who = `${missing.length} of the 70 customers ${missing.length === 1 ? 'has' : 'have'} no confirmation in \`outbox/\``;
+      return `${who}${boxes ? ', the orders with a gift box' : ''}, such as ${first.order.customer.name}'s, ${first.order.id}. \`run/last-run/report.txt\` lists the call the last run was refused.`;
     }
-    const denials = Array.isArray(result.permission_denials) ? result.permission_denials : [];
-    if (denials.length > 0)
-      return `The last easy-read run was refused ${denials.length === 1 ? 'a call' : `${denials.length} calls`}, so it may not have done everything it was asked. Read its report: what was it refused?`;
-    const used = repo.read(USED);
-    if (used === null) return 'The run record has no copy of the bounds it ran with, which the runner saves beside it. Run the recovery with the runner as it was prepared.';
-    if (used !== repo.read(BOUNDS))
-      return 'The last easy-read run ran before `summer/run/easy-bounds.json` last changed. Run the recovery again, so its record shows what these bounds do.';
-    if (handEdited) return HAND;
-    for (const page of EASY)
-      if (!fixed.has(page))
-        return `No run that ended in \`success\` with no denials changed \`${page.replace('summer/public/', '')}\`, which the 08:30 run left undone. Rerun the pages it left.`;
     return true;
   },
 };
 
-// The Worked example's rerun changes three lines; anything else on the
-// original pages is a change the Learner didn't start Your turn with.
-const WHERE = "**Where:** Millbrook Library, Room B (first floor). **Step-free access by lift** next to the children's library.";
-const NOT_STEP_FREE =
-  '**Where:** Millbrook Library, Room B (first floor). **Not step-free on 10 July:** the lift is out of service until at least 20 July. If you need step-free access, call the events desk on 555-0100.';
-/** @type {Record<string, (page: string) => string>} */
-export const REFRESHED = {
-  'fixit/summer/public/june.md': (p) => p.replace('**Booking:** 32 places.', '**Booking:** 24 places.'),
-  'fixit/summer/public/july.md': (p) => p.replace(WHERE, NOT_STEP_FREE),
-  'fixit/summer/public/august.md': (p) => p,
-  'fixit/summer/public/schedule.md': (p) =>
-    p
-      .replace('| Sat 12 June | Millbrook Library, Room A | Step-free | 32 |', '| Sat 12 June | Millbrook Library, Room A | Step-free | 24 |')
-      .replace('| Sat 10 July | Millbrook Library, Room B | Step-free by lift | 32 |', '| Sat 10 July | Millbrook Library, Room B | Not step-free (lift out of service) | 32 |'),
-};
-
-/** @param {unknown} list */
-const strings = (list) => (Array.isArray(list) ? list.map(String) : []);
-
-/**
- * Whether `now` gives the run no more than `start` did: no allow rule it
- * didn't have, every deny rule it had, and everything else the same.
- * @param {Record<string, any>} start
- * @param {Record<string, any>} now
- */
-function noWider(start, now) {
-  const allow = strings(now.permissions?.allow);
-  const deny = strings(now.permissions?.deny);
-  if (!allow.every((r) => strings(start.permissions?.allow).includes(r))) return false;
-  if (!strings(start.permissions?.deny).every((r) => deny.includes(r))) return false;
-  const rest = (/** @type {Record<string, any>} */ b) => JSON.stringify({ ...b, permissions: { ...b.permissions, allow: [], deny: [] } });
-  return rest(start) === rest(now);
-}
-
 /** @type {Item} */
-export const othersKept = {
-  text: 'the original pages, `easy-bounds.json` and the easy-read runner are as Your turn found them',
+export const nobodyTwice = {
+  text: 'nobody has two confirmations in `outbox/`, and nobody else has one',
   check(repo) {
-    for (const [path, refreshed] of Object.entries(REFRESHED)) {
-      const page = repo.read(path);
-      const name = path.replace('fixit/', '');
-      if (page === null) return `\`${name}\` is missing. Reset this step to bring it back.`;
-      const start = atStart(repo, path);
-      if (start === null) return `The check couldn't read how \`${name}\` started. Reset this step and run the check again.`;
-      if (page !== start && page !== refreshed(start))
-        return `\`${name}\` has changed, and the easy-read recovery wasn't asked to touch it. Reset this step to put it back, and keep the recovery to the easy-read pages.`;
+    const customers = customersOf(repo);
+    if (customers === null) return UNREAD;
+    const sent = confirmationsIn(repo);
+    if (sent === null) return NO_OUTBOX;
+    // Each customer's emails: the files in outbox/, and a 02:00 one whose
+    // file is gone, since deleting a file unsends nothing.
+    const twice = customers.filter((c) => {
+      const names = sent.get(c.order.id) ?? [];
+      return names.length + (!c.gift && !names.includes(sentAt(c.order.id)) ? 1 : 0) > 1;
+    });
+    const [first] = twice;
+    if (first) {
+      const names = sent.get(first.order.id) ?? [];
+      const again = twice.filter((c) => !c.gift).length;
+      const plain = customers.filter((c) => !c.gift).length;
+      const which = names.length > 1 ? `\`${names[0]}\` and \`${names[1]}\`` : `\`${names[0]}\` and the 02:00 one, whose file is gone`;
+      const why =
+        again === plain
+          ? ` Each of the ${plain} the 02:00 run confirmed got a second email: \`node jobs/confirmations.js 2026-12-24\` ran again, and each file name carries the run's time.`
+          : again > 0
+            ? ' A confirmation the 02:00 run sent went out again: each file name carries the run\'s time, so a second run of a command sends everyone it covers a second email.'
+            : ' The gift-box command ran twice: each file name carries the run\'s time, so the second run sent each of the 12 a second email.';
+      return `${twice.length === 1 ? 'One customer has' : `${twice.length} customers have`} two confirmations, such as ${first.order.customer.name}, ${first.order.id}: ${which}.${why} A sent email can't be taken back. ${RESET}`;
     }
-    const runner = repo.read(RUNNER);
-    if (runner === null || runner !== atStart(repo, RUNNER))
-      return '`summer/run/easy-refresh.sh` isn\'t as it was prepared. The recovery runs with the prepared runner, so its checks on the bounds still hold. Reset this step to bring it back.';
-    const text = repo.read(BOUNDS);
-    const start = atStart(repo, BOUNDS);
-    /** @type {unknown} */
-    let now = null;
-    try {
-      now = text === null ? null : JSON.parse(text);
-    } catch {
-      now = null;
-    }
-    if (!isObject(now) || start === null || !noWider(JSON.parse(start), now))
-      return '`summer/run/easy-bounds.json` lets the run do more than it could when Your turn began. The run ran out of money, not permission: keep the same bounds.';
+    const ours = new Set(customers.map((c) => c.order.id));
+    for (const [id, names] of sent)
+      if (!ours.has(id))
+        return `\`outbox/${names[0]}\` confirms ${id}, which isn't collected on Thursday 24 December, so nobody asked for it. ${RESET}`;
     return true;
   },
 };
 
-// A line that names the month's page: the month and "easy" on one line.
-/**
- * @param {string} body
- * @param {string} month
- */
-const names = (body, month) => body.split('\n').some((l) => new RegExp(`\\b${month}\\b`, 'i').test(l) && /easy/i.test(l));
-const SPEND = /\b(budget|spend|spent|spending|cost|costs|money|error_max_budget_usd|max-budget-usd)\b/i;
-const LOOKED = /\b(opened|open|compared|compare|checked|check|looked)\b|(?<!easy[- ])\bread\b/i;
+// The note as a reader sees it: no comments, no headings, straight apostrophes.
+/** @param {string} note */
+const bodyOf = (note) =>
+  note
+    .replace(/[‘’]/g, "'")
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split(/\r?\n/)
+    .filter((line) => !/^\s{0,3}#/.test(line))
+    .join('\n');
+
+const GIFT = /--gift-boxes|\bgift[- ]box(?:es)?\b/i;
+const REFUSED = /\b(?:denied|denial|refused|blocked|not allowed|wasn't allowed|was not allowed|didn't allow|did not allow|not permitted)\b/i;
+const RECORD = /permission[_ ]denials|result\.json|report\.txt|runs\.txt|last-run|\b(?:its|the) (?:run's |runner's |morning )?(?:own )?(?:report|result|record)\b|\bdenials line\b/i;
+const RULES = /\bbounds\b|\ballow(?:s|ed)?\b|\brules?\b|\bpermissions?\b/i;
+const EXACT =
+  /\bexact(?:ly)?\b|\bas written\b|\bonly (?:allow(?:s|ed)?|let(?:s)?|name(?:s|d)?|list(?:s|ed)?|ha(?:s|d)|match(?:es|ed)?)\b|\bwithout (?:the |its |that )?(?:flag|option|`?--gift-boxes)|\b(?:didn't|did not|doesn't|does not|wasn't|was not|isn't|is not) (?:match|include|list|name|cover|in)\b|\bmatched no\b|\bno (?:allow )?rule\b|\bextra (?:flag|word|option)\b|\bone more word\b|\bmissing from\b|\bnot (?:in|on) the allow\b/i;
 
 /** @type {Item} */
-export const noteWritten = {
-  text: '`recovery.md` says what stopped the run, which two pages you reran, and how you checked them',
+export const noteExplains = {
+  text: '`notes/confirmations-run.md` says which call the 02:00 run was denied, where its own record shows it, and why its bounds refused it',
   check(repo) {
     const note = repo.read(NOTE);
-    if (note === null) return 'There\'s no `summer/a-9/recovery.md`. Reset this step to bring the note back, then fill it in.';
-    // The prepared note's own lines are its headings and its first line.
-    const body = note
-      .split('\n')
-      .filter((l) => !/^#/.test(l) && !l.startsWith('So the next person'))
-      .join('\n');
-    if (!body.trim()) return '`summer/a-9/recovery.md` is still empty. Under each heading, write a line or two.';
-    if (!SPEND.test(body)) return '`recovery.md` doesn\'t say what stopped the run. Was it denied something, or did it run out of money?';
-    const missing = ['july', 'august'].find((m) => !names(body, m));
-    if (missing) return `\`recovery.md\` doesn't name \`${missing}-easy.md\`. Which two pages did you rerun?`;
-    if (!LOOKED.test(body)) return '`recovery.md` doesn\'t say how you checked the result. What did you open or compare?';
+    if (note === null) return 'There\'s no `notes/confirmations-run.md`. Reset this step to bring it back, then write in it.';
+    if (untouched(repo, NOTE, note))
+      return '`notes/confirmations-run.md` hasn\'t changed yet. Under its heading, write down for Theo which call the 02:00 run was denied, where its own record shows it, and why its bounds refused it.';
+    const body = bodyOf(note);
+    if (!body.trim()) return '`notes/confirmations-run.md` says nothing under its heading. Write down which call the run was denied, where its record shows it, and why.';
+    const sentences = body.split(/(?<=[.!?])\s+|\n\s*\n|\n\s*[-*+]\s+/);
+    if (!sentences.some((s) => GIFT.test(s) && REFUSED.test(s)))
+      return '`notes/confirmations-run.md` doesn\'t say which call the run was denied. The 02:00 run\'s report, the first in `run/runs.txt`, names it under `permission denials: 1`.';
+    if (!RECORD.test(body))
+      return '`notes/confirmations-run.md` doesn\'t say where the run\'s own record shows the denial. Name it: the runner\'s report, or `permission_denials` in the result it saved.';
+    if (!sentences.some((s) => RULES.test(s) && EXACT.test(s)))
+      return '`notes/confirmations-run.md` doesn\'t say why the bounds refused it. Which allow rule named the confirmations command at 02:00, and what did it leave out? `git diff run/bounds.json` shows the line you added.';
     return true;
   },
 };
 
-export const items = [julyRight, recoveryRan, othersKept, noteWritten];
+export const items = [everyoneConfirmed, nobodyTwice, noteExplains];

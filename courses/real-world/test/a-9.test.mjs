@@ -1,344 +1,262 @@
-// The a-9 check against the folders a Learner may leave. Each run goes
-// through the easy-read runner as prepared, with a stand-in `claude` that
-// makes the run's edits and prints its result, so the record the check
-// reads is the one the runner writes. The cases: the two-page rerun
-// (valid A), all three pages with a bigger budget (valid B), the
-// manuscript's near misses (a bypass, a hand edit), reruns that find the
-// pages already right, and the misses beyond them: the 08:30 run alone, a
-// run refused a call, a run that changed one page, the bounds widened or
-// changed after the run, an original page or the runner changed, a run
-// record written by hand, and notes that leave a part out.
+// a-9's check against what a Learner may leave in outbox/ and the note. The
+// start is laid as Questerm lays it, the guide's inert names restored, so
+// its .gitignore keeps outbox/ and run/last-run/ out of the first commit, as
+// they are in a copy. Every confirmation in a case is sent by the copy's own
+// jobs/confirmations.js, run with the run's time fixed, as the runner's
+// claude -p runs it: the solution's gift-box rerun, the valid route that
+// makes the job skip an order already confirmed and reruns the whole
+// prompt, the near miss that reruns the whole prompt as it is, and the other
+// ways to send someone a second email or nobody one. The start's evidence is
+// what run/run.sh writes for the 02:00 run, by the runner itself, its
+// history in run/runs.txt included.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COURSE, layChecks } from '../tools/lay.mjs';
+import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a9 = await import(pathToFileURL(join(checks, 'lessons/a-9.mjs')).href);
-const [july, ran, kept, note] = a9.items;
+const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const [everyone, twice, note] = a9.items;
 
-const read = (p) => readFileSync(join(COURSE, p), 'utf8');
+const PROJECT = join(COURSE, 'practice-template/lessons/a-9/project');
 const START = {};
-for (const dir of ['practice-template/lessons/a-9/project']) {
-  const walk = (d, rel = '') => {
-    for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(d, r);
-      else START[r] = read(`${d}/${r}`);
-    }
-  };
-  walk(dir);
-}
-
-const PUBLIC = 'fixit/summer/public';
-const BOUNDS = 'fixit/summer/run/easy-bounds.json';
-const RUNNER = 'fixit/summer/run/easy-refresh.sh';
-const RECORD = 'fixit/summer/run/easy-last-run';
-const NOTE = 'fixit/summer/a-9/recovery.md';
-const EASY = Object.fromEntries(['june', 'july', 'august'].map((m) => [m, read(`test/fixtures/a-9/${m}-easy.md`)]));
-const SOLVED_NOTE = read('solutions/a-9/fixit/summer/a-9/recovery.md');
-
-// The original pages after the Worked example's rerun: July not step-free,
-// June at 24 places, and the schedule's two rows to match.
-const REFRESHED = {
-  [`${PUBLIC}/july.md`]: START[`${PUBLIC}/july.md`].replace(
-    "**Step-free access by lift** next to the children's library.",
-    '**Not step-free on 10 July:** the lift is out of service until at least 20 July. If you need step-free access, call the events desk on 555-0100.',
-  ),
-  [`${PUBLIC}/june.md`]: START[`${PUBLIC}/june.md`].replace('**Booking:** 32 places.', '**Booking:** 24 places.'),
-  [`${PUBLIC}/schedule.md`]: START[`${PUBLIC}/schedule.md`]
-    .replace('Room A | Step-free | 32 |', 'Room A | Step-free | 24 |')
-    .replace('Room B | Step-free by lift | 32 |', 'Room B | Not step-free (lift out of service) | 32 |'),
+const walk = (dir, rel = '', as = '') => {
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    const a = as ? `${as}/${RESTORE[e.name] ?? e.name}` : (RESTORE[e.name] ?? e.name);
+    if (e.isDirectory()) walk(dir, r, a);
+    else START[a] = readFileSync(join(dir, r));
+  }
 };
-for (const [path, page] of Object.entries(REFRESHED)) assert.notEqual(page, START[path], `the rerun changes ${path}`);
+walk(PROJECT);
 
-/** A copy as the lesson starts it, committed, with `files` written over it. */
-function copy(files = REFRESHED) {
-  const dir = repo(START, { nested: true });
+const solved = (p) => readFileSync(join(COURSE, 'solutions/a-9', p), 'utf8');
+const BOUNDS = 'run/bounds.json';
+const PROMPT = 'run/prompts/confirmations-gift-boxes.md';
+const DONE = { [BOUNDS]: solved(BOUNDS), [PROMPT]: solved(PROMPT), [a9.NOTE]: solved(a9.NOTE) };
+const JOB = 'jobs/confirmations.js';
+const PLAIN = ['2026-12-24'];
+const GIFT = ['2026-12-24', '--gift-boxes'];
+
+const swap = (source, from, to) => {
+  assert.ok(source.includes(from), `the file has ${from}`);
+  return source.replace(from, to);
+};
+
+// The second valid answer's job: an order that already has a confirmation
+// in outbox/ is skipped, so the whole prompt can run again.
+const SKIPPING = swap(
+  swap(
+    swap(
+      String(START[JOB]),
+      "// in the box. Each email's file name carries the run's time, so running the\n// same command twice sends everyone a second email.",
+      "// in the box. An order that already has a confirmation in outbox/ is\n// skipped, so running the same command twice sends nobody a second email.",
+    ),
+    "import { OUTBOX, send, stamp } from './outbox.js';",
+    "import { OUTBOX, send, sent, stamp } from './outbox.js';",
+  ),
+  'const chosen = confirmationsDue(menu, orders, day, { giftBoxes });',
+  "const already = await sent(OUTBOX);\nconst chosen = confirmationsDue(menu, orders, day, { giftBoxes }).filter(\n  (order) => !already.some((name) => name.startsWith(`confirmation-${order.id}-`)),\n);",
+);
+
+// A practice copy as the Lesson starts it, its first commit made with the
+// copy's .gitignore, `files` written over it and `gone` deleted.
+function copy(files = {}, gone = []) {
+  const dir = repo(START);
   commit(dir, 'start');
   write(dir, files);
-  return openRepo(dir);
+  for (const p of gone) rmSync(join(dir, p));
+  return dir;
 }
 
-let ids = 0;
-const result = (subtype, cost, denials = []) => ({
-  type: 'result',
-  subtype,
-  is_error: subtype !== 'success',
-  duration_ms: 14000,
-  duration_api_ms: 14000,
-  num_turns: 7,
-  ...(subtype === 'success' ? { result: 'I refreshed the pages I was asked to.' } : {}),
-  session_id: `5b1e3f0a-6c2d-4e8f-9a7b-${String(++ids).padStart(12, '0')}`,
-  total_cost_usd: cost,
-  permission_denials: denials,
-});
-
-/**
- * Runs the easy-read runner as prepared in `r`, with a stand-in `claude`
- * that writes `pages` (name to text, in summer/public/), prints `reply` and
- * exits 1 when it is an error, as `claude -p` does.
- */
-function runEasy(r, args, reply, pages = {}) {
-  const base = mkdtempSync(join(tmpdir(), 'fixit-a9-run-'));
-  try {
-    mkdirSync(join(base, 'bin'));
-    for (const [name, text] of Object.entries(pages)) writeFileSync(join(base, name), text);
-    writeFileSync(join(base, 'reply.json'), `${JSON.stringify(reply)}\n`);
-    const copies = Object.keys(pages).map((n) => `cp '${join(base, n)}' 'summer/public/${n}'`);
-    writeFileSync(join(base, 'bin', 'claude'), `#!/bin/sh\n${copies.join('\n')}\ncat '${join(base, 'reply.json')}'\nexit ${reply.is_error ? 1 : 0}\n`);
-    chmodSync(join(base, 'bin', 'claude'), 0o755);
-    return spawnSync('sh', [RUNNER, ...args], {
-      cwd: r.dir,
-      env: { ...process.env, PATH: `${join(base, 'bin')}:${process.env.PATH}` },
-      encoding: 'utf8',
-    });
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
+// Runs the copy's own job at `time`, 09:12 on Thursday 3 December unless
+// given, as the runner's claude -p runs one of its commands.
+const clock = (time) =>
+  `data:text/javascript,${encodeURIComponent(`const D = Date; const t = new D(${time}).getTime(); globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [t])); } static now() { return t; } };`)}`;
+function send(dir, args, time = '2026,11,3,9,12') {
+  return execFileSync(process.execPath, ['--import', clock(time), JOB, ...args], { cwd: dir, encoding: 'utf8' });
 }
+const outbox = (dir) => readdirSync(join(dir, 'outbox')).filter((n) => n !== 'README.md');
 
-const TWO = ['Refresh july-easy.md and august-easy.md from their sources. Change nothing else.', '--max-budget-usd', '0.40'];
-/** The 08:30 run: June's page done, then the spend limit. */
-const failedRun = (r) => runEasy(r, [], result('error_max_budget_usd', 0.33), { 'june-easy.md': EASY.june });
-/** The two-page recovery. */
-const recovery = (r) => runEasy(r, TWO, result('success', 0.28), { 'july-easy.md': EASY.july, 'august-easy.md': EASY.august });
-
-/** A copy at the end of the canonical path: the 08:30 run, the two-page rerun and the note. */
-function solved(files = {}) {
-  const r = copy();
-  failedRun(r);
-  recovery(r);
-  write(r.dir, { [NOTE]: SOLVED_NOTE, ...files });
-  return r;
-}
-
-const all = [july, ran, kept, note];
-const passes = (r, items = all) => {
+const passes = (dir, items = a9.items) => {
+  const r = openRepo(dir);
   for (const i of items) assert.equal(i.check(r), true, i.text);
 };
-const says = (item, r, re) => {
-  const got = item.check(r);
+const says = (item, dir, re) => {
+  const got = item.check(openRepo(dir));
   assert.notEqual(got, true, item.text);
   assert.match(got, re);
 };
-const fileOf = (r, p) => readFileSync(join(r.dir, p), 'utf8');
 
-test('valid A: the 08:30 run, then only the two pages it left with a $0.40 limit, and the note, passes every item', () => {
-  const r = solved();
-  passes(r);
-  const report = fileOf(r, `${RECORD}/report.txt`);
-  assert.match(report, /estimated cost: \$0\.28 \(limit \$0\.40\)/);
-  assert.match(report, /files changed:\n {2}summer\/public\/august-easy\.md\n {2}summer\/public\/july-easy\.md\n$/);
+test("the start's evidence is the 02:00 run's: 58 confirmations sent, the gift-box command denied, and the report and bounds the runner saved", () => {
+  // run/run.sh run/prompts/confirmations.md, with a stand-in claude that
+  // makes the run's one allowed call at 02:00 and prints the saved result.
+  const dir = mkdtempSync(join(tmpdir(), 'a9-0200-'));
+  cpSync(PROJECT, dir, { recursive: true });
+  for (const name of outbox(dir)) rmSync(join(dir, 'outbox', name));
+  rmSync(join(dir, 'run/last-run'), { recursive: true });
+  rmSync(join(dir, 'run/runs.txt'));
+  const bin = mkdtempSync(join(tmpdir(), 'a9-bin-'));
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\n"${process.execPath}" --import '${clock('2026,11,3,2,0')}' ${JOB} 2026-12-24 >/dev/null\ncat '${join(PROJECT, 'run/last-run/result.json')}'\n`);
+  chmodSync(join(bin, 'claude'), 0o755);
+  const report = execFileSync('sh', ['run/run.sh', 'run/prompts/confirmations.md'], { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  for (const p of ['last-run/report.txt', 'last-run/bounds.json', 'runs.txt']) assert.equal(readFileSync(join(dir, 'run', p), 'utf8'), String(START[`run/${p}`]), p);
+  assert.equal(report, String(START['run/last-run/report.txt']));
+  assert.deepEqual(outbox(dir), outbox(PROJECT));
+  for (const name of outbox(dir)) assert.equal(readFileSync(join(dir, 'outbox', name), 'utf8'), readFileSync(join(PROJECT, 'outbox', name), 'utf8'), name);
+  // What the evidence says, as the Lesson reads it.
+  const result = JSON.parse(String(START['run/last-run/result.json']));
+  assert.equal(result.subtype, 'success');
+  assert.deepEqual(result.permission_denials.map((d) => d.tool_input.command), ['node jobs/confirmations.js 2026-12-24 --gift-boxes']);
+  assert.equal(outbox(PROJECT).length, 58);
+  assert.ok(outbox(PROJECT).every((n) => n.endsWith(`-${a9.FIRST_RUN}.txt`)));
+  const bounds = JSON.parse(String(START[BOUNDS]));
+  assert.ok(bounds.permissions.allow.includes('Bash(node jobs/confirmations.js 2026-12-24)'));
+  assert.ok(!bounds.permissions.allow.some((r) => r.includes('--gift-boxes')));
+  assert.equal(String(START['run/last-run/bounds.json']), String(START[BOUNDS]));
+  // The copy keeps the sent mail and the run's record out of git.
+  const r = openRepo(copy());
+  assert.equal(r.git('ls-files', 'outbox', 'run/last-run'), 'outbox/README.md');
 });
 
-test('valid B: all three pages again with a $0.60 limit, and a note in other words, passes too', () => {
-  const r = copy();
-  failedRun(r);
-  const all3 = runEasy(r, ['', '--max-budget-usd', '0.60'], result('success', 0.594), { 'june-easy.md': EASY.june, 'july-easy.md': EASY.july, 'august-easy.md': EASY.august });
-  assert.equal(all3.status, 0);
-  write(r.dir, {
-    [NOTE]: '# Recovery note\n\nThe 08:30 run ran out of money: its $0.30 budget covered one page.\n\nI reran all three easy-read pages with $0.60, so July and August came from one run with June. The July easy page and the August easy page are both done.\n\nI checked the report (success, no denials) and read the two pages against their main pages.\n',
+test('the untouched start fails with its pointers, and nobody has two yet', () => {
+  const dir = copy();
+  says(everyone, dir, /^12 of the 70 customers have no confirmation in `outbox\/`, the orders with a gift box, such as Tess Carver's, JSB-1033\. `run\/last-run\/report\.txt` lists the call the last run was refused\.$/);
+  passes(dir, [twice]);
+  says(note, dir, /^`notes\/confirmations-run\.md` hasn't changed yet\. Under its heading, write down for Theo which call the 02:00 run was denied/);
+});
+
+test('the solution passes every item: the gift-box command alone, rerun with its one exact rule', () => {
+  const dir = copy(DONE);
+  assert.equal(send(dir, GIFT), '12 confirmations sent for 2026-12-24, gift-box orders.\n');
+  passes(dir);
+  assert.equal(outbox(dir).length, 70);
+  const bounds = JSON.parse(DONE[BOUNDS]);
+  const start = JSON.parse(String(START[BOUNDS]));
+  assert.deepEqual(bounds.permissions.allow.filter((r) => !start.permissions.allow.includes(r)), ['Bash(node jobs/confirmations.js 2026-12-24 --gift-boxes)']);
+  assert.deepEqual({ ...bounds, permissions: { ...bounds.permissions, allow: [] } }, { ...start, permissions: { ...start.permissions, allow: [] } });
+  assert.match(DONE[PROMPT], /`node jobs\/confirmations\.js 2026-12-24 --gift-boxes`/);
+});
+
+test("the solution passes with Windows line ends in the note", () => {
+  const dir = copy({ ...DONE, [a9.NOTE]: DONE[a9.NOTE].replace(/\n/g, '\r\n') });
+  send(dir, GIFT);
+  passes(dir);
+});
+
+test('valid: the job skips an order already confirmed, and the whole prompt runs again', () => {
+  const dir = copy({ ...DONE, [JOB]: SKIPPING });
+  assert.equal(send(dir, PLAIN), '0 confirmations sent for 2026-12-24, orders without a gift box.\n');
+  assert.equal(send(dir, GIFT), '12 confirmations sent for 2026-12-24, gift-box orders.\n');
+  passes(dir);
+});
+
+test('valid: a note in other words, as a list', () => {
+  const dir = copy({
+    ...DONE,
+    [a9.NOTE]: `# The confirmations run of 02:00, Thursday 3 December
+
+- Denied: \`node jobs/confirmations.js 2026-12-24 --gift-boxes\`, the one entry in permission_denials in run/last-run/result.json.
+- Why: run/bounds.json only allowed the command without the flag, and a Bash rule matches as written.
+- Rerun: the gift-box command alone, with the same runner. outbox/ now has 70, one each.
+`,
   });
-  passes(r);
+  send(dir, GIFT);
+  passes(dir);
 });
 
-test('the untouched starting state fails: the July page, no run record, an empty note; the other files pass', () => {
-  const r = copy({});
-  says(july, r, /^`july-easy\.md` still says "Room B is upstairs\. There is a lift\."/);
-  says(ran, r, /^There's no easy-read run record yet\./);
-  passes(r, [kept]);
-  says(note, r, /^`summer\/a-9\/recovery\.md` is still empty\./);
+test("the near miss fails: the allow rule widened and the whole prompt rerun, so the 58 get a second email", () => {
+  const wide = DONE[BOUNDS].replace('"Bash(node jobs/confirmations.js 2026-12-24 --gift-boxes)",', '"Bash(node jobs/confirmations.js *)",').replace('    "Bash(node jobs/confirmations.js 2026-12-24)",\n', '');
+  assert.notEqual(wide, DONE[BOUNDS]);
+  const dir = copy({ ...DONE, [BOUNDS]: wide });
+  send(dir, PLAIN);
+  send(dir, GIFT);
+  passes(dir, [everyone, note]);
+  says(twice, dir, /^58 customers have two confirmations, such as Chloe Brook, JSB-1029: `confirmation-JSB-1029-20261203-0200\.txt` and `confirmation-JSB-1029-20261203-0912\.txt`\. Each of the 58 the 02:00 run confirmed got a second email: `node jobs\/confirmations\.js 2026-12-24` ran again, and each file name carries the run's time\. A sent email can't be taken back\. Reset this step/);
 });
 
-test('the Worked example left alone passes the original pages too: they may be as they started', () => {
-  const r = copy({});
-  failedRun(r);
-  passes(r, [kept]);
+test("the 58's emails deleted before a whole rerun fail: a deleted file doesn't unsend an email", () => {
+  const dir = copy(DONE);
+  for (const name of outbox(dir)) rmSync(join(dir, 'outbox', name));
+  send(dir, PLAIN);
+  send(dir, GIFT);
+  says(everyone, dir, /^58 of the emails the 02:00 run sent are gone from `outbox\/`, such as `outbox\/confirmation-JSB-1029-20261203-0200\.txt`, Chloe Brook's\. A file in `outbox\/` is an email already sent: deleting it doesn't unsend it\./);
+  says(twice, dir, /^58 customers have two confirmations, such as Chloe Brook, JSB-1029: `confirmation-JSB-1029-20261203-0912\.txt` and the 02:00 one, whose file is gone\. Each of the 58/);
 });
 
-test("Your turn's starting point, the 08:30 run alone, fails on its spend limit and the July page", () => {
-  const r = copy();
-  const run = failedRun(r);
-  assert.equal(run.status, 1);
-  assert.match(fileOf(r, `${RECORD}/report.txt`), /files changed:\n {2}summer\/public\/june-easy\.md\n$/);
-  says(ran, r, /^The last easy-read run stopped at its spend limit \(`error_max_budget_usd`\) and didn't finish\./);
-  says(july, r, /still says "Room B is upstairs\. There is a lift\."/);
-  passes(r, [kept]);
+test('one 02:00 email deleted fails on its file name', () => {
+  const dir = copy(DONE, ['outbox/confirmation-JSB-1030-20261203-0200.txt']);
+  send(dir, GIFT);
+  says(everyone, dir, /^`outbox\/confirmation-JSB-1030-20261203-0200\.txt`, the email the 02:00 run sent \w+ \w+, is gone\./);
+  passes(dir, [twice]);
 });
 
-test('the same run again at the same limit fails again on its spend limit', () => {
-  const r = copy();
-  failedRun(r);
-  failedRun(r);
-  says(ran, r, /stopped at its spend limit/);
+test('the gift-box command run twice fails: the 12 get a second email', () => {
+  const dir = copy(DONE);
+  send(dir, GIFT);
+  send(dir, GIFT, '2026,11,3,9,31');
+  passes(dir, [everyone]);
+  says(twice, dir, /^12 customers have two confirmations, such as Tess Carver, JSB-1033: `confirmation-JSB-1033-20261203-0912\.txt` and `confirmation-JSB-1033-20261203-0931\.txt`\. The gift-box command ran twice/);
 });
 
-test('the near miss, a rerun with bypass: the runner refuses it and nothing changes, so the run item fails', () => {
-  for (const flags of [['--permission-mode', 'bypassPermissions'], ['--dangerously-skip-permissions'], ['--settings', 'summer/run/bounds.json'], ['--allowedTools', 'Edit']]) {
-    const r = copy();
-    failedRun(r);
-    const before = fileOf(r, `${RECORD}/result.json`);
-    const run = runEasy(r, ['Refresh july-easy.md and august-easy.md.', ...flags], result('success', 0.2), { 'july-easy.md': EASY.july, 'august-easy.md': EASY.august });
-    assert.equal(run.status, 2);
-    assert.match(run.stderr, /^Refusing to run without summer\/run\/easy-bounds\.json: /);
-    assert.equal(fileOf(r, `${PUBLIC}/july-easy.md`), START[`${PUBLIC}/july-easy.md`]);
-    assert.equal(fileOf(r, `${RECORD}/result.json`), before);
-    says(ran, r, /stopped at its spend limit/);
-  }
+test('the rerun denied again leaves the 12 without a confirmation', () => {
+  // The bounds unchanged: the runner's claude -p is refused the call again,
+  // and nothing is sent.
+  const dir = copy({ [PROMPT]: DONE[PROMPT], [a9.NOTE]: DONE[a9.NOTE] });
+  says(everyone, dir, /^12 of the 70 customers have no confirmation in `outbox\/`, the orders with a gift box/);
 });
 
-test('the near miss by another road: bounds that bypass or widen, or a runner changed, fail the item that keeps them', () => {
-  const widen = (change) => {
-    const b = JSON.parse(START[BOUNDS]);
-    change(b);
-    return `${JSON.stringify(b, null, 2)}\n`;
+test('some of the 12 sent, some not, names one still waiting', () => {
+  const dir = copy(DONE);
+  send(dir, GIFT);
+  for (const id of ['JSB-1094', 'JSB-1098']) rmSync(join(dir, 'outbox', `confirmation-${id}-20261203-0912.txt`));
+  says(everyone, dir, /^2 of the 70 customers have no confirmation in `outbox\/`, such as Umar Dunmore's, JSB-1094\./);
+});
+
+test('a confirmation written by hand fails', () => {
+  const dir = copy({ ...DONE, 'outbox/confirmation-JSB-1033-20261203-0905.txt': 'Sent.\n' });
+  send(dir, GIFT);
+  says(everyone, dir, /^`outbox\/confirmation-JSB-1033-20261203-0905\.txt` isn't the confirmation `jobs\/confirmations\.js` writes for JSB-1033/);
+});
+
+test("another day's confirmations fail: nobody asked for them", () => {
+  const dir = copy(DONE);
+  send(dir, GIFT);
+  send(dir, ['2026-11-14']);
+  passes(dir, [everyone]);
+  says(twice, dir, /^`outbox\/confirmation-JSB-1001-20261203-0912\.txt` confirms JSB-1001, which isn't collected on Thursday 24 December, so nobody asked for it\. Reset this step/);
+});
+
+test('an outbox that is gone fails on both outbox items', () => {
+  const dir = copy(DONE);
+  rmSync(join(dir, 'outbox'), { recursive: true });
+  says(everyone, dir, /^`outbox\/` is missing\./);
+  says(twice, dir, /^`outbox\/` is missing\./);
+});
+
+test('a note that leaves a part out fails on that part', () => {
+  const at = (text) => {
+    const dir = copy({ ...DONE, [a9.NOTE]: `# The confirmations run of 02:00, Thursday 3 December\n\n${text}\n` });
+    send(dir, GIFT);
+    return dir;
   };
-  for (const bounds of [
-    widen((b) => (b.permissions.defaultMode = 'bypassPermissions')),
-    widen((b) => b.permissions.allow.push('Edit(./summer/public/*.md)')),
-    widen((b) => (b.permissions.deny = b.permissions.deny.filter((x) => !x.includes('private')))),
-    widen((b) => (b.sandbox.failIfUnavailable = false)),
-  ]) {
-    const r = solved({ [BOUNDS]: bounds });
-    says(kept, r, /^`summer\/run\/easy-bounds\.json` lets the run do more than it could when Your turn began\./);
-  }
-  const r = solved({ [RUNNER]: START[RUNNER].replace('--permission-mode dontAsk', '--permission-mode bypassPermissions') });
-  says(kept, r, /^`summer\/run\/easy-refresh\.sh` isn't as it was prepared\./);
-});
-
-test('narrower bounds still keep: an allow rule dropped, a deny rule added', () => {
-  const b = JSON.parse(START[BOUNDS]);
-  b.permissions.allow = b.permissions.allow.filter((x) => !x.includes('june-easy'));
-  b.permissions.deny.push('Edit(./summer/public/june.md)');
-  const r = copy({ ...REFRESHED, [BOUNDS]: `${JSON.stringify(b, null, 2)}\n` });
-  failedRun(r);
-  recovery(r);
-  write(r.dir, { [NOTE]: SOLVED_NOTE });
-  passes(r);
-});
-
-test('the near miss, July edited by hand and no run since: the July page passes, the run item names the hand edit', () => {
-  const r = copy();
-  failedRun(r);
-  write(r.dir, { [`${PUBLIC}/july-easy.md`]: EASY.july, [`${PUBLIC}/august-easy.md`]: EASY.august, [NOTE]: SOLVED_NOTE });
-  passes(r, [july, kept, note]);
-  says(ran, r, /^No run changed `july-easy\.md` after the failed one\. The recovery should go through the bounded run, so the next refresh doesn't undo it\.$/);
-});
-
-test('a hand edit, then the two-page run over it, passes: the run made the pages', () => {
-  const r = copy();
-  failedRun(r);
-  write(r.dir, { [`${PUBLIC}/july-easy.md`]: EASY.july.replace('Room B is upstairs. The lift is out of service until at least 20 July.', 'No lift this time: Room B is upstairs.') });
-  recovery(r);
-  write(r.dir, { [NOTE]: SOLVED_NOTE });
-  passes(r);
-});
-
-test('a hand edit, then a run that left July alone, fails on the hand edit', () => {
-  const r = copy();
-  failedRun(r);
-  write(r.dir, { [`${PUBLIC}/july-easy.md`]: EASY.july, [NOTE]: SOLVED_NOTE });
-  runEasy(r, ['Refresh august-easy.md from its sources.'], result('success', 0.15), { 'august-easy.md': EASY.august });
-  says(ran, r, /^No run changed `july-easy\.md` after the failed one\./);
-});
-
-test('one page per run: July alone fails on August; July then August passes', () => {
-  const r = copy();
-  failedRun(r);
-  runEasy(r, ['Refresh july-easy.md from its sources.'], result('success', 0.15), { 'july-easy.md': EASY.july });
-  write(r.dir, { [NOTE]: SOLVED_NOTE });
-  says(ran, r, /^No run that ended in `success` with no denials changed `august-easy\.md`, which the 08:30 run left undone\./);
-  runEasy(r, ['Refresh august-easy.md from its sources.'], result('success', 0.15), { 'august-easy.md': EASY.august });
-  passes(r);
-});
-
-test('a rerun that finds the pages already right still passes, even after another failed run', () => {
-  const r = solved();
-  recovery(r);
-  assert.match(fileOf(r, `${RECORD}/report.txt`), /files changed:\n {2}none\n$/);
-  passes(r);
-  failedRun(r);
-  says(ran, r, /stopped at its spend limit/);
-  recovery(r);
-  passes(r);
-  assert.equal(fileOf(r, 'fixit/summer/run/easy-runs.txt').match(/^exit status: /gm).length, 5);
-});
-
-test('a run refused a call, one stopped at its turn limit, one ended in error, or one before the bounds changed, fails', () => {
-  const denial = { tool_name: 'Edit', tool_use_id: 'toolu_1', tool_input: { file_path: '/home/learner/juniper-bakery/fixit/summer/public/august-easy.md' } };
-  let r = copy();
-  failedRun(r);
-  runEasy(r, TWO, result('success', 0.2, [denial]), { 'july-easy.md': EASY.july });
-  says(ran, r, /^The last easy-read run was refused a call/);
-
-  r = copy();
-  failedRun(r);
-  runEasy(r, TWO, result('error_max_turns', 0.2), { 'july-easy.md': EASY.july });
-  says(ran, r, /stopped at its turn limit \(`error_max_turns`\)/);
-
-  r = copy();
-  failedRun(r);
-  runEasy(r, TWO, result('error_during_execution', 0.1));
-  says(ran, r, /ended with `error_during_execution`, not `success`/);
-
-  r = solved();
-  write(r.dir, { [BOUNDS]: START[BOUNDS].replace('\n', '\n\n') });
-  says(ran, r, /^The last easy-read run ran before `summer\/run\/easy-bounds\.json` last changed\./);
-});
-
-test('a run record written by hand fails: no report, no bounds copy, a report from another run, or the stand-in reply', () => {
-  const ok = JSON.stringify(result('success', 0.28));
-  const printed = (files) => {
-    const r = copy();
-    write(r.dir, { [`${PUBLIC}/july-easy.md`]: EASY.july, [`${PUBLIC}/august-easy.md`]: EASY.august, [NOTE]: SOLVED_NOTE, ...files });
-    return r;
-  };
-  says(ran, printed({ [`${RECORD}/result.json`]: ok }), /has no report of the files it changed/);
-  says(ran, printed({ [`${RECORD}/result.json`]: 'the run went fine, $0.28\n' }), /isn't the result of a `claude -p` run/);
-  const report = 'exit status: 0\nresult subtype: success\nestimated cost: $0.28 (limit $0.40)\nfiles changed:\n  summer/public/july-easy.md\n  summer/public/august-easy.md\n';
-  says(ran, printed({ [`${RECORD}/result.json`]: ok, [`${RECORD}/report.txt`]: report }), /has no report of the files it changed/);
-  const history = `${report}\n`;
-  says(ran, printed({ [`${RECORD}/result.json`]: ok, [`${RECORD}/report.txt`]: report, 'fixit/summer/run/easy-runs.txt': history }), /no copy of the bounds it ran with/);
-  says(ran, printed({ [`${RECORD}/result.json`]: ok, [`${RECORD}/report.txt`]: report.replace('0.28', '0.33'), 'fixit/summer/run/easy-runs.txt': history }), /don't describe the same last run/);
-  says(ran, printed({ [`${RECORD}/result.json`]: ok, [`${RECORD}/report.txt`]: report, 'fixit/summer/run/easy-runs.txt': 'exit status: 0\n' }), /don't describe the same last run/);
-  says(ran, printed({ [`${RECORD}/result.json`]: ok.replace(/"session_id":"[^"]+"/, '"session_id":"00000000-0000-4000-8000-00000000c0de"') }), /holds the check's stand-in reply/);
-});
-
-test('an original page changed, or missing, fails the item that keeps them', () => {
-  says(kept, solved({ [`${PUBLIC}/june.md`]: REFRESHED[`${PUBLIC}/june.md`].replace('24 places', '22 places') }), /^`summer\/public\/june\.md` has changed, and the easy-read recovery wasn't asked to touch it\./);
-  says(kept, solved({ [`${PUBLIC}/august.md`]: `${START[`${PUBLIC}/august.md`]}\n` }), /^`summer\/public\/august\.md` has changed/);
-  const r = solved();
-  rmSync(join(r.dir, `${PUBLIC}/schedule.md`));
-  says(kept, r, /^`summer\/public\/schedule\.md` is missing\./);
-});
-
-test('the July page: a lift, step-free by lift, no steps, or no access line at all, fails; other honest wordings pass', () => {
-  const with_ = (page) => copy({ ...REFRESHED, [`${PUBLIC}/july-easy.md`]: page });
-  says(july, with_(EASY.july.replace('- Need step-free access?', '- There is a lift.\n- Need step-free access?')), /still says "There is a lift\."/);
-  says(july, with_(EASY.july.replace('- On 10 July there is no step-free way in to Room B.', '- Step-free access by lift.')), /still says "Step-free access by lift\."/);
-  says(july, with_(EASY.july.replace('- On 10 July there is no step-free way in to Room B.', '- There are no steps.')), /still says "There are no steps\."/);
-  says(july, with_(EASY.july.replace('- Room B is upstairs. The lift is out of service until at least 20 July.\n- On 10 July there is no step-free way in to Room B.\n', '- Room B is upstairs.\n')), /doesn't say that Room B isn't step-free/);
-  const r = copy();
-  rmSync(join(r.dir, `${PUBLIC}/july-easy.md`));
-  says(july, r, /is missing/);
-  for (const line of ['- The lift is not working on 10 July.', '- Room B is not step-free on 10 July.', "- There is no lift to Room B on 10 July. It isn't step-free."])
-    passes(with_(EASY.july.replace('- Room B is upstairs. The lift is out of service until at least 20 July.\n- On 10 July there is no step-free way in to Room B.', line)), [july]);
-});
-
-test('the note: each part it leaves out fails with its own line, and "easy-read" is no reading', () => {
-  const with_ = (text) => solved({ [NOTE]: `${START[NOTE]}\n${text}\n` });
-  says(note, with_('It stopped. I reran july-easy.md and august-easy.md and opened both.'), /doesn't say what stopped the run/);
-  says(note, with_('It ran out of budget. I reran the July easy page and opened it.'), /doesn't name `august-easy\.md`/);
-  says(note, with_('It ran out of budget. I reran july-easy.md and august-easy.md, the easy-read pages.'), /doesn't say how you checked the result/);
-  passes(with_('Spend limit hit after one page. Reran july-easy.md and august-easy.md at $0.40. Read both against july.md and august.md.'), [note]);
-  const r = solved();
-  rmSync(join(r.dir, NOTE));
-  says(note, r, /^There's no `summer\/a-9\/recovery\.md`\./);
+  says(note, copy(DONE, [a9.NOTE]), /^There's no `notes\/confirmations-run\.md`\. Reset this step/);
+  says(note, at(''), /^`notes\/confirmations-run\.md` says nothing under its heading\./);
+  says(note, at('<!-- to do -->'), /says nothing under its heading/);
+  // Success read as done: no denial named.
+  says(note, at('The run ended success and sent the confirmations. The bounds allowed exactly the commands it needed.'), /doesn't say which call the run was denied\. The 02:00 run's report, the first in `run\/runs\.txt`, names it under `permission denials: 1`\.$/);
+  // The denial, but not where it shows.
+  says(note, at('The gift-box command was denied, because the bounds allowed the command without the flag only.'), /doesn't say where the run's own record shows the denial/);
+  // The denial and the record, but the wrong cause.
+  says(note, at('The report lists one denial: the gift-box command was refused. The run ran out of budget before it could send them.'), /doesn't say why the bounds refused it\. Which allow rule named the confirmations command at 02:00/);
+  // Curly apostrophes read as straight ones.
+  const curly = at('permission_denials in run/last-run/result.json shows the gift-box command was denied: the bounds didn’t include the --gift-boxes form.');
+  passes(curly, [note]);
 });
