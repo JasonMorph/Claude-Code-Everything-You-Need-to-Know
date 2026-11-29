@@ -4,94 +4,102 @@
 
 ## Goal
 
-By the end of this lesson you can weigh disagreeing reviews by what each one read and how recent its evidence is, settle what the files can settle and ask the one question that settles what they can't, and write the decision down with its evidence.
+By the end of this lesson you can weigh disagreeing reviews by what each one read and followed, settle a disagreement with a test that fails on the code a review says is broken, and write the decision down with its evidence.
 
 ## The job
 
-> **Maya (Friday 11 June, 08:15):** I've got three review notes on the June page and they don't agree. One says change the room back to B, one says June isn't step-free, one says it's fine. I publish at noon. Which do I believe?
+> **Theo (counter and phone orders, Juniper Street Bakery), Tuesday 1 December:** Two reviews came back about the 08:00 slot on Christmas Eve, and they don't agree.
 
-It's release morning, Friday 11 June 2027. The three reports are in `fixit/summer/reviews/`: `accuracy.md`, `accessibility.md` and `privacy.md`. The page they reviewed is `fixit/summer/public/june.md`. The library's late email, `fixit/summer/late-email-2027-06-10.md`, came in at 16:40 yesterday.
+Online orders for Christmas Eve open at 09:00 on Friday 4 December, and Theo keeps taking phone orders while they do. Both go through `POST /api/orders`, which `createOrder` in `api/orders.js` answers. Sam asked the back-office-reviewer for two reviews, each in a fresh session, and they are in `notes/reviews-2026-12-01.md`. Review 1 says an online order and a phone order that arrive together can both take the 08:00 slot's last place. Review 2 says the capacity check is fine.
 
-A reviewer that read the wrong file sounds as confident as one that read the right one. Picking by majority or by tone puts a wrong room on the library's website.
+A reviewer that read only the check sounds as sure as one that followed two orders through it. Pick by tone, or by Claude's first answer, and the 08:00 slot on Christmas Eve tells two customers yes for one place.
 
-This lesson starts with the reference organizer kit as it stands at the end of Intermediate, in `fixit/`, and the summer files as they stood on release morning. Your own files from lesson 1 stay in lesson 1.
+This lesson starts with the bakery's project as lesson 1 left it: slots of 20 orders for the second oven, the quantity check, gift boxes in the kitchen list and `notes/split.md`, plus the two reviews.
 
 ## You need
 
-- In Questerm: nothing. The reviewers' reports are written in advance, and so are Claude's replies. Nothing leaves your browser.
-- On your own computer: Claude Code, and two or more reviews of one file that disagree.
+- In Questerm: nothing. The reviews are written in advance, and so are Claude's replies. The tests run for real in the practice workspace, and nothing leaves your browser.
+- On your own computer: Claude Code, and two reviews of one change that disagree.
 
 ## The idea
 
-A finding is only as good as its sources. Scope and date decide most disagreements. For each finding, check what the reviewer read, whether newer evidence exists, and open the line it relied on.
+A finding is only as good as what the reviewer looked at. Open the lines each one relied on, and follow what it followed. A reviewer that checked one order at a time can be right about one order and still miss what two orders at once do.
 
-What the files can't settle is a question for a person, not a judgment for Claude. Ask the one person who knows, and keep the claim off the page until they answer.
+When reading can't settle it, a test can. A test of a finding has to fail on the code the finding says is broken. Run it before any fix, so you see it fail. A test that passes on the code a review says is broken proves nothing about that review.
 
 ## Worked example
 
-1. **List what each reviewer read.** First, decide: two reviewers flag the June page, one says it's clear. How do you decide which findings to act on? Counting flags treats every reviewer as equally informed. A reviewer that read last March's notes can flag a June page for the wrong reason. Asking Claude for a fourth review is no better. A fourth opinion is another vote. If it reads the same files as the others, it inherits their blind spots.
+1. **List what each reviewer read.** First, decide: two reviews of the 08:00 slot disagree. One says it can be overbooked, the other that the capacity check is fine. How do you decide which to act on? Tone isn't evidence. A reviewer that read only the check sounds as sure as one that followed two orders through it. Asking Claude for a third review is no better. A third opinion is another vote. If it reads the same lines as one of the others, it inherits that one's blind spot.
 
-   Open the three reports in the files tab, in `fixit/summer/reviews/`. Each report starts with a **Read:** line.
+   Open the two reviews in the files tab, in `notes/reviews-2026-12-01.md`. Each review has a **Read:** line.
 
-   - Accuracy read `june.md`, the June booking signed on 19 May and the May meeting notes. It didn't read the late email of 10 June.
-   - Accessibility read the three session pages and last March's notes, `march/meeting-notes-2027-02-20.md`. It didn't read the June booking, the May notes or the late email.
-   - Privacy read all four public pages. It needs no sources: it checks for personal numbers.
+   - Review 1 read `api/orders.js`, the store it reads and writes through, and both places an order comes from: `website/order.js` online and `back-office/app.js` on the counter's tablet. It followed an online order and a phone order through `createOrder` at the same moment.
+   - Review 2 read `api/orders.js`, `api/slots.js` and the tests. It followed one order to a full slot, as the test "a full slot is refused" does.
 
-   The late email arrived at 16:40 yesterday, after the reviews were set up. Two reviewers never saw it.
-2. **Ask Claude to reconcile, with the newest evidence.** Go into the kit folder and start Claude there. Claude Code asks whether you trust this folder: it's your practice copy of the kit, so read the dialog and accept it.
+   Neither ran anything. Each is a reading of the code, and each is sure of itself. A finding is only as good as what the reviewer looked at. Open the lines each one relied on, and follow what it followed.
+2. **Ask Claude to reconcile, with the lines.** Start a session in the `juniper-bakery` folder. Claude Code asks whether you trust this folder: it's your practice copy of the bakery's project, so read the dialog and accept it.
 
    ```bash
-   cd fixit
    claude
    ```
 
-   Give Claude the newest evidence by name, so it can't miss it the way two reviewers did. Ask: `Three reviews of summer/public/june.md disagree. For each finding in summer/reviews/, say which files it relied on, whether summer/late-email-2027-06-10.md changes it, and what the June page should say. Quote the lines. Don't edit anything.`
+   Ask for the lines each review relied on, so you can check Claude's verdict the way you check a reviewer's. Then ask: `Two reviews in notes/reviews-2026-12-01.md disagree about the 08:00 slot. For each, say what it read and quote the lines of api/orders.js it relied on, then say which finding is right. Don't edit anything.`
 
-   Claude answers with a table. It sets aside the accuracy finding: the late email, a newer written confirmation from the venue, overrides the older booking on what it covers, which is the first rule in the kit's `CLAUDE.md`. It says 32 places is wrong now, sets the accessibility finding aside for June, and agrees with privacy. The page should say Room A, step-free, and fewer than 32 places.
-3. **Catch what Claude left open.** Claude stopped at "fewer than 32". Open `fixit/summer/meeting-notes-2027-05-27.md`: June had 8 volunteers for Room B. The May notes give each session's volunteers and its cap, one line a session. Room A holds 30 including your team. With 8 volunteers that leaves 22; with 6 it leaves 24.
+   You should see the two reviews side by side, then Claude's verdict. Claude sides with Review 2: `if (slot.left <= 0)` refuses an order for a full slot, and `slotsFor` counts every saved order. Don't act on it yet.
+3. **Catch what Claude got wrong.** Claude followed one order. Open `api/orders.js` and follow two through `createOrder` at the same moment, as Review 1 did: lines 54 to 69. Find each `await` between the read on line 54 and the write on line 69.
 
-   The files can't tell you how many volunteers will come to a smaller room. That is a question for Priya, not a judgment for Claude. Priya answers at 08:35: "Six of us for Room A, I've told the others." That gives 24 places.
+   Line 54 reads `data/orders.json`, and its `await` lets anything else that is waiting run first. Line 56 checks the room in what it read. Line 69 writes the whole file back, after another `await`. With one place left, the online order reads the orders and waits. The phone order reads the same orders and waits. Both pass the check, both are told 201, and each writes back its own copy of the file.
 
-   Claude was partly right. It caught the stale room, the stale access finding and the stale cap, and it correctly stopped short of inventing a number. The step it couldn't take needed a person.
-4. **Record the decision.** Ask Claude to correct the page and write the decision down where Maya will see it: `Change the Booking line of summer/public/june.md to 24 places. Then write summer/reviews/june-decision.md for Maya: what we acted on, what we set aside and why, with the evidence for each, and what stays open for release day.`
+   Claude was right that `slot.left <= 0` is the right check for one order. Review 2 checked one order at a time, and so did Claude. A reading can't settle it either way: a test that sends both orders at once can.
+4. **Ask for a test that settles it.** Ask Claude for a test of Review 1's finding, run on the code as it is: `Write test/overbooking.test.js: an online order and a phone order for the 08:00 slot's last place on Christmas Eve, one saved with 201 and the other refused with 409. Run it on api/orders.js as it is, and don't change api/orders.js.`
 
-   Then open `fixit/summer/reviews/june-decision.md` and read it against the evidence. Its last line says 28 people registered for June and there are 24 places. That is what you hand forward. You didn't settle it, and you said so.
+   A test of a finding has to fail on the code the finding says is broken. Run it before any fix, so you see it fail. You should see the new test, and Claude's run of it. Then open `test/overbooking.test.js` in the files tab and read how it sends the two orders.
+
+   It passes. The online order is sent and its reply awaited before the phone order goes, so the check sees the first order saved and refuses the second. That's one order after another, which Review 2 already said works. The test passes on the code Review 1 says is broken, so it proves nothing about two orders that arrive together.
 
 ## Your turn
 
-The evidence changes. On Wednesday 9 June Sam edited the August page by hand, outside Claude, and three reviewers have reported on his version. His page is `fixit/summer/a-8/august-sam-2027-06-09.md`, and their reports are in `fixit/summer/a-8/reviews/`.
+Online orders open at 09:00 on Friday, and Theo keeps taking phone orders while they do. Two customers can order the 08:00 slot's last place within the same moment.
 
-1. **Reconcile the August reviews.** In your own words, ask Claude to reconcile the three August reviews: what each read, whether newer evidence changes it, and what the page should say. Ask for quoted lines, and don't let it edit yet. For example: `Reconcile the three reviews in summer/a-8/reviews/ of summer/a-8/august-sam-2027-06-09.md. For each finding say what files it relied on, whether anything newer contradicts it, and quote the deciding line. Don't edit anything yet.`
-2. **Decide what the files can't settle.** Nobody's evidence covers "Free parking at the centre." Decide what you do before Maya publishes. No reviewer objected because none of them had a source for it. Silence isn't confirmation. Claude can only read what's in the folder, and the bookings connection, which doesn't cover parking. It would be guessing. Holding the whole page is safe, but the rest of it is confirmed, and people booking for August need it today. One question to the person who knows, and no unconfirmed claim on the page meanwhile. Add it back when Kofi answers.
-3. **Ask Claude to correct the page and write the note.** You can skip this and do the next step by hand in the files tab. Tell Claude which findings to act on and which to set aside: what to change on Sam's August page, and what to write in `fixit/summer/a-8/august-decision.md`, with the one question for Kofi.
-4. **Correct the page and record the decision.** Make Sam's August page right, and make sure `fixit/summer/a-8/august-decision.md` says which findings you acted on, which you set aside and why, and the one question you're asking.
+1. **Send the two orders at once.** In your own words, ask Claude to change the test so the online and the phone order arrive at the same moment, run it on `api/orders.js` as it is, and say what each order got and what was saved. Don't let it fix anything yet. Ask for both orders sent together, a run before any fix, and what was saved. For example: `Change test/overbooking.test.js so the online and the phone order are sent at the same moment, with Promise.all. Run it on api/orders.js as it is and tell me what each order got and what was saved. Don't change api/orders.js yet.`
+2. **Decide which review was right.** Sent at the same moment, both orders got 201 for the 08:00 slot's last place, and only one of them was saved. Decide which review was right. Count the 201s, then count the orders that were saved. It holds 20 because the second write replaced the first. Two customers were told yes, and one of their orders is gone. Running the test again changes nothing. It fails the same way on every run of this code. A test that fails on the code a review says is broken is the evidence you asked for. Review 2 read the check, which is right for one order at a time. Review 1 followed two orders through it at once, and the test shows what it found.
+3. **Ask Claude to fix it and write the note.** You can skip this and make the fix and write the note yourself. Tell Claude how to fix `createOrder` and what to write down: each order's read, check and write finished before the next order's read starts, `npm test` run, and `notes/overbooking.md` for Theo, with which review was right, why the other was wrong, and the test that shows it.
 
-   Which finding relied on a source older than Kofi's email? What did no reviewer have evidence for? The exact changes: remove "Text Sam on 555-0162, or" and "Free parking at the centre." Keep "accessible toilet available."
+   What has to finish before the second order reads the file? What should the second customer be told, and what should the first keep? Ask for one order at a time: each order's read, check and write finish before the next one's read starts, so the second is refused with 409.
+4. **Show it and record the decision.** Make sure the test fails on the old `api/orders.js` and passes on your fix, that `notes/overbooking.md` says which review was right and why the other was wrong, and that `npm test` passes.
+
+   Which review followed two orders through `createOrder` at once? Never change the test to fit the fix: a customer told 201 keeps the order, and the other is refused with 409.
 
 ## Check
 
-The Lesson's check reads three things: that `august-sam-2027-06-09.md` gives the Northside office's number and no private one, and claims no parking, that it still says the accessible toilet is available, as Kofi's email of 25 May does, and that `august-decision.md` says which findings you acted on, which you set aside and why, and the one question you're asking.
+The Lesson's check reads three things:
 
-What the check can't see is whether you opened the lines the findings relied on. In this practice workspace, your requests are judged before Claude acts on them.
+- a test that sends two orders for a slot's last place at once fails on the old `api/orders.js` and passes on your fix
+- `notes/overbooking.md` says which review was right, and why the other was wrong
+- `npm test` passes
 
-What only you can judge: if you were off sick at noon, could Maya publish from your note alone?
+It runs your tests twice: on the project as it is, and on a copy with `api/orders.js` and the other files you changed put back as the lesson started them. It also sends two orders for a slot's last place at once itself, so a fix that tells both customers 201 and then drops one order fails, however your own test is written.
+
+What the check can't see is whether you opened the lines each review relied on. In this practice workspace, your requests are judged before Claude acts on them.
+
+What only you can judge: from your note alone, could Theo tell a customer why the 08:00 slot can't be overbooked now?
 
 ## On your own computer
 
-In this practice workspace the three reviewers were written in advance: their reports are fixtures, and Claude's reconciliation is a scripted reply. With real Claude Code:
+In this practice workspace the two reviews were written in advance, and Claude's verdict, its tests and its fix are scripted replies; the tests themselves run for real. With real Claude Code:
 
-1. Run the reviewers as read-only subagents, with `tools: Read, Grep, Glob` in `.claude/agents/<name>.md`, and ask each one to list the files it read. Without that line, you can't weigh scope.
-2. Give the reconciling session the newest evidence by name, as in `@summer/late-email-2027-06-10.md`. A fresh reviewer isn't biased by having watched the work, but it isn't automatically informed either ([Best practices](https://code.claude.com/docs/en/best-practices#know-what-subagents-cost)).
-3. For code, `/code-review` is a bundled independent reviewer, and its findings are leads to check the same way ([Commands](https://code.claude.com/docs/en/commands)). Name what it should review: the docs disagree on what it reviews when given no target.
+1. Run each reviewer as a read-only subagent, with `tools: Read, Grep, Glob` in `.claude/agents/<name>.md`, as the bakery's `back-office-reviewer` is, and ask each one to list the files it read. Without that line, you can't weigh scope.
+2. Ask the reconciling session to quote the lines each review relied on. A fresh reviewer isn't biased by having watched the work, but it isn't automatically informed either ([Best practices](https://code.claude.com/docs/en/best-practices#know-what-subagents-cost)).
+3. Settle what reading can't with a test you see fail first. Give Claude the check to run, as `npm test` is here ([Best practices](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run)).
+4. The fix here holds within one server process writing one JSON file. A real ordering system keeps its orders in a database, and there the fix is a transaction: the read, the check and the write commit together, or not at all.
 
 ## Technical detail
 
 | Mechanism | What it does | How to verify | Failure case | Reference |
 |---|---|---|---|---|
-| A read-only subagent | a separate context, with tools limited to reading | its frontmatter `tools:` line; it can't edit | a reviewer that read the wrong scope still reports confidently | [Subagents](https://code.claude.com/docs/en/sub-agents) |
-| "List the files you read" in the reviewer's prompt | makes its scope something you can inspect | the report's **Read:** line | a reviewer can still miss a file it was never pointed at | [Best practices](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run) |
-| A precedence rule in `CLAUDE.md` | guidance on which source wins | the reconciling session cites it | guidance, not enforcement: a subagent reads `CLAUDE.md` too, but may still not have the newer file | [Memory](https://code.claude.com/docs/en/memory) |
-| Hooks | deterministic checks on Claude's own tool calls | the hook blocks Claude's edit | a person's hand edit never passes through a hook | [Hooks guide](https://code.claude.com/docs/en/hooks-guide) |
+| A read-only subagent | a separate context, with tools limited to reading | its frontmatter `tools:` line; it can't edit | a reviewer that followed one order still reports confidently | [Subagents](https://code.claude.com/docs/en/sub-agents) |
+| "List the files you read" in the reviewer's prompt | makes its scope something you can inspect | the review's **Read:** line | a reviewer can read the right file and still not follow two requests through it | [Best practices](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run) |
+| A test run before the fix | shows the finding failing on the code as it is | it fails, then passes after the fix | a test that sends the orders one after the other passes on the broken code too | [Best practices](https://code.claude.com/docs/en/best-practices#give-claude-a-check-to-run) |
 
 ## Go further
 
