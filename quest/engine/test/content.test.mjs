@@ -2454,7 +2454,7 @@ test("where: no beat sends the learner to the terminal Claude Code is still runn
     if (!c || c.terminals) continue;
     // `terminal` is the window Claude Code runs in: a claude beat, or a
     // start in that window, opens its session, and an end there closes it.
-    // claude-2, shell, editor and browser are other windows.
+    // claude-2, shell, editor, browser and preview are other windows.
     let open = null;
     c.steps.forEach((s) =>
       s.beats.forEach((b, n) => {

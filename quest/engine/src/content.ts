@@ -306,7 +306,9 @@ export const STEP_ID = /^[WYTDCR]\d*$/;
 // terminal for shell commands while Claude Code is still open, or an editor;
 // since ticket 103 also a second Claude Code session (`claude-2`) and a
 // browser, whose beats verify with self, or with `none` and a later beat of
-// the step that reads a local file.
+// the step that reads a local file; and since simulator ticket 72 the
+// Preview tab, where a page of the project is read or used, whose beats
+// verify as a claude beat's do: what its pages write is a local file.
 export const WHERE: ReadonlySet<string> = new Set([
   "terminal",
   "claude",
@@ -314,6 +316,7 @@ export const WHERE: ReadonlySet<string> = new Set([
   "shell",
   "editor",
   "browser",
+  "preview",
 ]);
 // The windows a page may number, "In terminal 1", "In terminal 2": the front
 // matter's `terminals: [claude, claude-2, shell]` names them in the page's

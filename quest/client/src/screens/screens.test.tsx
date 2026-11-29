@@ -1496,6 +1496,23 @@ describe("Lesson workspace, every step (246)", () => {
     expect(where).not.toHaveTextContent(/\d|first|second|third|other/i);
   });
 
+  test("the Preview's Where names the tab and, with no Preview in the Local app, goes nowhere", () => {
+    const step = playing.step as NonNullable<PlayingLesson["step"]>;
+    renderConnected(
+      "/lesson/b-1/step",
+      snapshotOf({
+        ...playing,
+        step: {
+          ...step,
+          where: { kind: "preview", terminal: null, folder: null },
+        },
+      }),
+    );
+    const where = document.querySelector("[data-where=preview]");
+    expect(where).toHaveTextContent("The Preview tab");
+    expect(where?.tagName).toBe("SPAN");
+  });
+
   test("row B: an i-1 Check keeps --dir on its run line and works in the Practice copy", () => {
     renderConnected(
       "/lesson/i-1/step",

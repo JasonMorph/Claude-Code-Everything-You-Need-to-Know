@@ -86,12 +86,8 @@
       "folder": "copy",
       "slow": [
         0,
-        1,
         2,
-        5,
-        6,
-        7,
-        8
+        3
       ],
       "optional": true
     },
@@ -223,7 +219,10 @@
       "steps": "course/steps/a-8.md",
       "check": "a-8",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        0,
+        2
+      ]
     },
     {
       "id": "a-7",

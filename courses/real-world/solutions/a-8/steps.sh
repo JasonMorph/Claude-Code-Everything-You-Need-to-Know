@@ -1,11 +1,12 @@
 #!/bin/sh
-# a-8 (Fix-It): the June page's places corrected and the June decision
-# written, as the Worked example has Claude do; then Sam's August page made
-# right and the August decision written, which the learner does in the files
-# tab or asks Claude to do. Runs in <copy>/project; $SOLUTION holds this
+# a-8: Theo's two reviews of the 08:00 slot, settled with a test. The test
+# sends an online order and a phone order for the slot's last place at once:
+# on the old createOrder both get 201 and the second write replaces the
+# first. The fix runs each order's read, check and write one after another,
+# and the note says which review was right and why the other was wrong. Runs
+# in the practice copy, the project at its root; $SOLUTION holds this
 # lesson's files.
 set -eu
-cp "$SOLUTION/fixit/summer/public/june.md" fixit/summer/public/june.md
-cp "$SOLUTION/fixit/summer/reviews/june-decision.md" fixit/summer/reviews/june-decision.md
-cp "$SOLUTION/fixit/summer/a-8/august-sam-2027-06-09.md" fixit/summer/a-8/august-sam-2027-06-09.md
-cp "$SOLUTION/fixit/summer/a-8/august-decision.md" fixit/summer/a-8/august-decision.md
+cp "$SOLUTION/test/overbooking.test.js" test/overbooking.test.js
+cp "$SOLUTION/api/orders.js" api/orders.js
+cp "$SOLUTION/notes/overbooking.md" notes/overbooking.md
