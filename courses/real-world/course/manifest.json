@@ -216,7 +216,10 @@
       "steps": "course/steps/a-8.md",
       "check": "a-8",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        0,
+        2
+      ]
     },
     {
       "id": "a-7",
