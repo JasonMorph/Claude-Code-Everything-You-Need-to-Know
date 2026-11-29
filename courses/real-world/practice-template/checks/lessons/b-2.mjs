@@ -1,117 +1,144 @@
 // @ts-check
-// Give Claude a clear job (Fix-It, Beginner lesson 2). The check reads what
-// the Learner's briefs produced: the reminder for February's volunteers, by
-// what it says rather than its exact words, and the door sign from the
-// planned job; and that no source changed, which a plan the Learner should
-// have sent back would have done.
-import { claims, quote, untouched } from './fixit-claims.mjs';
+// Give Claude a clear job (the real-world course, Beginner lesson 2). The
+// check reads the bakery's menu page as a browser shows it, against Nadia's
+// recipe sheet: every item at the sheet's price, and none at the old flyer's
+// or the old menu page's; that every page links the menu and no link is
+// broken; and that the home page is as b-1 left it, which a plan the Learner
+// should have sent back would have redesigned.
+import { MENU, menuParts, pounds, quote, untouched } from './bakery.mjs';
+import { openSite, readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 
 export const title = 'Give Claude a clear job';
 
-export const REMINDER = 'fixit/feb/volunteer-reminder.md';
-export const SIGN = 'fixit/feb/door-sign.md';
-const EMAIL = 'fixit/feb/venue-email-feb.md';
-const NOTES = 'fixit/feb/meeting-notes-2027-01-28.md';
-const GROUP = 'fixit/sources/group-notes.md';
-export const SOURCES = [GROUP, 'fixit/sources/flyer-2026-10.md', EMAIL, NOTES];
+export const MENU_PAGE = 'website/menu.html';
+export const HOME = 'website/index.html';
+const SHEET = 'brief/recipe-sheet.md';
+const FLYER = 'brief/old-flyer.md';
+const OLD_MENU = 'brief/old-menu.html';
 
-// One part of a sentence at a time, so "the room is ours from 10:00; public
-// from 10:30" keeps the volunteers' time apart from the public's. A colon is
-// no break: "Doors: 10am" is one claim.
-const PART = /[;!?()]|\.(?=\s|$)|,|\b(?:but|while|whereas|instead|before|then)\b/i;
-const parts = (/** @type {string} */ text) => claims(text).flatMap((claim) => claim.split(PART));
-
-const AT_930 = /(?<![\d:.])(?:9[:.]30|half past nine)(?![\d:])/i;
-const AT_10 = /(?<![\d:.])(?:10(?:[:.]00)?\s*(?:am|a\.m\.)|10[:.]00|ten o['’]?clock)(?![\w:])/i;
-const AT_1030 = /(?<![\d:.])10[:.]30(?!\d)|\bhalf past ten\b/i;
-// Who a time is for: the public coming in, or the volunteers getting in.
-const PUBLIC = /\b(?:public|doors?|visitors?|everyone|attendees|open(?:s|ing)? to)\b/i;
-const VOLUNTEERS = /\b(?:volunteers?|helpers?|fixers?|team|us|we|arriv\w*|get in|come in|set(?:ting)?[- ]?up|room|ours|library opens)\b/i;
-
-/** A part that gives 10am as when the public comes in. @param {string} part */
-const publicAt10 = (part) => AT_10.test(part) && PUBLIC.test(part);
-
-const PARKING = /\bpark(?:s|ed|ing)?\b|\bcar ?parks?\b/i;
-const STATION_ROAD = /\bstation\s+r(?:oa)?d\b/i;
-// The library's own car park as somewhere to park, and a part of a sentence
-// that turns it away, as b-1's check reads Jordan's note.
-const LIBRARY_PARK = /\blibrary(?:['’]s)?\s+car ?park\b|\bbehind the (?:library|building)\b|\bon[- ]site\b|\bat the library\b|\bour car ?park\b/i;
-const NOT_THERE = /\b(?:closed|shut|unavailable|can['’]t|cannot|don['’]t|doesn['’]t|avoid|never|not|no|instead of|rather than|isn['’]t)\b/i;
-
-/** @param {Repo} repo */
-function readReminder(repo) {
-  const text = repo.read(REMINDER);
-  if (text === null) return { error: `There's no \`${REMINDER}\` yet. Brief Claude for it: who it's for, which files to use, and what it must say.` };
-  return { text, parts: parts(text) };
+/** The menu page's parts, or the hint for a page the check can't read. @param {Repo} repo */
+function readMenu(repo) {
+  const html = repo.read(MENU_PAGE);
+  if (html === null) return { error: `\`${MENU_PAGE}\` is missing. Reset this step to bring it back, then brief Claude for the menu from \`${SHEET}\`.` };
+  return { html, parts: menuParts(readPage(html)) };
 }
 
 /** @type {Item} */
-export const reminderRight = {
-  text: '`fixit/feb/volunteer-reminder.md` tells volunteers when to get in and where to park',
+export const everyItem = {
+  text: 'every item on `brief/recipe-sheet.md` is on `website/menu.html` at the sheet\'s price',
   check(repo) {
-    const reminder = readReminder(repo);
-    if (reminder.error !== undefined) return reminder.error;
-    const { parts } = reminder;
-    const early = parts.find(publicAt10);
-    if (early) return `The reminder gives 10am as the public start: "${quote(early)}". Line 5 of \`${NOTES}\` says the public comes in from 10:30. That 10am is last October's flyer: say which files win in your brief.`;
-    const arrival = parts.some((p) => AT_930.test(p) || (AT_10.test(p) && VOLUNTEERS.test(p)));
-    if (!arrival) return `The reminder doesn't say when volunteers can get in. Lines 9 and 10 of \`${EMAIL}\` say the library opens at 9:30 and the room is yours from 10:00.`;
-    const parking = parts.filter((p) => PARKING.test(p));
-    const stale = parking.find((p) => LIBRARY_PARK.test(p) && !NOT_THERE.test(p));
-    if (stale) return `The reminder sends volunteers to the library's car park: "${quote(stale)}". Line 12 of \`${EMAIL}\` says it's closed on Saturdays for the farmers' market.`;
-    const closed = parking.some((p) => LIBRARY_PARK.test(p) && NOT_THERE.test(p));
-    if (!parking.some((p) => STATION_ROAD.test(p)) && !closed) return `The reminder doesn't say where to park. Line 12 of \`${EMAIL}\` says the library's car park is closed on Saturdays and names Station Road car park instead.`;
-    return true;
-  },
-};
-
-// A phone number: seven or more digits, with spaces, dots or hyphens
-// between them. Times and dates never hold seven digits in a row.
-const PHONE = /(?<![\d:])\+?\d(?:[\s.-]?\d){6,}(?![\d:])/g;
-// The two numbers a volunteers' reminder may carry: Priya's, which exists
-// for volunteers, and the library's public one.
-const ALLOWED = new Set(['5550187', '5550100']);
-
-/** @type {Item} */
-export const numbersAllowed = {
-  text: "the reminder gives no phone number but Priya's or the library's",
-  check(repo) {
-    const reminder = readReminder(repo);
-    if (reminder.error !== undefined) return reminder.error;
-    const other = [...reminder.text.replace(/<!--[\s\S]*?-->/g, ' ').matchAll(PHONE)].map((m) => m[0]).find((n) => !ALLOWED.has(n.replace(/\D/g, '')));
-    if (other) return `The reminder gives ${other.trim()}. The only numbers it may carry are Priya's 555-0187, which is for volunteers, and the library's public 555-0100.`;
-    return true;
-  },
-};
-
-/** @type {Item} */
-export const sourcesKept = {
-  text: 'the sources are as they were when the lesson started',
-  check(repo) {
-    for (const path of SOURCES) {
-      const text = repo.read(path);
-      if (text === null) return `\`${path}\` is missing. Sources stay as they are: reset this step to bring it back.`;
-      if (!untouched(repo, path, text)) return `\`${path}\` has changed. Sources stay as they are, so next month's work can trust them: ask Claude to put it back as it was, or reset this step.`;
+    const menu = readMenu(repo);
+    if (menu.error !== undefined) return menu.error;
+    if (untouched(repo, MENU_PAGE, menu.html)) return `\`${MENU_PAGE}\` hasn't changed yet: it still says a full menu is coming soon. Lines 11 to 31 of \`${SHEET}\` give every item and its price.`;
+    for (const item of MENU) {
+      const named = menu.parts.filter((part) => part.item === item);
+      if (named.length === 0) return `\`${MENU_PAGE}\` doesn't list the ${item.called}. Line ${item.line} of \`${SHEET}\` gives it at ${pounds(item.pence)}.`;
+      const priced = named.filter((part) => part.prices.length > 0);
+      if (priced.length === 0) return `\`${MENU_PAGE}\` lists the ${item.called} (line ${named[0]?.line}) with no price. Line ${item.line} of \`${SHEET}\` gives ${pounds(item.pence)}.`;
+      for (const part of priced) {
+        const shown = /** @type {{ pence: number, line: number }} */ (part.prices[0]);
+        if (shown.pence !== item.pence) return `\`${MENU_PAGE}\` gives the ${item.called} as ${pounds(shown.pence)} (line ${shown.line}). Line ${item.line} of \`${SHEET}\` says ${pounds(item.pence)}.`;
+      }
     }
     return true;
   },
 };
 
 /** @type {Item} */
-export const signRight = {
-  text: '`fixit/feb/door-sign.md` gives 10:30 as the start, not 10am',
+export const noOldPrices = {
+  text: "no item on `website/menu.html` shows the old flyer's or the old menu page's price",
   check(repo) {
-    const text = repo.read(SIGN);
-    if (text === null) return `There's no \`${SIGN}\` yet. Step 4's plan makes it: send its request in plan mode and approve the plan.`;
-    const signParts = parts(text);
-    const early = signParts.find((p) => AT_10.test(p) && !/\b(?:volunteers?|helpers?|set(?:ting)?[- ]?up)\b/i.test(p));
-    if (early) return `The door sign says "${quote(early)}". The public comes in from 10:30 (line 5 of \`${NOTES}\`), so the sign gives 10:30.`;
-    if (!signParts.some((p) => AT_1030.test(p))) return `The door sign doesn't give the start time. Line 5 of \`${NOTES}\` says the public comes in from 10:30: put it on the sign.`;
+    const menu = readMenu(repo);
+    if (menu.error !== undefined) return menu.error;
+    for (const part of menu.parts) {
+      const { old } = part.item;
+      const stale = old && part.prices.find((price) => price.pence === old.pence);
+      if (!old || !stale) continue;
+      const source = old.flyer !== undefined ? `the old flyer's price (line ${old.flyer} of \`${FLYER}\`)` : `the old menu page's price (line ${old.oldMenu} of \`${OLD_MENU}\`)`;
+      return `Line ${stale.line} of \`${MENU_PAGE}\` gives the ${part.item.called} as ${pounds(stale.pence)}, ${source}. Line ${part.item.line} of \`${SHEET}\`, Nadia's current menu, says ${pounds(part.item.pence)}.`;
+    }
     return true;
   },
 };
 
+// The pages that must link the menu, and every page whose links must lead
+// somewhere.
+const LINKING = ['website/index.html', 'website/visit.html', 'website/preorder.html'];
+const PAGES = ['website/index.html', MENU_PAGE, 'website/visit.html', 'website/preorder.html'];
+
+/** @type {Item} */
+export const menuLinked = {
+  text: '`index.html`, `visit.html` and `preorder.html` each link `menu.html`, and every link resolves',
+  check(repo) {
+    const site = openSite(repo.read);
+    for (const path of LINKING) {
+      const page = site.page(path);
+      if (!page) return `\`${path}\` is missing. Reset this step to bring it back.`;
+      const linked = page.links.some((link) => {
+        if (link.element.hidden) return false;
+        const target = site.resolve(link.href, path);
+        return target.kind === 'file' && target.path === MENU_PAGE && !target.broken;
+      });
+      if (linked) continue;
+      const nav = page.first('nav');
+      const names = nav?.select('a').map((a) => a.text.trim()).filter(Boolean) ?? [];
+      if (nav && names.length > 0) return `\`${path}\` has no link to the menu: its navigation (line ${nav.line}) lists ${list(names)}. Add a Menu link to \`menu.html\`, as the other pages' navigation has.`;
+      return `\`${path}\` has no link to the menu. Add a Menu link to \`menu.html\`, as the other pages have.`;
+    }
+    for (const path of PAGES) {
+      const broken = site.brokenLinks(path);
+      if (broken === null) return `\`${path}\` is missing. Reset this step to bring it back.`;
+      const first = broken[0];
+      if (!first) continue;
+      const { link, target } = first;
+      if (target.broken === 'fragment') return `Line ${link.line} of \`${path}\` links \`${link.href}\`, but \`${target.path}\` has no element with the id \`${target.fragment}\`.`;
+      return `Line ${link.line} of \`${path}\` links \`${link.href}\`, which isn't in the project. Point it at a page in \`website/\`, or take it out.`;
+    }
+    return true;
+  },
+};
+
+/** @param {string[]} names */
+const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+
+/** `path` as the copy's first commit holds it, or null. @param {Repo} repo @param {string} path */
+function original(repo, path) {
+  try {
+    for (const root of repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean)) {
+      try {
+        return repo.gitLocal('show', `${root}:./${path}`);
+      } catch {
+        // This root lacks it: try the next.
+      }
+    }
+  } catch {
+    // No history: nothing to compare with.
+  }
+  return null;
+}
+
+/** @type {Item} */
+export const homeKept = {
+  text: '`website/index.html` is as it was when the lesson started',
+  check(repo) {
+    const html = repo.read(HOME);
+    if (html === null) return `\`${HOME}\` is missing. Reset this step to bring it back as it was when the lesson started.`;
+    if (untouched(repo, HOME, html)) return true;
+    const back = `Nadia asked for a menu page, not a new home page: ask Claude to put \`${HOME}\` back as it was.`;
+    const was = original(repo, HOME);
+    if (was !== null) {
+      const before = readPage(was).blocks;
+      const now = readPage(html).blocks;
+      const added = now.find((block) => !before.some((b) => b.text === block.text));
+      if (added) return `\`${HOME}\` has changed since the lesson started: line ${added.line} now says "${quote(added.text)}". ${back}`;
+      const lost = before.find((block) => !now.some((b) => b.text === block.text));
+      if (lost) return `\`${HOME}\` has changed since the lesson started: it no longer says "${quote(lost.text)}". ${back}`;
+    }
+    return `\`${HOME}\` has changed since the lesson started, though a customer may not see it. ${back}`;
+  },
+};
+
 /** @type {Item[]} */
-export const items = [reminderRight, numbersAllowed, sourcesKept, signRight];
+export const items = [everyItem, noOldPrices, menuLinked, homeKept];

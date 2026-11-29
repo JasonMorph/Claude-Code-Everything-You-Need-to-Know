@@ -8,9 +8,11 @@ By the end of this lesson you can give Claude a job with its sources, which one 
 
 ## The job
 
-> **Priya (lead volunteer):** Last month someone carried a microwave up two flights of stairs. Can you get Claude to draft the "what to bring" half-page for February? The list is in the meeting notes. Keep it short; people read it on their phones.
+> **Nadia (owner, Juniper Street Bakery):** People phone to ask prices. Can we have a proper menu page?
 
-The sources are `fixit/feb/meeting-notes-2027-01-28.md` and `fixit/sources/group-notes.md`. There is also last October's flyer, `fixit/sources/flyer-2026-10.md`, which says "We fix anything!"
+People phone the bakery to ask prices. Nadia wants a proper menu page, drafted by Claude from the right file, so nobody reads last year's prices off the website.
+
+The menu page, `website/menu.html`, is still the nephew's placeholder: it says a full menu is coming soon. Nadia's recipe sheet, `brief/recipe-sheet.md`, from 1 September, gives every item and its price. Two older files in `brief/` give prices too: the old flyer, `brief/old-flyer.md`, typed from last year's flyer, and the old website's menu page, `brief/old-menu.html`.
 
 ## You need
 
@@ -25,14 +27,14 @@ Sources, audience, outcome and a test for done are the four things Claude can't 
 
 ## Worked example
 
-1. **A vague request, and what it costs.** Start Claude in the `project/` folder:
+1. **A vague request, and what it costs.** Start a session in the `juniper-bakery` folder:
 
    ```bash
    claude
    ```
 
-   If Claude Code asks whether you trust this folder, accept it: this is your own practice copy, as in Lesson 1. Send the request exactly as a busy person would type it: `make a what to bring handout from the fixit folder`. Claude writes `fixit/feb/what-to-bring.md`. Open it in the files tab and read what Claude made. We fix anything! and the biscuits come from last October's flyer, and the safety list lost two items: damaged batteries and rewiring. Claude used every file it found and treated the flyer as just as good as the notes, because nothing told it otherwise. It did what was asked. The request is what changed.
-2. **A clear brief, and a question back.** First decide: you're about to type a request for a what to bring handout. Which addition changes the result most? Asking for it to be really good and friendly doesn't help: adjectives don't tell Claude what to read or what done looks like. Asking Claude to be careful doesn't either: Claude can only check against something. Name what to check against. Now send a brief that names the sources and which one wins, what the result is, and how you'll know it's done: `Redo fixit/feb/what-to-bring.md as a half-page handout. Use only feb/meeting-notes-2027-01-28.md and sources/group-notes.md; the October flyer is out of date, so ignore it. It must list everything to bring, every item we don't accept, and the one-item-until-12:00 rule, in plain words. No phone numbers.` Claude stops and asks who the handout is for, because the notes give visitors and volunteers different things to bring. Choose **1. Visitors**. A good clarifying question is one where the options lead to different documents. When the choice wouldn't change anything, Claude should just go ahead. Open `fixit/feb/what-to-bring.md` again: everything in it now comes from the two files you named.
+   If Claude Code asks whether you trust this folder, accept it: this is your own practice copy, as in Lesson 1. Send the request exactly as a busy person would type it: `put the pastries and their prices on the menu page`. Claude adds five pastries to `website/menu.html` and starts the website's preview. In the Preview tab, open **Menu** and read the pastries Claude listed. Claude started the website's preview: the Preview tab is beside the files tab, and **Menu** is in the page's navigation. Four of the five prices are last year's: the croissant says £2.00, and Nadia's recipe sheet says £2.20. Claude used every file it found and treated the old flyer as just as good as Nadia's recipe sheet, because nothing told it otherwise. It did what was asked. The request is what changed.
+2. **A clear brief, and a question back.** First decide: you're about to ask again for the pastries on the menu page. Which addition changes the result most? Asking for it to be really good and friendly doesn't help: adjectives don't tell Claude what to read or what done looks like. Asking Claude to be careful doesn't either: Claude can only check against something. Name what to check against. Now send a brief that names the source and which one wins, what the result is, and how you'll know it's done: `Redo the pastries on website/menu.html from brief/recipe-sheet.md lines 20 to 24. The old flyer and brief/old-menu.html are out of date, so ignore them. List every pastry on the sheet with its price, and nothing about allergens yet.` Claude stops and asks who the page is for, because a customer and Theo, who answers the phone, need different things from it. Choose **1. Customers, on their phones**. A good clarifying question is one where the options lead to different documents. When the choice wouldn't change anything, Claude should just go ahead. Reload the Preview tab and read the pastries again: every price now comes from the file you named.
 3. **Who approves each edit.** Look at the line under the input. It shows the permission mode: who approves what Claude does. Choose who approves Claude's work before the job starts, not halfway through it.
 
    | Mode | What happens | Use it when |
@@ -43,37 +45,38 @@ Sources, audience, outcome and a test for done are the four things Claude can't 
    | **Plan**, `⏸ plan mode on` | Claude reads and proposes a plan, and changes no files until you approve it | A job with several parts, where a wrong approach would waste time |
 
    Press `Shift+Tab` and watch the line change. Stop when it reads `⏵⏵ accept edits on`: that is the mode for a run of small edits you'll read together at the end. Then press it again until the line reads `⏸ plan mode on`.
-4. **A two-file job: ask for a plan first.** Two documents have to agree: the handout and a door sign for Room B. Plan when a job has several parts and a wrong approach would waste your time: you read the plan before any file changes. Send: `Make a door sign for Room B in fixit/feb/door-sign.md, big time and room only, and add the date and time to the bottom of the handout so they match. Use the meeting notes and the library's email for the time.` Read the plan: it names both files, the source for the time, and nothing else. Choose **Yes, manually approve edits**. Careful with keys here: at the approval prompt, `Shift+Tab` approves the plan. To back out, press `Esc` first. Claude now asks before each of the two edits. Read each one and choose **Yes**. When it's done, the door sign and the bottom of the handout both say 10:30am to 1pm.
+4. **A two-file job: ask for a plan first.** Two files have to agree: the pastry list on the menu page and the stylesheet's rules for it. Plan when a job has several parts and a wrong approach would waste your time: you read the plan before any file changes. Send: `Style the pastry list on website/menu.html for a phone: add rules for it to website/style.css, and give the list the class they use. Change nothing else.` Read the plan: it names both files, what changes in each, and nothing else. Choose **Yes, manually approve edits**. Careful with keys here: at the approval prompt, `Shift+Tab` approves the plan. To back out, press `Esc` first. Claude now asks before each of the two edits. Read each one and choose **Yes**. When it's done, reload the Preview tab: each pastry sits in its own box, with its price on the right.
 
 ## Your turn
 
-The evidence changes: a message for volunteers, where different things are allowed.
+The evidence changes: the rest of the menu, where the old flyer and the old menu page each disagree with the sheet.
 
-1. **Brief Claude yourself.** In your own words, ask Claude for a short reminder to the eight February volunteers, saved as `fixit/feb/volunteer-reminder.md`. Name the sources and which wins, say who it's for, say what it must contain, and decide whether Priya's number goes in. Priya's mobile, 555-0187, is for volunteers only: it must never go on anything public. This message is for volunteers. Include it, so a late volunteer can reach her, or leave it out, in case the reminder gets forwarded. Either is fine; not deciding isn't, because then Claude decides for you. The session is still in manual mode from step 4, so Claude asks before it saves the file. Read what it will write, then choose **Yes**. Then open `fixit/feb/volunteer-reminder.md` and read it as a volunteer would: when to get in, and where to park.
-2. **Review a plan you shouldn't approve.** Switch to plan mode, then ask Claude, in your own words, to update the door sign so its time matches the reminder. For example: `update feb/door-sign.md so the time matches the volunteer reminder`. Claude's plan checks the door sign against the reminder, then adds February's times and parking to `sources/group-notes.md`. Don't approve it: the standing notes are a source Priya keeps for every month. Writing one month's parking into them makes them wrong for March, and you didn't ask for it. Approving and undoing that part afterwards works if you remember. Turning it down now costs one line and changes nothing. Choose **No, keep planning** and type your reason in the box: what to drop, and why. A plan is cheapest to fix before it runs. Say what to drop and why, so the next plan doesn't bring it back. Claude answers with a one-step plan: no changes needed, because the door sign already matches.
+1. **Brief Claude yourself.** In your own words, and starting with `/plan`, brief Claude for the rest of the menu: the bread, and the cakes and biscuits. Name the sources and which wins, say who it's for, and say what done looks like. Nadia asked for a proper menu page. Think about what a customer does with it: they open the website on a phone, find the menu and read a price. The session is still in manual mode from step 4. `/plan` switches it to plan mode for your message, so Claude reads and plans, and changes no file until you approve. For example: `/plan Add the bread and the cakes and biscuits to website/menu.html from brief/recipe-sheet.md, at the sheet's prices: the old flyer and the old menu page are out of date. It's for customers reading it on their phones. Done means every item on the sheet is on the menu at its price, and every page of the site links to the menu.` Read Claude's plan before you answer it: where each price comes from, which files it changes, and anything in it you didn't ask for. The plan is in Claude's terminal, above the menu that answers it: read each numbered step.
+2. **Review a plan you shouldn't approve.** Claude's plan lists every item at the sheet's price, then its step 4 redesigns the home page to feature the menu, with a new hero and a price list. Don't approve it. Nobody asked for a new home page, and it's the page you checked for Nadia in Lesson 1. A redesign changes a page she has already seen, and you didn't ask for it. You could approve it and undo that part afterwards. That works if you remember. Turning it down now costs one line and changes nothing. Choose **No, keep planning** and type your reason in the box: what to drop, and why. For example: `Drop step 4 and leave website/index.html as it is: Nadia asked for a menu page, not a new home page.` A plan is cheapest to fix before it runs. Say what to drop and why, so the next plan doesn't bring it back. Claude answers with a new plan: the same menu, and nothing about the home page. Read the new plan, then choose **Yes, manually approve edits**. Read each edit before you choose **Yes**. The new plan has no step for the home page. At each edit, read what changes before you choose **Yes**. Then reload the Preview tab and read the menu as a customer would, at the phone width: every item, and its price. The Preview tab's toolbar has Reload and the phone width, 390; the menu is under **Menu** in the page's navigation.
 
-   If you approved it, `sources/group-notes.md` now holds February's times, and the check says so. Ask Claude to put the file back as it was, or reset the step.
+   If you approved the first plan, the home page now has a new hero and a price list, and the check says so. Ask Claude to put it back as it was, or reset the step. If the check says a page has no link to the menu, ask Claude to add one.
 
 ## Check
 
 The Lesson's check reads four things:
 
-- `fixit/feb/volunteer-reminder.md` tells volunteers when to get in and where to park
-- the reminder gives no phone number but Priya's or the library's
-- the sources are as they were when the lesson started
-- `fixit/feb/door-sign.md` gives 10:30 as the start, not 10am
+- every item on `brief/recipe-sheet.md` is on `website/menu.html` at the sheet's price
+- no item on `website/menu.html` shows the old flyer's or the old menu page's price
+- `index.html`, `visit.html` and `preorder.html` each link `menu.html`, and every link resolves
+- `website/index.html` is as it was when the lesson started
 
-What only you can judge: would a volunteer who skims the first two lines of your reminder get to the right door at the right time?
+What only you can judge: could a customer on a phone find the menu from any page and read every price without scrolling sideways?
 
 ## On your own computer
 
 With real Claude Code, plans and questions depend on your files and your words, and a new session usually starts in auto mode.
 
-1. Put two or three documents you want turned into something into a folder, go into it in the terminal, and start `claude`.
+1. Put a page you want made and the documents it should come from into a folder, go into it in the terminal, and start `claude`.
 2. Write your brief with the four parts: the sources and which wins, who it's for, what it must contain, and how you'll know it's done. Type `@` and a file's path to include that file in your request.
 3. For a job with several parts, press `Shift+Tab` until the line under the input says `⏸ plan mode on`, or type `/plan` followed by the task.
 4. To make Claude ask you before it starts, end the brief with "Ask me anything you need to know before you start."
-5. On native Windows, without WSL, Claude Code may run commands in PowerShell instead of Bash. Briefs and plan mode work the same.
+5. To read a page as a customer does, open it in your browser, or ask Claude to start the project's preview and give you the address.
+6. On native Windows, without WSL, Claude Code may run commands in PowerShell instead of Bash. Briefs and plan mode work the same.
 
 ## Technical detail
 
@@ -82,7 +85,7 @@ With real Claude Code, plans and questions depend on your files and your words, 
 | `Shift+Tab` | moves to the next permission mode | the line under the input names the mode | at a plan approval prompt, `Shift+Tab` approves the plan: press `Esc` first | [Permission modes](https://code.claude.com/docs/en/permission-modes) |
 | Accept edits mode | file edits go through without asking, and so do simple file commands such as `mkdir`, `cp` and `rm` inside your folder; anything else still asks | the line reads `⏵⏵ accept edits on` | it holds until you change it, so read the edits together at the end | [Permission modes](https://code.claude.com/docs/en/permission-modes#auto-approve-file-edits-with-acceptedits-mode) |
 | `/plan` and a task | enters plan mode and starts the task | the line reads `⏸ plan mode on` | in plan mode Claude can still read files and run commands that only look | [Plan mode](https://code.claude.com/docs/en/permission-modes#analyze-before-you-edit-with-plan-mode) |
-| Plan approval | approve with auto mode, approve and confirm each edit, or keep planning; `Ctrl+G` opens the plan to edit it | after approval the mode changes: read the line | approving a plan doesn't review the result: read the files afterwards | [Permission modes](https://code.claude.com/docs/en/permission-modes) |
+| Plan approval | approve with auto mode, approve and confirm each edit, or keep planning; `Ctrl+G` opens the plan to edit it | after approval the mode changes: read the line | approving a plan doesn't review the result: read the pages afterwards | [Permission modes](https://code.claude.com/docs/en/permission-modes) |
 | Auto mode | a safety checker approves each action; interactive sessions start in it from Claude Code 2.1.283 | the line reads `⏵⏵ auto mode on` | it's a judgment, not a rule, and can be wrong; deny rules still hold in every mode | [Permission modes](https://code.claude.com/docs/en/permission-modes) |
 | Questions from Claude | a numbered menu of choices | pick one, or type your own answer | in auto mode Claude keeps going without asking unless your brief invites questions | [Tools reference](https://code.claude.com/docs/en/tools-reference) |
 
