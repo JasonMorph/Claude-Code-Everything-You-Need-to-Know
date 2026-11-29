@@ -1,17 +1,16 @@
 #!/bin/sh
-# i-2 (Fix-It): Claude's auto memory loses Room B's limit and the events
-# desk's number, fixit/CLAUDE.md keeps only the rules that hold every month,
-# a fresh session writes the March access note from memory, and Sam's
-# checklist becomes a rule scoped to the public pages, in the Lesson's order.
-# Runs in <copy>/project; $SOLUTION holds this lesson's files.
+# i-2: project memory keeps the rules that hold every week (whole pence,
+# allergens from menu.json, npm test) and none of this week's facts, a rule
+# scoped to api/ holds the request handlers' rules, and a fresh session adds
+# the paper bag and the cake box as extras an order can include, in pence.
+# Runs in the practice copy, the project at its root; $SOLUTION holds this
+# lesson's files.
 set -eu
-top=$(git rev-parse --show-toplevel)
-memory="$HOME/.claude/projects/$(printf '%s' "$top" | tr -c 'A-Za-z0-9' '-')/memory/MEMORY.md"
-if [ -f "$memory" ]; then
-  grep -v -e 'Room B' -e '555-0100' "$memory" > "$memory.new" || true
-  mv "$memory.new" "$memory"
-fi
-cp "$SOLUTION/fixit/CLAUDE.md" fixit/CLAUDE.md
-cp "$SOLUTION/fixit/march/access-note.md" fixit/march/access-note.md
-mkdir -p fixit/.claude/rules
-cp "$SOLUTION/fixit/.claude/rules/public-pages.md" fixit/.claude/rules/public-pages.md
+cp "$SOLUTION/CLAUDE.md" CLAUDE.md
+mkdir -p .claude/rules
+cp "$SOLUTION/.claude/rules/api.md" .claude/rules/api.md
+cp "$SOLUTION/menu.json" menu.json
+cp "$SOLUTION/lib/menu.js" lib/menu.js
+cp "$SOLUTION/api/orders.js" api/orders.js
+cp "$SOLUTION/test/order-total.test.js" test/order-total.test.js
+cp "$SOLUTION/test/orders.test.js" test/orders.test.js
