@@ -4,8 +4,8 @@
 - practice-template/lessons/b-capstone/project/fixit/march/booking-confirmation-march.pdf,
   the signed booking as a two-page scan (page images only, no text layer, as a
   scanner makes it);
-- practice-template/project/fixit/sources/flyer-2026-10.png, a photo of last
-  October's printed flyer.
+- fixit/sources/flyer-2026-10.png, a photo of last October's printed flyer,
+  in each Fix-It lesson's own practice-template/lessons/<id>/project/.
 
 Each has a text version beside it, written by hand and kept in step with the
 words drawn here: booking-confirmation-march-text.md and flyer-2026-10.md.
@@ -127,9 +127,10 @@ def flyer():
     d = ImageDraw.Draw(img)
     d.ellipse((440, 85, 470, 115), fill=(200, 40, 40))  # a drawing pin
     img = img.filter(ImageFilter.GaussianBlur(0.8))
-    out = COURSE / "practice-template/project/fixit/sources/flyer-2026-10.png"
-    img.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(out, optimize=True)
-    return out
+    outs = sorted(COURSE.glob("practice-template/lessons/*/project/fixit/sources/flyer-2026-10.md"))
+    for text in outs:
+        img.quantize(colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(text.with_suffix(".png"), optimize=True)
+    return outs[0].with_suffix(".png")
 
 
 if __name__ == "__main__":

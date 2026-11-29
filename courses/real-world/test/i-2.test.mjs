@@ -21,7 +21,7 @@ process.env.HOME = mkdtempSync(join(tmpdir(), 'i-2-home-'));
 const PROJECTS = join(process.env.HOME, '.claude', 'projects');
 
 const START = {};
-for (const dir of ['practice-template/project', 'practice-template/lessons/i-2/project']) {
+for (const dir of ['practice-template/lessons/i-2/project']) {
   const walk = (rel = '') => {
     for (const e of readdirSync(join(COURSE, dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;

@@ -26,7 +26,7 @@ const [sourceOrder, guard, privateFolders, guide, facts, kit, note, mayGuard] = 
 
 const LIVE = { 'dot-claude': '.claude', 'dot-mcp.json': '.mcp.json', 'CLAUDE.example.md': 'CLAUDE.md' };
 const START = {};
-for (const dir of ['practice-template/project', 'practice-template/lessons/i-capstone/project']) {
+for (const dir of ['practice-template/lessons/i-capstone/project']) {
   const walk = (rel = '', as = '') => {
     for (const e of readdirSync(join(COURSE, dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;

@@ -25,7 +25,7 @@ const [server, limits, procedure, downRun] = i7.items;
 
 const LIVE = { 'dot-claude': '.claude', 'dot-mcp.json': '.mcp.json', 'CLAUDE.example.md': 'CLAUDE.md' };
 const START = {};
-for (const dir of ['practice-template/project', 'practice-template/lessons/i-7/project']) {
+for (const dir of ['practice-template/lessons/i-7/project']) {
   const walk = (rel = '', as = '') => {
     for (const e of readdirSync(join(COURSE, dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;

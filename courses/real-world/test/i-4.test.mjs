@@ -23,7 +23,7 @@ const [privateFolders, sources, guard, ask, guide] = i4.items;
 
 const LIVE = { 'dot-claude': '.claude', 'CLAUDE.example.md': 'CLAUDE.md' };
 const START = {};
-for (const dir of ['practice-template/project', 'practice-template/lessons/i-4/project']) {
+for (const dir of ['practice-template/lessons/i-4/project']) {
   const walk = (rel = '', as = '') => {
     for (const e of readdirSync(join(COURSE, dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;

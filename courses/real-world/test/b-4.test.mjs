@@ -16,8 +16,8 @@ const b4 = await import(pathToFileURL(join(checks, 'lessons/b-4.mjs')).href);
 const read = (p) => readFileSync(join(COURSE, p), 'utf8');
 const lesson = (p) => read(`practice-template/lessons/b-4/project/${p}`);
 const START = {
-  'fixit/sources/group-notes.md': read('practice-template/project/fixit/sources/group-notes.md'),
-  'fixit/sources/flyer-2026-10.md': read('practice-template/project/fixit/sources/flyer-2026-10.md'),
+  'fixit/sources/group-notes.md': read('practice-template/lessons/b-4/project/fixit/sources/group-notes.md'),
+  'fixit/sources/flyer-2026-10.md': read('practice-template/lessons/b-4/project/fixit/sources/flyer-2026-10.md'),
   'fixit/feb/attendee-guide.md': lesson('fixit/feb/attendee-guide.md'),
   'fixit/feb/venue-email-feb.md': lesson('fixit/feb/venue-email-feb.md'),
   'fixit/feb/meeting-notes-2027-01-28.md': lesson('fixit/feb/meeting-notes-2027-01-28.md'),

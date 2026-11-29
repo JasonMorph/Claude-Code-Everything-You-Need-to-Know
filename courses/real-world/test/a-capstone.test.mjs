@@ -30,7 +30,7 @@ const all = cap.items;
 
 const read = (p) => readFileSync(join(COURSE, p), 'utf8');
 const START = {};
-for (const dir of ['practice-template/project', 'practice-template/lessons/a-capstone/project']) {
+for (const dir of ['practice-template/lessons/a-capstone/project']) {
   const walk = (d, rel = '') => {
     for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;

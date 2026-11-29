@@ -16,7 +16,7 @@ const [sources, table, time, parking, access, booking, rules, privacy, biscuits]
 
 const read = (p) => readFileSync(join(COURSE, p), 'utf8');
 const START = {};
-for (const dir of ['practice-template/project', 'practice-template/lessons/b-6/project']) {
+for (const dir of ['practice-template/lessons/b-6/project']) {
   const walk = (d, rel = '') => {
     for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
