@@ -49,7 +49,8 @@ const FIRST_MENU = swap(LOAF_ALLERGENS, NUTS);
 const FIRST_TEST = swap("'Contains: gluten (wheat), milk'", "'Contains: gluten (wheat), milk, tree nuts (chestnuts)'", LOAF_TEST);
 const LOAF = MENU.slice(MENU.indexOf('    {\n      "id": "chestnut-loaf"'), MENU.indexOf('    {\n      "id": "butter-croissant"'));
 
-const VALID_B = "Use for: adding a seasonal item, putting a new loaf on the menu. Not for: fixing the order total, changing a price, restyling the back office.";
+// Quoted, as YAML needs a value with ": " in it to be.
+const VALID_B = '"Use for: adding a seasonal item, putting a new loaf on the menu. Not for: fixing the order total, changing a price, restyling the back office."';
 /** SKILL.md with its description replaced. */
 const described = (description, skill = SKILL) => skill.replace(/^description: .*$/m, `description: ${description}`);
 
@@ -77,6 +78,16 @@ test('the untouched start fails every item, each with its way in', () => {
 test('the solution passes every item, and its description is the one the steps give', () => {
   passes(copy(DONE), i1.items);
   assert.match(SKILL, /^description: Adds a new item to the bakery's menu, such as a seasonal loaf, .* Not for changing an existing price, fixing an order total or changing how the back office looks\.$/m);
+});
+
+// Skill match lets a word of five letters or more differ by one letter, so
+// a "prices" term would load the skill for the order total on any
+// description that gives an item "its price". Neither request's terms, nor
+// Questerm's lexicon classes they mirror, may hold a price word.
+test("a description that names the item's price still skips the order total: no term is a price word", () => {
+  const order = i1.PROBES.find((p) => !p.load);
+  for (const term of order.terms) assert.doesNotMatch(term, /^(?:prices?|priced|pricy)$/, term);
+  passes(copy({ ...DONE, [i1.SKILL]: described('Adds a new item to the menu with its price and allergens.') }), [describes]);
 });
 
 test('a second valid description, listing what it is for and what it is not for, passes', () => {
