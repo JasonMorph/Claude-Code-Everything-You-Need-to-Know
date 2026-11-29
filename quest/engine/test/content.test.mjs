@@ -2923,6 +2923,11 @@ test("no capstone hint holds a command that saves a file for the check", () => {
 // In a Practice copy, Claude, git and the Checks work in project/ (297, 325):
 // every Beginner beat that starts a session says so, not "your practice copy",
 // whose root holds the app's saved progress.
+// A course laid in its place names its own copy's folder: the real-world
+// course's copy is the project itself, `juniper-bakery`.
+const START_FOLDER = DEVELOPER_COURSE
+  ? /`project\/` folder/
+  : /`[\w.-]+\/?` folder/;
 test("Beginner Lessons start Claude in the copy's project/ folder (325)", () => {
   const wrong = [];
   let seen = 0;
@@ -2936,7 +2941,7 @@ test("Beginner Lessons start Claude in the copy's project/ folder (325)", () => 
           // A restart after `/exit` stays where the session already was.
           if (/`\/exit`|so the task starts/.test(t)) continue;
           seen += 1;
-          if (!t.includes("`project/` folder"))
+          if (!START_FOLDER.test(t))
             wrong.push(`${c.lesson} ${s.id}.${n}: ${t}`);
         }
       });

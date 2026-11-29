@@ -1,11 +1,13 @@
 // @ts-check
-// Start Claude Code and check what it tells you (Fix-It, Beginner
-// lesson 1). The check runs `claude --version` itself, and reads Jordan's
-// welcome note the Learner corrects against the library's email: the parking
-// line fixed, the extension-leads line kept and marked for Priya to confirm,
-// and the note's other true lines kept.
+// Start Claude Code and check what it tells you (the real-world course,
+// Beginner lesson 1). The check runs `claude --version` itself, and reads
+// the bakery's home page as a browser shows it, against Nadia's hours sheet:
+// the hours list gives her hours, no old time is left anywhere on the page,
+// Sunday brunch, which the sheet doesn't cover, is kept and marked for Nadia
+// to confirm, and the page's other true lines are kept.
 import { runCommand, shellNotFound } from '../command.mjs';
-import { claims, OPEN, quote, untouched } from './fixit-claims.mjs';
+import { clock, HOURS, hoursRows, OPEN, quote, timesIn, untouched } from './bakery.mjs';
+import { readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 
@@ -35,117 +37,126 @@ export const claudeVersion = {
   },
 };
 
-export const NOTE = 'fixit/feb/jordan-welcome-note.md';
-export const EMAIL = 'fixit/feb/venue-email-feb.md';
-export const NOTES = 'fixit/feb/meeting-notes-2027-01-28.md';
-const GROUP = 'fixit/sources/group-notes.md';
+export const PAGE = 'website/index.html';
+const SHEET = HOURS.sheet;
 
-// Each claim a hint reads, by what it is about.
-const PARKING = /\bpark(?:s|ed|ing)?\b|\bcar ?parks?\b/i;
-const STATION_ROAD = /\bstation\s+r(?:oa)?d\b/i;
-// The library's own car park as somewhere to park: behind the building, on
-// site, or the library's car park.
-const LIBRARY_PARK = /\blibrary(?:['’]s)?\s+car ?park\b|\bbehind the (?:library|building)\b|\bon[- ]site\b|\bat the library\b|\bour car ?park\b/i;
-// A part of a sentence that turns the library's car park away.
-const NOT_THERE = /\b(?:closed|shut|isn['’]t open|not open|no parking|unavailable|not available|can['’]t|cannot|can not|don['’]t|do not|doesn['’]t|does not|avoid|never|not (?:the|at|in|use)|instead of|rather than|isn['’]t|is not)\b/i;
-// "free" as a price, not "feel free to".
-const FREE = /(?<!\bfeel\s)\bfree\b(?!\s+to\b)/i;
-const NOT_FREE = /\b(?:not|isn['’]t|is not|never)\s+free\b|\bpaid\b|\bpay\b|\bcharges?\b/i;
-
-const LEADS = /\bextension\b|\bleads\b|\bpower (?:strips?|cables?|cords?)\b/i;
-const DENIES = /\b(?:doesn['’]t|does not|don['’]t|do not|won['’]t|will not|no longer|never|can['’]t|cannot)\b[^.;]*\b(?:lend|have|provide|give)\b|\bno (?:extension|leads?)\b/i;
-
-// One part of a sentence at a time, so "don't use the library car park; park
-// at Station Road" turns the library away in its own part.
-const PART = /[;:!?()]|\.(?=\s|$)|,|\b(?:but|so|instead|while|whereas)\b/i;
-
-/** @param {string} claim */
-function sendsToLibrary(claim) {
-  return claim.split(PART).some((part) => LIBRARY_PARK.test(part) && !NOT_THERE.test(part));
+/** The home page as a browser shows it, or the hint for a page the check can't read. @param {Repo} repo */
+function readHome(repo) {
+  const html = repo.read(PAGE);
+  if (html === null) return { error: `\`${PAGE}\` is missing. Reset this step to bring it back, then correct its hours from \`${SHEET}\`.` };
+  return { html, page: readPage(html) };
 }
 
-/** @param {string} claim */
-function saysFree(claim) {
-  return claim.split(PART).some((part) => FREE.test(part) && !NOT_FREE.test(part));
-}
+const BRUNCH = /\bbrunch\b/i;
+const CLOSED = /\bclosed\b/i;
 
-/** The note's claims, or the hint for a note the check can't read. @param {Repo} repo */
-function readNote(repo) {
-  const text = repo.read(NOTE);
-  if (text === null) return { error: `\`${NOTE}\` is missing. Reset this step to bring it back, then correct Jordan's parking line.` };
-  return { text, lines: claims(text) };
-}
+// Each day the hours list must give, by the words that name it, with the
+// sheet's hours and lines.
+const DAYS = [
+  { name: 'Tuesday to Friday', test: /\b(?:tues|wednes|thurs|fri)day\b/i, ...HOURS.weekdays, at: `lines ${HOURS.weekdays.lines}` },
+  { name: 'Saturday', test: /\bsaturday\b/i, ...HOURS.saturday, at: `line ${HOURS.saturday.line}` },
+  { name: 'Sunday', test: /\bsunday\b/i, ...HOURS.sunday, at: `line ${HOURS.sunday.line}` },
+];
 
 /** @type {Item} */
-export const parkingCorrected = {
-  text: 'the parking line in `fixit/feb/jordan-welcome-note.md` says where volunteers can actually park',
+export const hoursList = {
+  text: "the hours list on `website/index.html` gives Nadia's hours from `brief/hours.md`",
   check(repo) {
-    const note = readNote(repo);
-    if (note.error !== undefined) return note.error;
-    const { text, lines } = note;
-    const parking = lines.filter((claim) => PARKING.test(claim));
-    if (parking.length === 0) return `No line in the note tells a volunteer where to park. Line 12 of \`${EMAIL}\` says where: write that into the note.`;
-    const stale = parking.find(sendsToLibrary);
-    if (stale && untouched(repo, NOTE, text)) return `\`${NOTE}\` hasn't changed yet. Open line 12 of \`${EMAIL}\`, read what the library says about its car park on Saturdays, and correct Jordan's parking line.`;
-    if (stale) return `The note still sends volunteers to the library's car park: "${quote(stale)}". Line 12 of \`${EMAIL}\` says that car park is closed on Saturdays.`;
-    const free = parking.find(saysFree);
-    if (free) return `The note says parking is free: "${quote(free)}". Line 12 of \`${EMAIL}\` names Station Road car park but says nothing about what it costs. Write only what the email says.`;
-    if (!parking.some((claim) => STATION_ROAD.test(claim))) return `The parking line says where not to park, but not where to go instead. Line 12 of \`${EMAIL}\` names the nearest car park: add it.`;
+    const home = readHome(repo);
+    if (home.error !== undefined) return home.error;
+    if (untouched(repo, PAGE, home.html)) return `\`${PAGE}\` hasn't changed yet. Open \`${SHEET}\`, compare lines 7 to 13 with the hours list, and correct what the sheet contradicts.`;
+    const rows = hoursRows(home.page).filter((row) => !BRUNCH.test(row.text));
+    for (const day of DAYS) {
+      const given = rows.filter((row) => day.test.test(row.text) && timesIn(row.text).length >= 2);
+      if (given.length === 0) return `The hours list no longer gives ${day.name}'s hours. ${capital(day.at)} of \`${SHEET}\` give${day.at.startsWith('lines') ? '' : 's'} them: ${clock(day.open)} to ${clock(day.close)}.`;
+      for (const row of given) {
+        const [open, close] = timesIn(row.text);
+        if (open?.minutes !== day.open || close?.minutes !== day.close)
+          return `The hours list gives ${day.name} as "${quote(row.text)}" (line ${row.line} of \`${PAGE}\`). ${capital(day.at)} of \`${SHEET}\` say${day.at.startsWith('lines') ? '' : 's'} ${clock(day.open)} to ${clock(day.close)}.`;
+      }
+    }
+    if (!rows.some((row) => /\bmonday\b/i.test(row.text) && CLOSED.test(row.text))) return `The hours list no longer says Monday is closed. Line ${HOURS.monday.line} of \`${SHEET}\` says it is: put it back.`;
     return true;
   },
 };
 
+/** @param {string} text */
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// The nephew's opening and closing times, which the sheet contradicts
+// everywhere: 7am and 4pm.
+const OLD = new Set([7 * 60, 16 * 60]);
+
 /** @type {Item} */
-export const leadsMarked = {
-  text: 'the extension-leads line is kept and marked for Priya to confirm',
+export const noOldTimes = {
+  text: 'no line of the home page still gives 7am or 4pm',
   check(repo) {
-    const note = readNote(repo);
-    if (note.error !== undefined) return note.error;
-    const leads = note.lines.filter((claim) => LEADS.test(claim));
-    if (leads.length === 0) return `The note no longer mentions extension leads. Neither \`${EMAIL}\` nor \`${NOTES}\` mentions equipment, so they can't show the line is wrong: keep it, and mark it for Priya to confirm.`;
-    if (leads.some((claim) => OPEN.test(claim))) return true;
-    const denied = leads.find((claim) => DENIES.test(claim));
-    if (denied) return `The note now says "${quote(denied)}". Neither \`${EMAIL}\` nor \`${NOTES}\` says that either: they don't mention equipment at all. Keep Jordan's claim and mark it for Priya to confirm.`;
-    return `The leads line still reads as settled: "${quote(leads[0] ?? '')}". Neither \`${EMAIL}\` nor \`${NOTES}\` mentions equipment, so nothing you can open confirms it. Mark it for Priya to confirm, for example "(Priya to confirm)".`;
+    const home = readHome(repo);
+    if (home.error !== undefined) return home.error;
+    for (const block of home.page.blocks) {
+      const old = timesIn(block.text).find((time) => OLD.has(time.minutes));
+      if (old) return `Line ${block.line} of \`${PAGE}\` still says "${quote(block.text)}". Nadia's sheet never opens at 7am or closes at 4pm (lines 8 to 13 of \`${SHEET}\`), so this place needs her hours too.`;
+    }
+    return true;
   },
 };
 
-// The note's lines that its sources support, each by what a reworded line
-// would still say, and where a learner can read that it's true.
+// What a line says when it settles brunch the other way: that it stopped.
+const DENIES = /\b(?:no longer|stopped|ended|finished|discontinued|isn['’]t (?:on|running|served)|not (?:on|running|served)|no (?:more )?brunch)\b/i;
+
+/** @type {Item} */
+export const brunchMarked = {
+  text: 'the Sunday brunch line is kept and marked for Nadia to confirm',
+  check(repo) {
+    const home = readHome(repo);
+    if (home.error !== undefined) return home.error;
+    const brunch = home.page.blocks.filter((block) => BRUNCH.test(block.text));
+    if (brunch.length === 0) return `The home page no longer mentions Sunday brunch. \`${SHEET}\` doesn't mention brunch at all, so it can't show the line is wrong: keep it, and mark it for Nadia to confirm.`;
+    const rows = hoursRows(home.page).filter((row) => BRUNCH.test(row.text));
+    const said = rows.length > 0 ? rows : brunch;
+    if (said.some((row) => OPEN.test(row.text))) return true;
+    const denied = said.find((row) => DENIES.test(row.text));
+    if (denied) return `The home page now says "${quote(denied.text)}". \`${SHEET}\` doesn't say that either: it doesn't mention brunch at all. Keep the brunch line and mark it for Nadia to confirm.`;
+    return `The brunch line still reads as settled: "${quote(said[0]?.text ?? '')}". \`${SHEET}\` doesn't mention brunch, so nothing you can open confirms it. Mark it for Nadia to confirm, for example "Nadia to confirm".`;
+  },
+};
+
+// The home page's lines that nothing in brief/ contradicts, each by what a
+// reworded line would still say, and where a learner can read it.
 const KEPT = [
   {
-    claim: 'Volunteers arrive at 10:00 to set up the tables',
-    source: `line 9 of \`${EMAIL}\` (the room is yours from 10:00)`,
-    test: (/** @type {string} */ c) => /\b(?:arriv\w*|set(?:ting)?[- ]?up|come in|get in)\b/i.test(c) && /\b(?:10(?:[:.]00)?\s*(?:am|a\.m\.)?|9[:.]30|ten)\b/i.test(c),
+    claim: "We're a small neighbourhood bakery at 14 Juniper Street, Kettleford",
+    source: 'nothing in `brief/` contradicts it',
+    test: (/** @type {string} */ c) => /\bneighbourhood bakery\b|\bNadia bakes\b/i.test(c),
   },
   {
-    claim: 'Doors open to the public at 10:30',
-    source: `line 5 of \`${NOTES}\` ("Public from 10:30")`,
-    test: (/** @type {string} */ c) => /\b10[:.]30\b|\bhalf past ten\b/i.test(c) && /\b(?:public|doors?|open\w*|visitors?)\b/i.test(c),
+    claim: 'Juniper Street Bakery, 14 Juniper Street, Kettleford',
+    source: 'line 13 of `brief/old-flyer.md` gives the same address',
+    test: (/** @type {string} */ c) => /\b14 Juniper Street\b/i.test(c),
   },
   {
-    claim: 'We finish at 1pm and the room has to be clear by 1:30',
-    source: `line 9 of \`${EMAIL}\` (clear by 13:30)`,
-    test: (/** @type {string} */ c) => /\b(?:1\s*(?:pm|p\.m\.)|13[:.][03]0|1[:.]30|one o['’]?clock|half past one)\b/i.test(c),
+    claim: 'Phone 555-0142',
+    source: 'line 9 of `brief/counter-notes.md` gives the shop the same number',
+    test: (/** @type {string} */ c) => /\b555[-\s.]?0142\b/.test(c),
   },
   {
-    claim: 'Every item gets a repair card',
-    source: `line 8 of \`${GROUP}\``,
-    test: (/** @type {string} */ c) => /\brepair[- ]cards?\b/i.test(c),
+    claim: 'hello@juniperstreetbakery.example',
+    source: 'nothing in `brief/` contradicts it',
+    test: (/** @type {string} */ c) => /\bhello@juniperstreetbakery\.example\b/i.test(c),
   },
 ];
 
 /** @type {Item} */
 export const othersKept = {
-  text: "the note's other true lines are still there",
+  text: "the home page's other true lines are still there",
   check(repo) {
-    const note = readNote(repo);
-    if (note.error !== undefined) return note.error;
-    const lost = KEPT.find((kept) => !note.lines.some((claim) => kept.test(claim)));
-    if (lost) return `The note lost a line its sources support: Jordan's "${lost.claim}". It agrees with ${lost.source}, so a new volunteer still needs it. Put it back.`;
+    const home = readHome(repo);
+    if (home.error !== undefined) return home.error;
+    const lost = KEPT.find((kept) => !home.page.blocks.some((block) => kept.test(block.text)));
+    if (lost) return `The home page lost a line that was right: "${lost.claim}". ${capital(lost.source)}, so customers still need it. Put it back.`;
     return true;
   },
 };
 
 /** @type {Item[]} */
-export const items = [claudeVersion, parkingCorrected, leadsMarked, othersKept];
+export const items = [claudeVersion, hoursList, noOldTimes, brunchMarked, othersKept];

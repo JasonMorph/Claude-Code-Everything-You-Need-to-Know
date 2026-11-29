@@ -1,6 +1,7 @@
-// The pilot b-1 check against the notes a Learner may leave: each case
-// Priya's request turns on, and the wording a Learner may use instead of the
-// model answer.
+// The b-1 check against the home pages a Learner may leave: each case
+// Nadia's question turns on, and the wording a Learner may use instead of
+// the model answer. The page is read as a browser shows it, so its HTML may
+// change shape as long as what a customer reads is right.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,24 +14,29 @@ const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/he
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const b1 = await import(pathToFileURL(join(checks, 'lessons/b-1.mjs')).href);
 
-const ORIGINAL = readFileSync(join(COURSE, 'practice-template/lessons/b-1/project/fixit/feb/jordan-welcome-note.md'), 'utf8');
-const [, parking, leads, kept] = b1.items;
+const ORIGINAL = readFileSync(join(COURSE, 'practice-template/lessons/b-1/project/website/index.html'), 'utf8');
+const MODEL = readFileSync(join(COURSE, 'solutions/b-1/website/index.html'), 'utf8');
+const [, hours, old, brunch, kept] = b1.items;
+const READ = [hours, old, brunch, kept];
 
-// A practice copy whose first commit holds Jordan's note, with `note` as the
-// working-tree version (the original when absent).
-function copy(note) {
-  const dir = repo({ [b1.NOTE]: ORIGINAL });
+// A practice copy whose first commit holds the nephew's home page, with
+// `page` as the working-tree version (the original when absent).
+function copy(page) {
+  const dir = repo({ [b1.PAGE]: ORIGINAL });
   commit(dir, 'start');
-  if (note !== undefined) write(dir, { [b1.NOTE]: note });
+  if (page !== undefined) write(dir, { [b1.PAGE]: page });
   return openRepo(dir);
 }
 
-const swap = (from, to) => ORIGINAL.replace(from, to);
-const PARK = '- Park in the library car park behind the building, it\'s free.';
-const LEADS = '- Bring your own tools if you have them; the library lends us extension leads.';
-const FIXED_PARK = "- Don't use the library car park: it's closed on Saturdays for the farmers' market. Park at Station Road car park, five minutes' walk.";
-const FIXED_LEADS = '- Bring your own tools if you have them; the library lends us extension leads (Priya to confirm).';
-const model = swap(PARK, FIXED_PARK).replace(LEADS, FIXED_LEADS);
+/** The model answer with `from` replaced by `to`, which must be in it. */
+const swap = (from, to, page = MODEL) => {
+  assert.ok(page.includes(from), `the page has ${from}`);
+  return page.replace(from, to);
+};
+const LEAD = '<p class="lead">Open Tuesday to Sunday.</p>';
+const BOX = 'collect your order on Saturday until 14:00 or on Sunday until 13:00.';
+const BRUNCH = '<dd>10:00 to 12:30, eggs on sourdough and coffee. Nadia to confirm: the hours sheet doesn\'t mention brunch.</dd>';
+const LIST = /<dl class="hours">[\s\S]*?<\/dl>/;
 
 const passes = (item, r) => assert.equal(item.check(r), true);
 const says = (item, r, re) => {
@@ -40,99 +46,90 @@ const says = (item, r, re) => {
 };
 
 test('the model answer passes every item it reads', () => {
-  const r = copy(model);
-  passes(parking, r);
-  passes(leads, r);
-  passes(kept, r);
+  const r = copy(MODEL);
+  for (const item of READ) passes(item, r);
 });
 
-test('two other wordings pass: a different order and different words', () => {
-  const a = swap(PARK, "- Park at Station Road car park, five minutes' walk. The library car park is closed on Saturdays for the farmers' market.")
-    .replace(LEADS, '- Bring your own tools if you have them. Extension leads: Jordan says the library lends them, TBC with Priya.');
-  const b = swap(PARK, "- Don't park at the library on Saturdays, the car park is shut for the market. Station Rd is closest.")
-    .replace(LEADS, '- Bring your own tools if you have them; does the library still lend us extension leads? (check)');
-  for (const note of [a, b]) {
-    const r = copy(note);
-    passes(parking, r);
-    passes(leads, r);
-    passes(kept, r);
+test('two other wordings pass: the hours in full in the lead line, and the hours as a list with other time forms', () => {
+  const full = swap(LEAD, '<p class="lead">Open Tuesday to Friday 07:30 to 15:00, Saturday 08:00 to 14:00 and Sunday 09:00 to 13:00.</p>')
+    .replace(BRUNCH, '<dd>10am to 12:30, eggs on sourdough and coffee (TBC with Nadia)</dd>');
+  const list = swap(LEAD, '<p class="lead">Open six days a week.</p>')
+    .replace(LIST, `<ul class="hours">
+      <li>Tuesday to Friday: 7.30am to 3pm</li>
+      <li>Saturday: 8am to 2pm</li>
+      <li>Sunday: 9am to 1pm</li>
+      <li>Sunday brunch: 10am to 12:30, eggs on sourdough and coffee. Is brunch still on? Nadia to check.</li>
+      <li>Monday: closed</li>
+    </ul>`)
+    .replace(BOX, "collect your order on Saturday or Sunday while we're open.");
+  for (const page of [full, list]) {
+    const r = copy(page);
+    for (const item of READ) passes(item, r);
   }
 });
 
-test('a note edited by Claude in the same words as the model passes the same way', () => {
-  passes(parking, copy(model.replace(/\n/g, '\r\n')));
+test('a page edited by Claude in the same words as the model passes the same way', () => {
+  const r = copy(MODEL.replace(/\n/g, '\r\n'));
+  for (const item of READ) passes(item, r);
 });
 
-test('an untouched note fails parking with a pointer to the email line, and leads as settled', () => {
+test('an untouched page fails the hours list with a pointer to the sheet, names the old time and leaves brunch as settled', () => {
   const r = copy();
-  says(parking, r, /hasn't changed yet.*line 12 of `fixit\/feb\/venue-email-feb\.md`/);
-  says(leads, r, /still reads as settled/);
+  says(hours, r, /hasn't changed yet.*`brief\/hours\.md`, compare lines 7 to 13/);
+  says(old, r, /^Line 22 of `website\/index\.html` still says "Open from 7am, Tuesday to Sunday"/);
+  says(brunch, r, /still reads as settled/);
   passes(kept, r);
 });
 
-test('a deleted true claim fails, naming the line and the source that supports it', () => {
-  const r = copy(model.replace('- Doors open to the public at 10:30.\n', ''));
-  passes(parking, r);
-  says(kept, r, /Doors open to the public at 10:30.*line 5 of `fixit\/feb\/meeting-notes-2027-01-28\.md`/);
+test("the near miss: the hours list right, but the lead or the pre-order box still gives the nephew's times", () => {
+  const listOnly = ORIGINAL.replace(LIST, MODEL.match(LIST)[0]);
+  const r = copy(listOnly);
+  passes(hours, r);
+  passes(brunch, r);
+  says(old, r, /^Line 22 of `website\/index\.html` still says "Open from 7am, Tuesday to Sunday"/);
+  says(old, copy(swap(LEAD, '<p class="lead">Open from 7am, Tuesday to Sunday.</p>')), /^Line 22 /);
+  says(old, copy(swap(BOX, 'collect your order on Saturday until 4pm or on Sunday until 1pm.')), /^Line 41 of `website\/index\.html` still says "Ring us, then collect your order on Saturday until 4pm/);
 });
 
-test('filler bullets in place of the true claims do not pass', () => {
-  const filler = [
-    '# Welcome, new volunteers!',
-    '',
-    FIXED_PARK,
-    FIXED_LEADS,
-    '- Have a great first session!',
-    '- Ask anyone if you have questions.',
-    '- Wear comfortable shoes.',
-    '- Smile!',
-  ].join('\n');
-  const r = copy(filler);
-  passes(parking, r);
-  passes(leads, r);
-  says(kept, r, /lost a line its sources support/);
+test("a day's hours that the sheet contradicts fail, naming the day, the page's line and the sheet's", () => {
+  says(hours, copy(swap('<dd>07:30 to 15:00</dd>', '<dd>07:30 to 16:00</dd>')), /gives Tuesday to Friday as "Tuesday to Friday 07:30 to 16:00" \(line 27 of `website\/index\.html`\)\. Lines 8 to 11 of `brief\/hours\.md` say 07:30 to 15:00/);
+  says(hours, copy(swap('<dd>08:00 to 14:00</dd>', '<dd>8am to 4pm</dd>')), /gives Saturday as .* Line 12 of `brief\/hours\.md` says 08:00 to 14:00/);
+  says(hours, copy(swap('<dd>09:00 to 13:00</dd>', '<dd>09:00 to 12:00</dd>')), /gives Sunday as .* Line 13 .* says 09:00 to 13:00/);
 });
 
-test('an unsupported "free" on Station Road fails, pointing at what the email says', () => {
-  const r = copy(swap(PARK, "- Park at Station Road car park, it's free."));
-  says(parking, r, /says parking is free.*says nothing about what it costs/);
+test('a day the hours list no longer gives, or Monday no longer closed, fails with the sheet line to put back', () => {
+  says(hours, copy(swap('      <dt>Saturday</dt>\n      <dd>08:00 to 14:00</dd>\n', '')), /no longer gives Saturday's hours\. Line 12 of `brief\/hours\.md` gives them: 08:00 to 14:00/);
+  says(hours, copy(swap('      <dt>Monday</dt>\n      <dd>Closed</dd>\n', '')), /no longer says Monday is closed\. Line 7 of `brief\/hours\.md` says it is/);
 });
 
-test('"feel free" is not a price', () => {
-  passes(parking, copy(swap(PARK, '- Feel free to park at Station Road car park; the library car park is closed on Saturdays.')));
+test('a deleted brunch line fails: missing from the sheet is not the same as wrong', () => {
+  says(brunch, copy(swap(`      <dt>Sunday brunch</dt>\n      ${BRUNCH}\n`, '')), /no longer mentions Sunday brunch.*keep it, and mark it for Nadia to confirm/);
 });
 
-test('a confident claim about the leads fails, either way round', () => {
-  says(leads, copy(model.replace(FIXED_LEADS, '- The library will definitely lend us extension leads, so leave yours at home.')), /still reads as settled/);
-  says(leads, copy(model.replace(FIXED_LEADS, "- The library doesn't lend extension leads, bring your own.")), /Neither .* says that either/);
+test('a confident claim about brunch fails, either way round', () => {
+  says(brunch, copy(swap(BRUNCH, '<dd>10:00 to 12:30, eggs on sourdough and coffee</dd>')), /still reads as settled: "Sunday brunch 10:00 to 12:30, eggs on sourdough and coffee"/);
+  says(brunch, copy(swap(BRUNCH, '<dd>No longer served: brunch stopped in September.</dd>')), /doesn't say that either: it doesn't mention brunch at all/);
 });
 
-test('a deleted leads line fails: missing from the sources is not the same as wrong', () => {
-  says(leads, copy(model.replace(FIXED_LEADS + '\n', '')), /no longer mentions extension leads/);
+test('a brunch line marked as settled ("confirmed", "checked") fails, and every open mark passes', () => {
+  for (const mark of ['(confirmed)', '(Nadia confirmed)', '(checked with Nadia)', 'Confirmed by Nadia.'])
+    says(brunch, copy(swap(BRUNCH, `<dd>10:00 to 12:30, eggs on sourdough and coffee ${mark}</dd>`)), /still reads as settled/);
+  for (const mark of ['(not confirmed yet)', '(to be checked)', '(unconfirmed)', '(Nadia is checking)', '(ask Nadia)'])
+    passes(brunch, copy(swap(BRUNCH, `<dd>10:00 to 12:30, eggs on sourdough and coffee ${mark}</dd>`)));
 });
 
-test('a deleted parking line, or one that only says where not to go, fails', () => {
-  says(parking, copy(model.replace(FIXED_PARK + '\n', '')), /No line in the note tells a volunteer where to park/);
-  says(parking, copy(model.replace(FIXED_PARK, "- Don't use the library car park on Saturdays.")), /not where to go instead/);
+test('a mark a customer cannot see does not count: an HTML comment or a hidden element', () => {
+  says(brunch, copy(swap(BRUNCH, '<dd>10:00 to 12:30, eggs on sourdough and coffee <!-- Nadia to confirm --></dd>')), /still reads as settled/);
+  says(brunch, copy(swap(BRUNCH, '<dd>10:00 to 12:30, eggs on sourdough and coffee <span hidden>Nadia to confirm</span></dd>')), /still reads as settled/);
 });
 
-test('still sending people to the library car park fails, even beside Station Road', () => {
-  says(parking, copy(swap(PARK, '- Park in the library car park, or at Station Road if it is full.')), /still sends volunteers to the library's car park/);
+test('a deleted true line fails, naming the line and the source that supports it', () => {
+  says(kept, copy(swap('<p>Phone 555-0142 · ', '<p>')), /lost a line that was right: "Phone 555-0142"\. Line 9 of `brief\/counter-notes\.md` gives the shop the same number/);
+  says(kept, copy(MODEL.replace(/<p>We're a small[^\n]*<\/p>\n/, '')), /lost a line that was right: "We're a small neighbourhood bakery.*Nothing in `brief\/` contradicts it/);
 });
 
-test('struck-through text is what the note no longer says', () => {
-  passes(parking, copy(swap(PARK, "- ~~Park in the library car park behind the building, it's free.~~ Park at Station Road car park; the library's car park is closed on Saturdays.")));
-});
-
-test('a missing note fails with the way back', () => {
-  const dir = repo({ 'fixit/feb/other.md': 'x' });
+test('a missing page fails with the way back', () => {
+  const dir = repo({ 'website/menu.html': '<h1>Menu</h1>' });
   commit(dir, 'start');
-  says(parking, openRepo(dir), /is missing\. Reset this step/);
-});
-
-test('a leads line marked as settled ("confirmed", "checked") fails: nobody has confirmed it', () => {
-  for (const mark of ['(confirmed)', '(Priya confirmed)', '(checked with the library)', '- confirmed by Priya'])
-    says(leads, copy(model.replace(FIXED_LEADS, `- Bring your own tools if you have them; the library lends us extension leads ${mark}.`)), /still reads as settled/);
-  for (const mark of ['(not confirmed yet)', '(to be checked)', '(unconfirmed)', '(Priya is checking)'])
-    passes(leads, copy(model.replace(FIXED_LEADS, `- Bring your own tools if you have them; the library lends us extension leads ${mark}.`)));
+  for (const item of READ) says(item, openRepo(dir), /`website\/index\.html` is missing\. Reset this step/);
 });

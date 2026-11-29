@@ -8,9 +8,9 @@ By the end of this lesson you can tell the shell from Claude and start Claude Co
 
 ## The job
 
-> **Priya (lead volunteer):** Two new volunteers start on Saturday. Jordan wrote them a welcome note last year. Can you check it against what the library actually sent us before I forward it? Last spring someone parked in the market and got a ticket.
+> **Nadia (owner, Juniper Street Bakery), Tuesday 22 September:** Before I show anyone the website, is it still true? We changed our hours in September.
 
-Jordan's note is `fixit/feb/jordan-welcome-note.md`, six short lines. The library's booking email is `fixit/feb/venue-email-feb.md`, and the group's January meeting notes are `fixit/feb/meeting-notes-2027-01-28.md`.
+Nadia's nephew built the bakery's website last year: four pages in `website/`, the home page `website/index.html` among them. Nadia's hours sheet, from 24 August, is `brief/hours.md`, beside the other things she sent in `brief/`.
 
 ## You need
 
@@ -52,35 +52,36 @@ Treat its answer as you would a new colleague's: before you act on it, open the 
    When you want one shell command without leaving Claude, start the line with `!`. This one, `ls`, lists what is in a folder:
 
    ```bash
-   !ls fixit/feb
+   !ls website
    ```
 
    The line goes to the shell, not to Claude, and its output is added to the conversation. Without the `!`, the same words would go to Claude as a message. On your own computer Claude then answers that output, and the answer costs the same as a normal prompt.
 4. **Find a command, and see who you are signed in as.** Commands start with `/`. When you don't know a command's name, type `/help`: it lists the commands you can type, with what each one does. You can also type `/` in the input on its own and read the list above it, then type the first letters of a name to filter it, as in `/st` for `/status`. On your own computer that list also holds your skills and the commands your plugins add.
 
    Now type `/status`. The **Status** tab lists the version, the model and the account you signed in with. The account decides which models and features a session can use: when a colleague's Claude does something yours won't, compare accounts first. Press `Esc` to close it.
-5. **Ask, stop and ask again.** Ask `what's in the fixit folder, and what is each file for?` While Claude is still answering, press `Esc`: Claude stops and waits for your next instruction, and keeps the work done so far. Press `Esc` whenever Claude heads the wrong way, then say what you want instead. Send the question again and let it finish. Now ask the question Priya cares about: `when can volunteers get into the library on 13 February, and where should they park? Cite the file and line.`
-6. **Open the line yourself.** Open `fixit/feb/venue-email-feb.md` in the files tab and read the lines Claude cited. This time Claude was right, and now you know it from the email, not from Claude.
-7. **Read Jordan's note.** Open `fixit/feb/jordan-welcome-note.md` and read its six lines.
+5. **Ask, stop and ask again.** Ask `what's in this folder, and what is each file for?` While Claude is still answering, press `Esc`: Claude stops and waits for your next instruction, and keeps the work done so far. Press `Esc` whenever Claude heads the wrong way, then say what you want instead. Send the question again and let it finish. Now ask about the hours Nadia changed: `what hours does Nadia's hours sheet give for each day? Cite the file and line.`
+6. **Open the line yourself.** Open `brief/hours.md` in the files tab and read the lines Claude cited. This time Claude was right, and now you know it from Nadia's sheet, not from Claude.
+7. **Look at the home page.** A web page is for reading in a browser, as a customer reads it, so you check what it says there. Ask Claude `show me the home page`: it starts the website's preview, and the page opens in the **Preview** tab, beside the files tab. Read the line under the heading, the opening hours and the weekend pre-orders box.
 
 ## Your turn
 
-1. In your own words, ask Claude to check each line of Jordan's note against the library's email and the meeting notes, with the file and line for each verdict. Don't ask it to change the note yet. For example: `check each line of @fixit/feb/jordan-welcome-note.md against the library's email and the January meeting notes. For each one say whether the sources agree, and give the file and line.` Typing `@` before a path includes that file in your prompt, without waiting for Claude to find and read it.
-2. Open each line Claude cites for a claim it says the sources contradict, and read it yourself. Decide from the email, not from Claude's verdict. Correct what the evidence contradicts, and mark what it doesn't cover for someone who can confirm it.
-3. Optional: tell Claude exactly what to change: the parking line, from the library's email, and a mark on the extension-leads line for Priya to confirm. Name the line and what it should say, and what to leave as it is. Skip this step if you'd rather edit the note yourself in the files tab.
-4. Make sure the note sends volunteers to the right car park, marks the extension-leads line for Priya to confirm, and keeps the other lines. Edit the note in the files tab, or read what Claude changed. Either way, read the result. Say only what the email says: where to park, and why not the library.
-5. End the session with `/exit`. Your corrected note stays in the files.
+1. In your own words, ask Claude to check every time the home page gives against Nadia's hours sheet, with the file and line for each verdict. Don't ask it to change the page yet. For example: `check every time and day on website/index.html against @brief/hours.md. For each one say whether the sheet agrees, and give the file and line.` Typing `@` before a path includes that file in your prompt, without waiting for Claude to find and read it.
+2. Open each line Claude cites for a time it says the sheet contradicts, and read it yourself. Decide from the sheet, not from Claude's verdict. Correct what the evidence contradicts, and mark what it doesn't cover for someone who can confirm it.
+3. Optional: tell Claude exactly what to change: every place the home page gives a time, from the hours sheet, and a mark on the brunch line for Nadia to confirm. Name the page, every place it gives a time, and what to leave as it is. Skip this step if you'd rather edit the page yourself in the files tab.
+4. Make sure the home page gives Nadia's hours everywhere it states a time, marks the brunch line for Nadia to confirm, and keeps the other lines. Read the page in the Preview tab, and ask Claude to change what's still wrong. Either way, read the result. Change only what the sheet contradicts: the times, and nothing else on the page.
+5. End the session with `/exit`. Your corrected page stays in the files.
 
 ## Check
 
-The Lesson's check reads four things:
+The Lesson's check reads five things:
 
 - `claude --version` prints a Claude Code version
-- the parking line in `fixit/feb/jordan-welcome-note.md` says where volunteers can actually park
-- the extension-leads line is kept and marked for Priya to confirm
-- the note's other true lines are still there
+- the hours list on `website/index.html` gives Nadia's hours from `brief/hours.md`
+- no line of the home page still gives 7am or 4pm
+- the Sunday brunch line is kept and marked for Nadia to confirm
+- the home page's other true lines are still there
 
-What only you can judge: would a new volunteer who has never been to the library know where to park from your parking line alone?
+What only you can judge: would a customer who reads only the home page know when the shop is open on every day of the week?
 
 ## On your own computer
 
@@ -88,9 +89,10 @@ Everything above ran in Questerm's practice workspace, with Claude's replies wri
 
 1. **Open a terminal.** macOS: Terminal (in Applications, Utilities). Windows: PowerShell. Linux: your terminal app. New to terminals? Anthropic's [terminal guide for new users](https://code.claude.com/docs/en/terminal-guide) walks through it.
 2. **Install**, as in step 2. To move to the latest version later, run `claude update`; a native install also updates itself in the background. In the Windows Command Prompt, where the prompt doesn't start with `PS`, type `curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd` instead. The installer shows no progress bar while it downloads. If you'd rather not use a terminal at all, the Claude **Desktop app** (macOS, Windows) has Claude Code in its **Code** tab.
-3. **Make a practice folder** with two or three documents you want to check against each other, and move into it: `cd` followed by the folder's path. Don't start Claude in your home folder; trust there isn't remembered.
+3. **Make a practice folder** with a page or two and the documents they should agree with, and move into it: `cd` followed by the folder's path. Don't start Claude in your home folder; trust there isn't remembered.
 4. **Start Claude:** `claude`. The first time, it opens your browser to sign in. Then the trust dialog appears; trust a folder you made.
 5. Ask a question about your documents with "cite the file and line", and open what it cites.
+6. To read a page as a visitor does, open its file in your browser. When the project has a preview command, as the bakery's `npm run preview` is, Claude can start it and give you the address to open, such as `http://localhost:8080`.
 
 ## Technical detail
 
