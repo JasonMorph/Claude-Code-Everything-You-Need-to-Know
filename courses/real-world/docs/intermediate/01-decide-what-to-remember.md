@@ -78,7 +78,7 @@ The Lesson's check reads three things:
 - the scoped rule for the request handlers has `paths:` that match `api/**`, and loads when a session works on `api/orders.js`
 - `menu.json` gives the paper bag at 10 pence and the cake box at 20 as extras, and `test/order-total.test.js` passes with a test that the two come to 30
 
-A rule for the handlers in `api/CLAUDE.md` passes too: Claude Code also loads it only for work in `api/`.
+A rule for the handlers in `api/CLAUDE.md` passes too: Claude Code loads it only once Claude reads, writes or edits a file in `api/`, and a `Loaded` line in the terminal shows it loading. It isn't listed under **Memory files** in `/context all`.
 
 What only you can judge: could Sam read `CLAUDE.md` in a minute and know why each line is there?
 
