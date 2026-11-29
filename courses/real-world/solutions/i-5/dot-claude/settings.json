@@ -1,16 +1,23 @@
 {
   "permissions": {
-    "allow": [
-      "Bash(npm test)"
-    ],
-    "ask": [
-      "Bash(git push *)"
-    ],
     "deny": [
       "Read(./.env)",
-      "Read(./.env.*)",
-      "Edit(./secrets/**)"
+      "Edit(./.env)",
+      "mcp__till__issue_refund",
+      "Edit(./package-lock.json)"
+    ],
+    "ask": [
+      "Bash(npm install)",
+      "Bash(npm install *)"
+    ],
+    "allow": [
+      "Bash(npm test)",
+      "mcp__till__get_stock",
+      "mcp__till__get_sales"
     ]
+  },
+  "sandbox": {
+    "enabled": true
   },
   "hooks": {
     "PreToolUse": [
@@ -19,8 +26,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/protect-files.sh",
-            "args": [],
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/no-private-numbers.sh",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-files.sh",
             "onFailure": "block"
           }
         ]
@@ -31,8 +47,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/test-gate.sh",
-            "args": []
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/test-gate.sh"
           }
         ]
       }
