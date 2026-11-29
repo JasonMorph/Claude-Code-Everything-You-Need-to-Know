@@ -100,7 +100,7 @@ test('the start is as lessons.md gives it, and every hint cites its lines', () =
   assert.notEqual(run.status, 0);
   assert.match(run.stdout, /TypeError.*Cannot read properties of undefined \(reading 'taken'\)/);
   assert.match(run.stdout, /at slotsFor \(.*api\/slots\.js:11:/);
-  assert.match(run.stdout, /# fail 1\n/);
+  assert.match(run.stdout, /^ℹ fail 1$/m);
   const slots = START[SLOTS].split('\n');
   assert.match(slots[9], /rows\.find\(\(r\) => r\.time === order\.pickup\.slot\)/);
   assert.match(slots[28], /await readData\(dataDir, 'orders\.json'\)/);

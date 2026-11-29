@@ -29,7 +29,7 @@ In Questerm, Claude's words are written in advance. Changing the model or effort
 
 ## Worked example
 
-1. **Decide first, then see what you're running.** Sam's Claude blamed a missing `await` for the crash, but its answer never mentions the orders the slot list crashed on. Decide what you change first. Then start a session in the `juniper-bakery` folder:
+1. **Decide first, then see what you're running.** Sam's Claude blamed a missing await for the crash, but its answer never mentions the orders the slot list crashed on. Decide what you change first. Then start a session in the `juniper-bakery` folder:
 
    ```bash
    claude
