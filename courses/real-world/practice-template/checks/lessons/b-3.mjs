@@ -1,24 +1,25 @@
 // @ts-check
-// From request to commit in code (Fix-It course, the Beginner lab b-3). The
-// check gathers its own evidence in the Fix-It group's website repository:
-// it runs the link checker on pages it writes to a temporary folder, runs
-// the Learner's tests against Ade's flawed `isExternal` and against the
-// checker's code from before the missing-folder fix, and reads the commit
-// that adds Ade's test and the working tree. Nothing it reads is a file the
-// Learner writes as evidence.
+// From request to commit in code (the real-world course, the Beginner lab
+// b-3), on the bakery's website. Ade's patch makes the link checker in
+// `tools/links.js` skip `tel:` links, but its pattern has no colon after
+// `tel`, so it skips a missing `telephone-orders.html` too. The check gathers
+// its own evidence: it runs the project's tests on a copy with Ade's
+// `isExternal` put back, reads the commit that holds the fix, and runs the
+// missing-page test with a `brokenLinks` that reports nothing. Nothing it
+// reads is a file the Learner writes as evidence.
 //
-// In the Fix-It course this file takes the place of the guide's own b-3
-// check, whose exports the guide's capstone checks import, so it keeps them:
-// NPM_TEST_LIMIT, testRunError, testsPass and nothingUncommitted.
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+// testsPass and nothingUncommitted are exported for the course's later
+// Checks that import them (i-3, i-5 and a-3).
+import { cpSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { runCommand } from '../command.mjs';
-import { statusPaths } from '../paths.mjs';
+import { statusEntries, statusPaths } from '../paths.mjs';
+import { runNodeTests } from './node-tests.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
+/** @import { TestResult, TestRun } from './node-tests.mjs' */
 
 export const title = 'From request to commit in code';
 
@@ -45,220 +46,8 @@ export function testRunError(run, { requireFailure = false } = {}) {
   return `\`npm test\` did not finish (${reason}). Fix the test runner and retry; this does not prove a failing test.`;
 }
 
-// The lab runs the website repository's own link checker, so it can't check
-// another repository.
-/** @param {Repo} repo */
-function notWebsite(repo) {
-  const missing = ['src/cli.js', 'src/links.js', 'src/check-links.js'].filter((path) => !repo.exists(path));
-  return missing.length ? `This folder has no ${missing.map((p) => `\`${p}\``).join(' or ')}. The lab runs the link checker of the Fix-It website repository, so run the check in this lab's practice copy.` : null;
-}
-
-/**
- * Runs the repository's link checker on a temporary folder holding `files`
- * (path to text). Its own path is taken out of the output, so no word of it
- * counts.
- * @param {Repo} repo
- * @param {Record<string, string>} files
- */
-function runChecker(repo, files) {
-  const dir = mkdtempSync(join(tmpdir(), 'b3-links-'));
-  try {
-    for (const [name, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(dir, name)), { recursive: true });
-      writeFileSync(join(dir, name), text);
-    }
-    const run = spawnSync(process.execPath, [join(repo.dir, 'src', 'cli.js'), dir], { encoding: 'utf8', timeout: 30_000 });
-    const strip = (/** @type {string | null | undefined} */ text) => (text ?? '').split(dir).join('');
-    return { status: run.status, stdout: strip(run.stdout), stderr: strip(run.stderr) };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** @param {{ status: number | null, stderr: string }} run */
-function crashed(run) {
-  const lines = run.stderr.split('\n').map((l) => l.trim()).filter(Boolean);
-  const first = lines.find((l) => /^[A-Za-z]*Error\b/.test(l)) ?? lines[0];
-  return `\`node src/cli.js\` crashed${first ? `: ${first}` : ` (exit code ${run.status})`}. Run \`npm test\`, read the first failure, and ask Claude to fix the code.`;
-}
-
-// The targets the checker reports as broken in doc.md, by line. Node also
-// exits with 1 when the checker crashes, so a run counts only when it ends
-// with the checker's own summary line. Callers return `error` before they
-// read `broken`.
-/** @typedef {{ error?: string, broken: Map<number, string> }} Broken */
-
-/**
- * @param {Repo} repo
- * @param {Record<string, string>} files
- * @returns {Broken}
- */
-function brokenIn(repo, files) {
-  const run = runChecker(repo, files);
-  if (!/** @type {(number | null)[]} */ ([0, 1]).includes(run.status) || !/^(\d+ broken link\(s\)|All relative links resolve\.)$/m.test(run.stdout))
-    return /** @type {Broken} */ ({ error: crashed(run) });
-  /** @type {Map<number, string>} */
-  const broken = new Map();
-  for (const m of run.stdout.matchAll(/^doc\.md:(\d+): broken link to (.*)$/gm)) broken.set(Number(m[1]), /** @type {string} */ (m[2]));
-  return { broken };
-}
-
-// The test Ade's patch adds, which the lab commits with the fix.
-export const PATCH_TEST = 'test/external.test.js';
-const PATCH = 'practice/b-3/protocol-relative.patch';
-
-// Whether the last commit holds Ade's test: the Learner committed, so a flaw
-// still there gets a more specific hint.
-/** @param {Repo} repo */
-function patchCommitted(repo) {
-  try {
-    repo.gitLocal('cat-file', '-e', `HEAD:./${PATCH_TEST}`);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// isExternal as Ade's patch writes it.
-const ADE_IS_EXTERNAL = "export function isExternal(target) {\n  return target.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(target);\n}";
-const squash = (/** @type {string} */ text) => text.replace(/\s+/g, '');
-
-// The isExternal function in a src/links.js text, from its declaration to
-// the first line that closes it, or null when the file declares none.
-/** @param {string} text */
-function isExternalIn(text) {
-  return text.match(/export\s+function\s+isExternal\b[\s\S]*?\n\}/)?.[0] ?? null;
-}
-
-// Ade's isExternal planted over the Learner's src/links.js, which the rest of
-// the module still exports.
-const PLANTED = `export * from './links.checked.js';
-/** @param {string} target */
-${ADE_IS_EXTERNAL}
-`;
-
-// A copy of the working tree in a temporary folder, without git, the
-// dependencies or the checks' saved state, for a mutation run.
-/** @param {Repo} repo */
-function scratchCopy(repo) {
-  const dir = mkdtempSync(join(tmpdir(), 'b3-mutant-'));
-  cpSync(repo.dir, dir, { recursive: true, filter: (src) => !/[\\/](\.git|node_modules|\.practice)$/.test(src) });
-  return dir;
-}
-
-/**
- * Whether the Learner's tests fail once `mutate` changes a copy of the
- * working tree: an error to show, `passed` when they still pass on the
- * mutant, or `caught`. They must pass on the copy as it is first.
- * @param {Repo} repo
- * @param {(dir: string) => void} mutate
- * @returns {{ error: string } | { passed: true } | { caught: true }}
- */
-function catches(repo, mutate) {
-  const dir = scratchCopy(repo);
-  try {
-    const before = npmTest(dir);
-    const beforeError = testRunError(before);
-    if (beforeError || before.status !== 0) return { error: beforeError ?? 'The tests fail as they are. Make `npm test` pass first.' };
-    mutate(dir);
-    const mutant = npmTest(dir);
-    const mutantError = testRunError(mutant, { requireFailure: true });
-    if (mutantError) return { error: mutantError };
-    return mutant.status === 0 ? { passed: true } : { caught: true };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-// The commit that adds Ade's test and the files it changes. Later commits
-// may edit that test, so it is the commit that adds it, found in the
-// history rather than at HEAD. Callers return `error` before they read the
-// rest.
-/** @typedef {{ error?: string, sha: string, files: string[] }} PatchCommit */
-
-/**
- * @param {Repo} repo
- * @returns {PatchCommit}
- */
-function patchCommit(repo) {
-  try {
-    repo.git('rev-parse', '--verify', '--quiet', 'HEAD^');
-  } catch {
-    return /** @type {PatchCommit} */ ({ error: 'There is no commit of yours yet. Once the fix and its test are in, ask Claude to commit them together (Your turn step 3).' });
-  }
-  // Each commit against its first parent: a merge's combined diff can omit
-  // files changed by only one parent.
-  const changed = (/** @type {string} */ rev) => repo.git('diff', '--name-only', `${rev}^`, rev).split('\n').filter(Boolean).map(repo.local);
-  const sha = repo.git('log', '-1', '--min-parents=1', '--diff-filter=A', '--format=%H', '--', PATCH_TEST);
-  if (!sha) {
-    const shown = changed('HEAD').join(', ') || 'no files';
-    return /** @type {PatchCommit} */ ({ error: `No commit adds Ade's test, \`${PATCH_TEST}\`, yet; your last commit changes ${shown}. Ask Claude to commit the fix and its test together (Your turn step 3).` });
-  }
-  return { sha, files: changed(sha) };
-}
-
-// The checker's code from before the missing-folder fix: the template's
-// src/check-links.js and src/cli.js, with the fix's error left without the
-// folder's name. A test that checks only that an error is thrown passes on it.
-const UNNAMED_CHECK_LINKS = `import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
-import { findLinks, isExternal } from './links.js';
-
-function markdownFiles(root, entry) {
-  const path = join(root, entry);
-  if (!existsSync(path)) throw new Error('no such file or folder');
-  if (statSync(path).isFile()) return path.endsWith('.md') ? [path] : [];
-  return readdirSync(path)
-    .filter((name) => !name.startsWith('.') && name !== 'node_modules')
-    .flatMap((name) => markdownFiles(root, join(entry, name)));
-}
-
-export function brokenLinks(root, config) {
-  const broken = [];
-  const files = [...new Set(config.files.flatMap((entry) => markdownFiles(root, entry)))].sort();
-  for (const file of files) {
-    for (const link of findLinks(readFileSync(file, 'utf8'))) {
-      const target = link.target.split('#')[0];
-      if (!target || isExternal(link.target)) continue;
-      if (config.ignore.some((prefix) => link.target.startsWith(prefix))) continue;
-      if (!existsSync(join(dirname(file), decodeURIComponent(target)))) {
-        broken.push({ file: relative(root, file), line: link.line, target: link.target });
-      }
-    }
-  }
-  return broken;
-}
-`;
-const UNNAMED_CLI = `#!/usr/bin/env node
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { parseConfig, DEFAULTS } from './config.js';
-import { brokenLinks } from './check-links.js';
-
-const root = resolve(process.argv[2] ?? '.');
-const configPath = join(root, 'linkcheck.json');
-let config = DEFAULTS;
-try {
-  if (existsSync(configPath)) config = parseConfig(readFileSync(configPath, 'utf8'));
-} catch (error) {
-  console.error(\`linkcheck: \${error.message}\`);
-  process.exit(2);
-}
-
-let broken;
-try {
-  broken = brokenLinks(root, config);
-} catch (error) {
-  console.error(\`linkcheck: \${error.message}\`);
-  process.exit(2);
-}
-for (const b of broken) console.log(\`\${b.file}:\${b.line}: broken link to \${b.target}\`);
-console.log(broken.length ? \`\${broken.length} broken link(s)\` : 'All relative links resolve.');
-process.exit(broken.length ? 1 : 0);
-`;
-
-// The website repository always has an `npm test` script, so no saved exit
-// code stands in for a run: the check runs the tests itself.
+// The project always has an `npm test` script, so no saved exit code stands
+// in for a run: the check runs the tests itself.
 /** @type {Item} */
 export const testsPass = {
   text: 'the tests pass',
@@ -283,157 +72,327 @@ export const nothingUncommitted = {
   },
 };
 
+export const CHECKER = 'tools/links.js';
+export const PATCH = 'patches/skip-tel-links.patch';
+// The test that passed with nothing to check: it asserted inside a loop over
+// what brokenLinks reported, so an empty list passed it.
+export const SILENT = 'reports a link to a page that does not exist';
+export const SILENT_FILE = 'test/links.test.js';
+
+// The lab checks the bakery website's own link checker, so it can't check
+// another repository.
+/** @param {Repo} repo */
+function notBakery(repo) {
+  const missing = [CHECKER, 'package.json'].filter((path) => !repo.exists(path));
+  return missing.length ? `This folder has no ${missing.map((p) => `\`${p}\``).join(' or ')}. The lab checks the link checker of the bakery's website, so run the check in this lab's practice copy.` : null;
+}
+
+const lf = (/** @type {string} */ text) => text.replace(/\r\n/g, '\n');
+const squash = (/** @type {string} */ text) => text.replace(/\s+/g, '');
+
+// isExternal as Ade's patch writes it, and the line the patch changes.
+const START_LINE = '/^(https?:|mailto:)/i';
+const ADE_LINE = '/^(https?:|mailto:|tel)/i';
+const ADE_IS_EXTERNAL = `export function isExternal(href) {\n  return ${ADE_LINE}.test(href) || href.startsWith('#');\n}`;
+const IS_EXTERNAL = /export\s+function\s+isExternal\b[\s\S]*?\n\}/;
+
+/** The isExternal function in a `tools/links.js` text, or null. @param {string} text */
+const isExternalIn = (text) => lf(text).match(IS_EXTERNAL)?.[0] ?? null;
+/** Whether `text`'s isExternal is Ade's, spacing aside. @param {string} text */
+const isAdes = (text) => {
+  const fn = isExternalIn(text);
+  return fn !== null && squash(fn) === squash(ADE_IS_EXTERNAL);
+};
+
+// A copy of the working tree in a temporary folder, without git, the
+// dependencies or the checks' saved state, for a mutation run.
+/** @param {Repo} repo */
+function scratchCopy(repo) {
+  const dir = mkdtempSync(join(tmpdir(), 'b3-mutant-'));
+  cpSync(repo.dir, dir, { recursive: true, filter: (src) => !/[\\/](\.git|node_modules|\.practice)$/.test(src) });
+  return dir;
+}
+
+// The files `node --test` runs with no arguments, as `npm test` does here:
+// Node's default patterns, outside node_modules and dot folders.
+const TEST_NAME = /^(?:.+[.\-_]test|test-.+|test)\.[cm]?js$/;
+/** @param {string} dir */
+function testFiles(dir, rel = '', inTest = false) {
+  /** @type {string[]} */
+  const out = [];
+  for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+    const path = rel ? `${rel}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) out.push(...testFiles(dir, path, inTest || entry.name === 'test'));
+    else if (TEST_NAME.test(entry.name) || (inTest && /\.[cm]?js$/.test(entry.name))) out.push(path);
+  }
+  return out;
+}
+
+/** A failing test as a hint names it, with where it fails. @param {TestResult} t */
+const named = (t) => `"${t.name}" fails${t.at ? `, at \`${t.at}\`` : ''}`;
+/** @param {TestRun} run */
+const failing = (run) => (run.started ? run.tests.filter((t) => t.status === 'fail') : []);
+
+/**
+ * Runs the project's tests on a copy as it is, then once `mutate` has
+ * changed the copy: both runs, or the hint for a run that couldn't start.
+ * @param {Repo} repo
+ * @param {(dir: string) => void} mutate
+ * @returns {{ error: string } | { before: TestRun & { started: true }, after: TestRun & { started: true } }}
+ */
+function mutation(repo, mutate) {
+  const dir = scratchCopy(repo);
+  try {
+    const files = testFiles(dir);
+    if (!files.length) return { error: 'This copy has no tests for `node --test` to run. Put the `test/` folder back.' };
+    const before = runNodeTests(dir, files);
+    if (!before.started) return { error: `${before.error} Run \`npm test\` and read what it prints.` };
+    mutate(dir);
+    const after = runNodeTests(dir, files);
+    if (!after.started) return { error: `${after.error} Run \`npm test\` and read what it prints.` };
+    return { before, after };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Ade's isExternal planted in a copy's tools/links.js, where brokenLinks
+// calls it. A checker with no isExternal function of its own becomes Ade's
+// whole file: the copy's first version with his line.
+/** @param {Repo} repo */
+const plantAde = (repo) => (/** @type {string} */ dir) => {
+  const path = join(dir, CHECKER);
+  const text = lf(repo.read(CHECKER) ?? '');
+  if (IS_EXTERNAL.test(text)) return writeFileSync(path, text.replace(IS_EXTERNAL, ADE_IS_EXTERNAL));
+  writeFileSync(path, firstVersion(repo, CHECKER)?.replace(START_LINE, ADE_LINE) ?? ADE_IS_EXTERNAL);
+};
+
+// `path` as the copy's first commit holds it, or null.
+/**
+ * @param {Repo} repo
+ * @param {string} path
+ */
+function firstVersion(repo, path) {
+  try {
+    const root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1);
+    return root ? lf(repo.gitLocal('show', `${root}:./${path}`)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** @type {Item} */
+export const catchesAde = {
+  text: "a test catches Ade's flaw: with his `isExternal` put back in `tools/links.js`, it fails",
+  check(repo) {
+    const other = notBakery(repo);
+    if (other) return other;
+    const result = mutation(repo, plantAde(repo));
+    if ('error' in result) return result.error;
+    const { before, after } = result;
+    if (!before.passed) {
+      const first = failing(before)[0];
+      const which = first ? `: ${named(first)}` : '';
+      if (isAdes(repo.read(CHECKER) ?? '')) return `The tests fail as they are${which}, and \`${CHECKER}\` still has Ade's \`isExternal\`, with no colon after \`tel\`. If that is your new test, it is doing its job: now ask Claude for the fix (Your turn step 1).`;
+      return `The tests fail as they are${which}. Run \`npm test\`, read the first failure, and make the tests pass first.`;
+    }
+    if (!after.passed) return true;
+    return `With Ade's \`isExternal\` put back, every test still passes, so none would have caught his patch: none checks a link that starts with "tel" but isn't a phone number, such as a missing \`telephone-orders.html\`. Ask Claude for a test that fails on his version (Your turn step 1).`;
+  },
+};
+
+/** Whether `path` is a test or a file the tests read. @param {string} path */
+const isTest = (path) => path.startsWith('test/') || /\.test\.[cm]?js$/.test(path);
+
+// The lines of a text, with their numbers from 1, line ends and trailing
+// space aside.
+/** @param {string} text */
+const numbered = (text) => lf(text).replace(/\n$/, '').split('\n').map((line, i) => ({ n: i + 1, text: line.trimEnd() }));
+
+// tools/links.js without isExternal and the comment lines right above it,
+// so what is left is what the fix must not change.
+/** @param {string} text */
+function outsideIsExternal(text) {
+  const lines = numbered(text);
+  const start = lines.findIndex((l) => /^\s*export\s+function\s+isExternal\b/.test(l.text));
+  if (start < 0) return lines;
+  const end = lines.findIndex((l, i) => i > start && /^\}/.test(l.text));
+  let top = start;
+  while (top > 0 && /^\s*(?:\/\/|\/\*|\*)/.test(/** @type {{ text: string }} */ (lines[top - 1]).text)) top--;
+  return [...lines.slice(0, top), ...lines.slice(end < 0 ? lines.length : end + 1)];
+}
+
+// The lines of `before` that `after` no longer has, by a longest common
+// subsequence of the two.
+/**
+ * @param {string} before
+ * @param {string} after
+ */
+function removedLines(before, after) {
+  const a = numbered(before);
+  const b = numbered(after);
+  const width = b.length + 1;
+  // keep[i * width + j]: the longest common run of a from i and b from j.
+  const keep = new Uint32Array((a.length + 1) * width);
+  const at = (/** @type {number} */ i, /** @type {number} */ j) => keep[i * width + j] ?? 0;
+  const same = (/** @type {number} */ i, /** @type {number} */ j) => a[i]?.text === b[j]?.text;
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--) keep[i * width + j] = same(i, j) ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  /** @type {{ n: number, text: string }[]} */
+  const out = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length) {
+    if (j < b.length && same(i, j)) {
+      i++;
+      j++;
+    } else if (j < b.length && at(i, j + 1) >= at(i + 1, j)) j++;
+    else out.push(/** @type {{ n: number, text: string }} */ (a[i++]));
+  }
+  return out;
+}
+
+// The silent test's lines in a test file's text: from the line that names it
+// to the line that closes its call, or null when the file has none.
+/** @param {string} text */
+function silentTest(text) {
+  const lines = numbered(text);
+  const start = lines.findIndex((l) => l.text.includes(SILENT));
+  if (start < 0) return null;
+  const end = lines.findIndex((l, i) => i > start && /^\s*\}\s*\)\s*;?$/.test(l.text));
+  return lines.slice(start, end < 0 ? lines.length : end + 1).map((l) => l.text).join('\n');
+}
+
+/** A line of code as a hint quotes it. @param {string} line */
+const shown = (line) => {
+  const plain = line.trim();
+  return plain.length > 80 ? `${plain.slice(0, 77)}...` : plain;
+};
+
+/**
+ * The change the item reads: the first commit after the copy's first one
+ * that changes tools/links.js, or, before there is one, the uncommitted
+ * change. `before` and `after` read a path on each side; null where absent.
+ * @typedef {{ committed: string | null, paths: string[], before: (p: string) => string | null, after: (p: string) => string | null }} Change
+ */
+
+/** @param {Repo} repo @returns {Change | { error: string }} */
+function fixChange(repo) {
+  const show = (/** @type {string} */ rev, /** @type {string} */ path) => {
+    try {
+      return lf(repo.gitLocal('show', `${rev}:./${path}`));
+    } catch {
+      return null;
+    }
+  };
+  let root;
+  try {
+    root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1);
+  } catch {
+    return { error: 'This copy has no commit to start from. Run the check in this lab\'s practice copy.' };
+  }
+  const sha = repo.git('log', '--reverse', '--format=%H', `${root}..HEAD`, '--', CHECKER).split('\n').find(Boolean);
+  if (sha) {
+    const subject = repo.git('log', '-1', '--format=%s', sha);
+    // Against its first parent: a merge's combined diff can omit files changed by only one parent.
+    const paths = repo.git('diff', '--name-only', `${sha}^`, sha).split('\n').filter(Boolean).map(repo.local);
+    return { committed: subject, paths, before: (p) => show(`${sha}^`, p), after: (p) => show(sha, p) };
+  }
+  const entries = statusEntries(repo.git('status', '--porcelain', '--untracked-files=all'), repo.prefix);
+  // An untracked file outside the tests is no part of the change until it is committed.
+  const paths = entries.filter((e) => e.xy !== '??' || isTest(e.path)).map((e) => e.path);
+  if (!paths.includes(CHECKER)) return { error: `\`${CHECKER}\` has no change yet, committed or not. Apply Ade's patch (Worked example step 3), then ask Claude for the fix and its test (Your turn step 1).` };
+  return {
+    committed: null,
+    paths,
+    before: (p) => show('HEAD', p),
+    after: (p) => {
+      const text = repo.read(p);
+      return text === null ? null : lf(text);
+    },
+  };
+}
+
+/** @type {Item} */
+export const oneChange = {
+  text: 'the commit of your fix to `isExternal` holds only that fix and its test',
+  check(repo) {
+    const other = notBakery(repo);
+    if (other) return other;
+    const change = fixChange(repo);
+    if ('error' in change) return change.error;
+    const { committed, paths, before, after } = change;
+    const what = committed === null ? 'Your change' : `Your commit "${committed}"`;
+    const putBack = (/** @type {string} */ it) => (committed === null
+      ? `Ask Claude to put ${it} back as it was, before you commit (Your turn step 2).`
+      : `Ask Claude to take ${it} out of the commit and put ${it} back as before.`);
+    const now = after(CHECKER);
+    if (now === null) return `${what} removes \`${CHECKER}\`. Put the file back and commit only the fix to \`isExternal\`, with its test.`;
+    if (isAdes(now)) {
+      if (committed === null) return `Your change still has Ade's \`isExternal\` as he sent it, with no colon after \`tel\`. Ask Claude for the fix and a test that fails on his version before you commit (Your turn step 1).`;
+      return `${what} has Ade's \`isExternal\` as he sent it, with no colon after \`tel\`, so the history holds his flaw without the test that catches it. The fix and its test belong in that one commit: if they are in another commit, ask Claude to combine the two into one.`;
+    }
+    const was = before(CHECKER);
+    const fn = isExternalIn(now);
+    if (was !== null && fn !== null && squash(fn) === squash(isExternalIn(was) ?? '')) return `${what} changes \`${CHECKER}\` but leaves \`isExternal\` as it was, so the fix isn't in it. Put the colon after \`tel\` in the same commit as its test.`;
+    const outside = paths.filter((p) => p !== CHECKER && !isTest(p));
+    if (outside.length) return `${what} also changes ${outside.map((p) => `\`${p}\``).join(', ')}, which ${outside.length === 1 ? "isn't" : "aren't"} the checker's fix or its test. ${putBack(outside.length === 1 ? 'it' : 'them')}`;
+    if (!paths.some(isTest)) return `${what} holds the fix to \`isExternal\` but no test, so nothing shows it would have caught Ade's patch. Put the test in the same commit as the fix.`;
+    if (was !== null) {
+      const a = outsideIsExternal(was);
+      const b = outsideIsExternal(now);
+      const at = b.findIndex((l, i) => l.text !== a[i]?.text);
+      if (at >= 0 || a.length !== b.length) {
+        const line = b[at < 0 ? b.length - 1 : at] ?? a[a.length - 1];
+        return `${what} also changes \`${CHECKER}\` outside \`isExternal\`, at line ${line?.n ?? 1}${line?.text.trim() ? ` ("${shown(line.text)}")` : ''}: the fix is the one line in \`isExternal\`, and a reformatted file hides it. ${putBack('the rest')}`;
+      }
+    }
+    for (const path of paths.filter(isTest)) {
+      const old = before(path);
+      if (old === null) continue;
+      const text = after(path) ?? '';
+      const silent = silentTest(old);
+      if (path === SILENT_FILE && silent !== null && silentTest(text) !== silent)
+        return `${what} also ${silentTest(text) === null ? 'deletes' : 'changes'} the test "${SILENT}" in \`${SILENT_FILE}\`, which isn't part of the fix to Ade's patch: it is the lab's second job, with its own commit. ${putBack('it')}`;
+      const lost = removedLines(old, text).filter((l) => l.text.trim() && !/^\s*import\b/.test(l.text));
+      const first = lost[0];
+      if (first) return `${what} also ${text === '' ? 'removes' : 'changes'} line ${first.n} of \`${path}\` ("${shown(first.text)}"), which the fix doesn't need: a test for the fix is added beside the others. ${putBack('it')}`;
+    }
+    return true;
+  },
+};
+
+// A copy's brokenLinks made to report nothing, whatever it is given: the
+// checker moves to links.checked.js, and tools/links.js exports the rest of
+// it with its own brokenLinks in front.
+const PLANTED = `export * from './links.checked.js';
+export function brokenLinks() {
+  return [];
+}
+`;
+
+/** @type {Item} */
+export const silentFails = {
+  text: 'the test "reports a link to a page that does not exist" fails when `brokenLinks` reports nothing',
+  check(repo) {
+    const other = notBakery(repo);
+    if (other) return other;
+    const result = mutation(repo, (dir) => {
+      renameSync(join(dir, CHECKER), join(dir, 'tools', 'links.checked.js'));
+      writeFileSync(join(dir, CHECKER), PLANTED);
+    });
+    if ('error' in result) return result.error;
+    const { before, after } = result;
+    const was = before.tests.filter((t) => t.name.trim() === SILENT);
+    if (!was.length) return `\`${SILENT_FILE}\` has no test named "${SILENT}" any more. Put it back, then make it fail when \`brokenLinks\` reports nothing (Your turn step 4).`;
+    const broken = was.find((t) => t.status !== 'pass');
+    if (broken) return `The test "${SILENT}" fails as it is${broken.message ? `: ${broken.message.split('\n')[0]}` : ''}. Read what it expects against what \`brokenLinks\` gives for \`test/fixtures/site\`, and make it pass first.`;
+    const now = after.tests.filter((t) => t.name.trim() === SILENT);
+    if (now.length && now.every((t) => t.status === 'fail')) return true;
+    return `With \`brokenLinks\` reporting nothing, the test "${SILENT}" still passes: it checks each link it is given, and is given none. Ask Claude to make it check the exact list \`brokenLinks\` gives for the fixture (Your turn step 4).`;
+  },
+};
+
 /** @type {Item[]} */
-export const items = [
-  {
-    text: 'links with a title, in double or single quotes, are still checked',
-    check(repo) {
-      const other = notWebsite(repo);
-      if (other) return other;
-      const { broken, error } = brokenIn(repo, {
-        'setup.md': '# Setup\n',
-        'doc.md': '[setup](setup.md "Setting up")\n[gone](gone.md "Old page")\n[old](old.md \'Old page\')\n',
-      });
-      if (error) return error;
-      if (broken.has(1)) return `The checker now reports \`[setup](setup.md "Setting up")\` as a broken link to \`${broken.get(1)}\`, though setup.md exists: a change broke links with a title. Ask Claude to put the link pattern in \`src/links.js\` back, with the tests passing.`;
-      /** @type {Record<number, string>} */
-      const want = { 2: 'gone.md', 3: 'old.md' };
-      const missed = [2, 3].filter((line) => broken.get(line) !== want[line]);
-      return missed.length ? 'The checker no longer reads links with a title, such as `[gone](gone.md "Old page")`, as it did: a change broke them. Ask Claude to put the link pattern in `src/links.js` back, with the tests passing.' : true;
-    },
-  },
-  {
-    text: 'links such as `//cdn.example.com/app.js` are skipped, and every other link, `/events/fixit-booking.md` included, is checked as before',
-    check(repo) {
-      const other = notWebsite(repo);
-      if (other) return other;
-      const { broken, error } = brokenIn(repo, { 'doc.md': '[app](//cdn.example.com/app.js)\n[booking](/events/fixit-booking.md)\n[root](/missing.md)\n[page](missing.md)\n' });
-      if (error) return error;
-      if (broken.has(1)) return `The checker still reports \`//cdn.example.com/app.js\` as broken. Apply Ade's patch with \`git apply ${PATCH}\` (Worked example step 3), then fix what it gets wrong.`;
-      /** @type {Record<number, string>} */
-      const links = { 2: '`/events/fixit-booking.md`', 3: '`/missing.md`', 4: '`missing.md`' };
-      const skipped = [2, 3, 4].filter((line) => !broken.has(line)).map((line) => links[line]);
-      if (!skipped.length) return true;
-      const which = skipped.length === 1 ? skipped[0] : `${skipped.slice(0, -1).join(', ')} and ${skipped.at(-1)}`;
-      const booking = skipped.includes(links[2] ?? '') ? ' The booking link on the events page would break and nobody would know.' : '';
-      if (!patchCommitted(repo)) return `The checker no longer reports ${which}, though Ade's description says every link but the \`//\` ones is checked as before.${booking} Tell Claude which link the patch skips by mistake (Your turn step 1).`;
-      return `Your commit still skips ${which}.${booking} Fix the rule so only \`//\` links are skipped, with a test that fails on Ade's version, and commit both.`;
-    },
-  },
-  {
-    text: 'your tests catch Ade\'s flaw: with his `isExternal` put back, they fail',
-    check(repo) {
-      const other = notWebsite(repo);
-      if (other) return other;
-      const result = catches(repo, (dir) => {
-        cpSync(join(dir, 'src', 'links.js'), join(dir, 'src', 'links.checked.js'));
-        writeFileSync(join(dir, 'src', 'links.js'), PLANTED);
-      });
-      if ('error' in result) return result.error;
-      if ('caught' in result) return true;
-      if (!patchCommitted(repo)) return 'Your tests still pass with Ade\'s `isExternal` put back, so none of them would have caught his patch. Ask Claude for a test that fails on Ade\'s version, on the link his patch skips by mistake (Your turn step 1).';
-      return 'Your tests still pass with Ade\'s `isExternal` put back: none of them fails on a link his patch skips by mistake. Add a test for that link and commit it.';
-    },
-  },
-  {
-    text: 'the commit that adds Ade\'s test, `test/external.test.js`, also holds your change to `isExternal` in `src/links.js`',
-    check(repo) {
-      const { sha, files, error } = patchCommit(repo);
-      if (error) return error;
-      const shown = files.join(', ');
-      const combine = 'If the fix is in another commit, ask Claude to combine the two into one.';
-      if (!files.includes('src/links.js')) return `The commit that adds \`${PATCH_TEST}\` changes nothing in \`src/links.js\` (${shown}), so your fix isn't in it. ${combine}`;
-      const show = (/** @type {string} */ rev) => {
-        try {
-          return repo.gitLocal('show', `${rev}:./src/links.js`);
-        } catch {
-          return null;
-        }
-      };
-      const at = show(sha);
-      if (at === null) return `The commit that adds \`${PATCH_TEST}\` removes \`src/links.js\`. Put the file back and commit your fix to \`isExternal\` with the test.`;
-      const fn = isExternalIn(at);
-      if (fn !== null && squash(fn) === squash(ADE_IS_EXTERNAL)) return `The commit that adds \`${PATCH_TEST}\` still has Ade's \`isExternal\`, so your fix isn't in it. ${combine}`;
-      const before = show(`${sha}^`);
-      const was = before === null ? null : isExternalIn(before);
-      if (fn !== null && was !== null && squash(fn) === squash(was)) return `The commit that adds \`${PATCH_TEST}\` changes \`src/links.js\` but leaves \`isExternal\` as it was, so the fix isn't in it. ${combine}`;
-      return true;
-    },
-  },
-  {
-    text: 'the fix for Ade\'s patch changes no file outside `src/links.js` and `test/`, before and after it is committed',
-    check(repo) {
-      const outside = (/** @type {string} */ f) => f !== 'src/links.js' && !f.startsWith('test/');
-      const one = (/** @type {string[]} */ extra, /** @type {string} */ it, /** @type {string} */ them) => (extra.length === 1 ? it : them);
-      const sha = repo.git('log', '-1', '--min-parents=1', '--diff-filter=A', '--format=%H', '--', PATCH_TEST);
-      if (!sha) {
-        // Not committed yet: what the working tree changes, as step 2's Check sees it before the commit.
-        const extra = statusPaths(repo.git('status', '--porcelain', '--untracked-files=all'), repo.prefix).filter(outside);
-        if (!extra.length) return true;
-        const list = extra.map((f) => `\`${f}\``).join(', ');
-        return `${list} ${one(extra, 'has a change', 'have changes')} your request didn't name. Ask Claude to put ${one(extra, 'it', 'them')} back as ${one(extra, 'it was', 'they were')}, before you commit (Your turn step 2).`;
-      }
-      const { files, error } = patchCommit(repo);
-      if (error) return error;
-      const extra = files.filter(outside);
-      if (!extra.length) return true;
-      const list = extra.map((f) => `\`${f}\``).join(', ');
-      return `The commit that adds \`${PATCH_TEST}\` also changes ${list}, which the request didn't name. Ask Claude to take ${one(extra, 'it', 'them')} out of the commit and put ${one(extra, 'it', 'them')} back as before.`;
-    },
-  },
-  {
-    text: 'a folder in `linkcheck.json` that doesn\'t exist stops the checker with code 2 and an error that names it',
-    check(repo) {
-      const other = notWebsite(repo);
-      if (other) return other;
-      const one = runChecker(repo, { 'linkcheck.json': '{ "files": ["docs"] }\n' });
-      if (one.status === null) return crashed(one);
-      if (one.status !== 2) return `With \`{ "files": ["docs"] }\` and no \`docs\` folder, the checker exits with code ${one.status}, not 2: Sun-hee's bug is still there. Plan the fix test first (Your turn step 4).`;
-      if (!/\bdocs\b/.test(`${one.stderr}\n${one.stdout}`)) return 'The checker exits with code 2 for a missing `docs` folder, but its error doesn\'t name the folder. Sun-hee\'s report asks for an error that names it.';
-      const two = runChecker(repo, { 'linkcheck.json': '{ "files": ["notes", "archive"] }\n', 'notes/page.md': '# Notes\n' });
-      if (two.status === null) return crashed(two);
-      if (two.status !== 2) return `With \`{ "files": ["notes", "archive"] }\`, where only \`notes\` exists, the checker exits with code ${two.status}, not 2: the fix misses a missing folder that isn't the first one listed. Ask Claude to check every folder the file lists.`;
-      if (!/\barchive\b/.test(`${two.stderr}\n${two.stdout}`)) return 'With `{ "files": ["notes", "archive"] }`, where only `notes` exists, the error doesn\'t name `archive`, the folder that is missing. Ask Claude to name the folder it couldn\'t find.';
-      return true;
-    },
-  },
-  {
-    text: 'your tests catch Sun-hee\'s bug: with the checker\'s code from the start put back, they fail',
-    check(repo) {
-      const other = notWebsite(repo);
-      if (other) return other;
-      let root;
-      /** @type {string[]} */
-      let start;
-      try {
-        root = /** @type {string} */ (repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').at(-1));
-        start = repo.gitLocal('ls-tree', '-r', '--name-only', '--full-name', root, '--', '.').split('\n').filter(Boolean).map(repo.local)
-          .filter((f) => f.startsWith('src/') && f !== 'src/links.js');
-      } catch {
-        return 'This copy has no commit to read the checker\'s starting code from. Run the check in this lab\'s practice copy.';
-      }
-      const result = catches(repo, (dir) => {
-        for (const file of start) writeFileSync(join(dir, file), repo.gitLocal('show', `${root}:./${file}`) + '\n');
-      });
-      if ('error' in result) return result.error;
-      if ('caught' in result) return true;
-      return 'Your tests still pass with the checker\'s code from before your fixes, so none of them catches Sun-hee\'s bug. Ask Claude for a test that fails before the fix, and watch it fail first (Your turn step 5).';
-    },
-  },
-  {
-    text: 'your tests check that the error names the missing folder: with a fix whose error leaves the name out, they fail',
-    check(repo) {
-      const other = notWebsite(repo);
-      if (other) return other;
-      const result = catches(repo, (dir) => {
-        writeFileSync(join(dir, 'src', 'check-links.js'), UNNAMED_CHECK_LINKS);
-        writeFileSync(join(dir, 'src', 'cli.js'), UNNAMED_CLI);
-      });
-      if ('error' in result) return result.error;
-      if ('caught' in result) return true;
-      return 'Your tests still pass with a fix whose error leaves out the folder\'s name, so they check only that an error is thrown. Ask Claude to make the test check that the error names the missing folder (Your turn step 5).';
-    },
-  },
-  testsPass,
-  nothingUncommitted,
-];
+export const items = [catchesAde, oneChange, silentFails, testsPass];

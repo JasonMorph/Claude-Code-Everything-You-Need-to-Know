@@ -442,6 +442,7 @@ const WHERE = [
   "shell",
   "editor",
   "browser",
+  "preview",
 ] as const;
 type Where = (typeof WHERE)[number];
 const isWhere = (kind: string | null): kind is Where =>
