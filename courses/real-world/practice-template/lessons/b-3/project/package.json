@@ -1,19 +1,11 @@
 {
-  "name": "millbrook-fixers-site",
+  "name": "juniper-street-bakery",
   "version": "1.0.0",
-  "description": "The Millbrook Fixers' public pages, and the link checker that guards them",
   "private": true,
+  "description": "The website of Juniper Street Bakery, 14 Juniper Street, Kettleford",
   "type": "module",
-  "bin": {
-    "linkcheck": "src/cli.js"
-  },
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\"",
-    "check": "node ../checks/run.mjs",
-    "linkcheck": "node src/cli.js"
-  },
-  "engines": {
-    "node": ">=22"
-  },
-  "license": "MIT"
+    "test": "node --test",
+    "preview": "node server.js"
+  }
 }

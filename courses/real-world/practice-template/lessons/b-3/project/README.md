@@ -1,7 +1,6 @@
-# Millbrook Fixers website
+# Juniper Street Bakery website
 
-The pages the Millbrook Fixers publish for each Fix-It Saturday, and the link checker that runs on them before Maya posts them.
+The four pages of the bakery's website are in `website/`. What Nadia sent for it is in `brief/`.
 
-- `npm run linkcheck -- <folder>` checks the relative links in a folder's Markdown pages.
-- `npm test` runs the checker's tests.
-- `samples/` holds a copy of the March events page.
+- `npm run preview` shows the website.
+- `npm test` checks that every page has a title and that every link leads somewhere.

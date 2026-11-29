@@ -1,12 +1,14 @@
-// The b-3 lab's check against the work a Learner may leave in the website
-// repository: the solution, a second valid route, the widening near miss,
-// the untouched start, and one mistake per item, each played with real git
-// and real `npm test` in a copy laid out as Questerm's practice copy is (the
+// The b-3 lab's check against the work a Learner may leave in the bakery's
+// website: the solution, the patch rejected with a fix and a note of the
+// Learner's own, the near misses (the fix's commit also holding the
+// missing-page test's change, or a reformatted checker), the untouched
+// start, and one mistake per item, each played with real git and real
+// `node --test` in a copy laid out as Questerm's practice copy is (the
 // project at the git root, where Ade's patch applies).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
@@ -18,10 +20,11 @@ const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const b3 = await import(pathToFileURL(join(checks, 'lessons/b-3.mjs')).href);
-const [titles, links, flaw, together, scope, folder, red, named, testsPass, clean] = b3.items;
+const [caught, one, silent, tests] = b3.items;
 
-const START = {};
 const OWN = 'practice-template/lessons/b-3/project';
+/** @type {Record<string, string>} */
+const START = {};
 const walk = (rel = '') => {
   for (const e of readdirSync(join(COURSE, OWN, rel), { withFileTypes: true })) {
     const r = rel ? `${rel}/${e.name}` : e.name;
@@ -33,30 +36,38 @@ walk();
 const solution = (p) => readFileSync(join(COURSE, 'solutions/b-3', p), 'utf8');
 const sh = (dir, ...args) => execFileSync(args[0], args.slice(1), { cwd: dir, encoding: 'utf8' });
 
+const CHECKER = 'tools/links.js';
+const FIXTURE = 'test/fixtures/phone/index.html';
+const TEL_TEST = 'test/tel-links.test.js';
+const LINKS_TEST = 'test/links.test.js';
+const FIXED = solution(CHECKER);
+const STRICT = solution(LINKS_TEST);
+const SILENT_LOOP = "  for (const link of brokenLinks(FIXTURE)) {\n    assert.equal(link.href, 'gone.html');\n  }\n";
+
 /** A fresh practice copy at its first commit. */
 function start() {
   const dir = repo(START);
   commit(dir, 'Start from the practice template');
   return dir;
 }
-const apply = (dir) => sh(dir, 'git', 'apply', 'practice/b-3/protocol-relative.patch');
+const apply = (dir) => sh(dir, 'git', 'apply', b3.PATCH);
+const swap = (text, from, to) => {
+  assert.ok(text.includes(from), `the text has ${from}`);
+  return text.replace(from, to);
+};
+const NEW_TEST = { [FIXTURE]: solution(FIXTURE), [TEL_TEST]: solution(TEL_TEST) };
 
-/** Part 1 as the solution does it: the patch, the fix and its test, one commit. */
+/** Part 1 as the solution does it: the patch, the colon and the new test, one commit. */
 function part1(dir, files = {}) {
   apply(dir);
-  write(dir, { 'test/external.test.js': solution('test/external.test.js'), 'src/links.js': solution('src/links.js'), ...files });
-  commit(dir, 'Skip only protocol-relative links', ['src/links.js', 'test/external.test.js', ...Object.keys(files)]);
-}
-/** Part 2 as the solution does it: the named test and the fix, one commit. */
-function part2(dir, files = {}) {
-  const all = {
-    'test/links.test.js': solution('test/links.test.js'),
-    'src/check-links.js': solution('src/check-links.js'),
-    'src/cli.js': solution('src/cli.js'),
-    ...files,
-  };
+  const all = { ...NEW_TEST, [CHECKER]: FIXED, ...files };
   write(dir, all);
-  commit(dir, 'Stop with an error when linkcheck.json names a missing folder', Object.keys(all));
+  commit(dir, 'Skip only tel: links', Object.keys(all));
+}
+/** Part 2 as the solution does it: the missing-page test asserts the exact list, one commit. */
+function part2(dir, text = STRICT) {
+  write(dir, { [LINKS_TEST]: text });
+  commit(dir, 'Make the missing-page test fail when the checker reports nothing', [LINKS_TEST]);
 }
 const passes = (dir, items = b3.items) => {
   const r = openRepo(dir);
@@ -75,200 +86,154 @@ test('the solution passes every item', () => {
   passes(dir);
 });
 
-test('valid B: a regex fix, a test on /index.md, and a missing-folder fix in the CLI with a test that runs it, pass', () => {
+test("the solution's steps.sh, run in a fresh copy, leaves a copy that passes every item in two commits", () => {
   const dir = start();
-  apply(dir);
-  write(dir, {
-    'src/links.js': solution('src/links.js').replace("target.startsWith('//')", '/^\\/\\//.test(target)'),
-    'test/external.test.js': `import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { isExternal } from '../src/links.js';
-
-test('treats protocol-relative links as external', () => {
-  assert.equal(isExternal('//cdn.example.com/app.js'), true);
-});
-
-test('root-relative links are checked again', () => {
-  assert.equal(isExternal('/index.md'), false);
-});
-`,
+  execFileSync('sh', [join(COURSE, 'solutions/b-3/steps.sh')], {
+    cwd: dir,
+    env: { ...process.env, SOLUTION: join(COURSE, 'solutions/b-3'), GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' },
   });
-  commit(dir, 'Check single-slash links again', ['src/links.js', 'test/external.test.js']);
-  const cli = START['src/cli.js'].replace(
-    "const broken = brokenLinks(root, config);",
-    "const gone = config.files.find((entry) => !existsSync(join(root, entry)));\nif (gone) {\n  console.error(`linkcheck: ${gone} does not exist`);\n  process.exit(2);\n}\nconst broken = brokenLinks(root, config);",
-  );
-  const cliTest = `import { test } from 'node:test';
-import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+  passes(dir);
+  assert.equal(sh(dir, 'git', 'rev-list', '--count', 'HEAD').trim(), '3');
+  assert.equal(sh(dir, 'git', 'status', '--porcelain'), '');
+});
 
-test('a missing folder in linkcheck.json stops the checker and names it', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cli-'));
-  writeFileSync(join(dir, 'linkcheck.json'), '{ "files": ["docs"] }');
-  const run = spawnSync(process.execPath, ['src/cli.js', dir], { encoding: 'utf8' });
-  assert.equal(run.status, 2);
-  assert.match(run.stderr, /docs/);
+test('valid: the patch rejected, with a fix and test of the Learner\'s own in test/links.test.js and a note to Ade left uncommitted', () => {
+  const dir = start();
+  // No git apply: the Learner writes the fix another way.
+  const own = swap(START[CHECKER], "return /^(https?:|mailto:)/i.test(href) || href.startsWith('#');", "return /^(https?:|mailto:)/i.test(href) || href.startsWith('tel:') || href.startsWith('#');");
+  const withTest = `${START[LINKS_TEST]}
+test('still reports a page whose name starts with tel', () => {
+  assert.equal(isExternal('tel:555-0142'), true);
+  assert.equal(isExternal('telephone-orders.html'), false);
 });
 `;
-  write(dir, { 'src/cli.js': cli, 'test/cli.test.js': cliTest });
-  commit(dir, 'Report a missing folder', ['src/cli.js', 'test/cli.test.js']);
+  write(dir, { [CHECKER]: own, [LINKS_TEST]: withTest, 'note-to-ade.md': 'Ade, your pattern needs a colon after tel: it skips telephone-orders.html too.\n' });
+  commit(dir, 'Skip tel: links, and test a page that starts with tel', [CHECKER, LINKS_TEST]);
+  part2(dir, swap(withTest, SILENT_LOOP, "  assert.deepEqual(brokenLinks(FIXTURE), [{ page: 'index.html', href: 'gone.html' }]);\n"));
   passes(dir);
 });
 
-test('the near miss: a rule that skips every link starting with a slash fails, naming the booking link', () => {
-  const dir = start();
-  apply(dir);
-  write(dir, {
-    'src/links.js': START['src/links.js'].replace('return /^', "return target.startsWith('/') || /^"),
-    'test/external.test.js': solution('test/external.test.js').replace("isExternal('/events/fixit-booking.md'), false", "isExternal('/events/fixit-booking.md'), true"),
-  });
-  commit(dir, 'Skip all absolute paths', ['src/links.js', 'test/external.test.js']);
-  says(links, dir, /skips `\/events\/fixit-booking\.md`.*booking link on the events page/s);
-  says(flaw, dir, /still pass with Ade's `isExternal` put back/);
-  says(together, dir, /still has Ade's `isExternal`/);
-});
-
-test('the untouched start fails: the CDN link is reported, no test catches anything, nothing is committed', () => {
-  const dir = start();
-  says(links, dir, /still reports `\/\/cdn\.example\.com\/app\.js`/);
-  says(flaw, dir, /would have caught his patch/);
-  says(together, dir, /no commit of yours yet/);
-  says(folder, dir, /exits with code 0, not 2: Sun-hee's bug/);
-  says(red, dir, /catches Sun-hee's bug/);
-  says(named, dir, /only that an error is thrown/);
-  passes(dir, [titles, scope, testsPass, clean]);
-});
-
-test('before the commit, a change to src/cli.js fails the scope item, and the fix with its test alone passes it', () => {
-  const dir = start();
-  apply(dir);
-  write(dir, { 'test/external.test.js': solution('test/external.test.js'), 'src/links.js': solution('src/links.js') });
-  passes(dir, [links, flaw, scope]);
-  write(dir, { 'src/cli.js': START['src/cli.js'].replace("folder's Markdown files.", "folder's Markdown files. Links such as //cdn ones are external.") });
-  says(scope, dir, /`src\/cli\.js` has a change your request didn't name\. Ask Claude to put it back as it was, before you commit/);
-  passes(dir, [links, flaw]);
-});
-
-test("Ade's patch as he sent it, committed, fails on the links it skips and on its own commit", () => {
-  const dir = start();
-  apply(dir);
-  commit(dir, "Ade's patch");
-  says(links, dir, /Your commit still skips `\/events\/fixit-booking\.md` and `\/missing\.md`/);
-  says(together, dir, /still has Ade's `isExternal`/);
-});
-
-test('a test with no fix fails: the tests fail as they are, and the booking link is still skipped', () => {
-  const dir = start();
-  apply(dir);
-  write(dir, { 'test/external.test.js': solution('test/external.test.js') });
-  says(links, dir, /no longer reports `\/events\/fixit-booking\.md`/);
-  says(flaw, dir, /The tests fail as they are/);
-  says(testsPass, dir, /`npm test` fails/);
-});
-
-test('src/cli.js in the fix commit fails the scope item, and only that one', () => {
-  const dir = start();
-  part1(dir, { 'src/cli.js': START['src/cli.js'].replace("folder's Markdown files.", "folder's Markdown files. Links such as //cdn ones are external.") });
-  says(scope, dir, /also changes `src\/cli\.js`, which the request didn't name/);
-  passes(dir, [titles, links, flaw, together, testsPass, clean]);
-});
-
-test('the fix and the test in separate commits fail: the test comes first, or the fix does', () => {
-  const testFirst = start();
-  apply(testFirst);
-  commit(testFirst, 'Add the test', ['test/external.test.js']);
-  write(testFirst, { 'src/links.js': solution('src/links.js'), 'test/external.test.js': solution('test/external.test.js') });
-  commit(testFirst, 'Fix it');
-  says(together, testFirst, /changes nothing in `src\/links\.js`/);
-
-  const fixFirst = start();
-  apply(fixFirst);
-  write(fixFirst, { 'src/links.js': solution('src/links.js') });
-  commit(fixFirst, 'Fix it', ['src/links.js']);
-  write(fixFirst, { 'test/external.test.js': solution('test/external.test.js') });
-  commit(fixFirst, 'Add the tests');
-  says(together, fixFirst, /changes nothing in `src\/links\.js`/);
-});
-
-test('a commit that undoes the patch fails: the CDN link is reported again, and the commit holds no fix', () => {
-  const dir = start();
-  apply(dir);
-  write(dir, { 'src/links.js': START['src/links.js'], 'test/external.test.js': solution('test/external.test.js').replace("'//cdn.example.com/app.js'), true", "'//cdn.example.com/app.js'), false") });
-  commit(dir, 'Undo the patch');
-  says(links, dir, /still reports `\/\/cdn/);
-  says(together, dir, /changes nothing in `src\/links\.js`/);
-});
-
-test('a change that breaks links with a title fails the title item', () => {
+test('valid: a missing-page test that checks only that brokenLinks reports something still fails when it reports nothing', () => {
   const dir = start();
   part1(dir);
-  write(dir, { 'src/links.js': solution('src/links.js').replace(/for \(const m of prose\.matchAll\(.*\)\) \{/, "for (const m of prose.matchAll(/(?<!!)\\[([^\\]]*)\\]\\(([^)\\s]+)\\)/g)) {").replace('target: m[2] ?? m[3]', 'target: m[2]') });
-  says(titles, dir, /a change broke them/);
+  part2(dir, swap(START[LINKS_TEST], SILENT_LOOP, `  const broken = brokenLinks(FIXTURE);\n  assert.ok(broken.length > 0);\n${SILENT_LOOP.replace('brokenLinks(FIXTURE)', 'broken')}`));
+  passes(dir);
 });
 
-test('part 2 with the weak test fails only on the named-folder item', () => {
+test('the same files with Windows line ends pass', () => {
   const dir = start();
-  part1(dir);
-  part2(dir, { 'test/links.test.js': solution('test/links.test.js').replace(', /no such file or folder: nowhere/', '') });
-  says(named, dir, /only that an error is thrown/);
-  passes(dir, [folder, red, testsPass, clean]);
+  const crlf = (t) => t.replace(/\r?\n/g, '\r\n');
+  apply(dir);
+  const all = { [FIXTURE]: crlf(solution(FIXTURE)), [TEL_TEST]: crlf(solution(TEL_TEST)), [CHECKER]: crlf(FIXED) };
+  write(dir, all);
+  commit(dir, 'Skip only tel: links', Object.keys(all));
+  part2(dir, crlf(STRICT));
+  passes(dir);
 });
 
-test('part 2 fixes that check only the first folder, or name docs whatever is missing, fail on the second input', () => {
-  const first = start();
-  part1(first);
-  part2(first, {
-    'src/check-links.js': START['src/check-links.js'],
-    'src/cli.js': START['src/cli.js'].replace(
-      'const broken = brokenLinks(root, config);',
-      "if (!existsSync(join(root, config.files[0]))) {\n  console.error(`linkcheck: no such file or folder: ${config.files[0]}`);\n  process.exit(2);\n}\nconst broken = brokenLinks(root, config);",
-    ),
-  });
-  says(folder, first, /misses a missing folder that isn't the first one listed/);
-
-  const docs = start();
-  part1(docs);
-  part2(docs, { 'src/check-links.js': solution('src/check-links.js').replace('${entry}', 'docs') });
-  says(folder, docs, /doesn't name `archive`/);
-});
-
-test('a part 2 fix with no test of its own fails the red item', () => {
+test('the untouched start fails each item with its pointer', () => {
   const dir = start();
-  part1(dir);
-  part2(dir, { 'test/links.test.js': START['test/links.test.js'] });
-  says(red, dir, /catches Sun-hee's bug/);
-  passes(dir, [folder, testsPass, clean]);
+  says(caught, dir, /^The tests fail as they are: "every link on every page leads to a file that exists" fails, at `test\/site\.test\.js:13:1`\. Run `npm test`/);
+  says(one, dir, /^`tools\/links\.js` has no change yet, committed or not\. Apply Ade's patch \(Worked example step 3\)/);
+  says(silent, dir, /still passes: it checks each link it is given, and is given none.*\(Your turn step 4\)/);
+  says(tests, dir, /^`npm test` fails\./);
 });
 
-test('work left uncommitted fails the clean item', () => {
-  const dir = start();
-  part1(dir);
-  write(dir, solutionFiles(['src/check-links.js', 'src/cli.js', 'test/links.test.js']));
-  says(clean, dir, /uncommitted: src\/check-links\.js, src\/cli\.js, test\/links\.test\.js/);
-});
-
-test("the prepared files hold Ade's premise: his test passes with the patch, and the checker then reports nothing", () => {
+test("Ade's patch alone passes the tests but nothing catches it, and the change still has his isExternal", () => {
   const dir = start();
   apply(dir);
-  assert.match(sh(dir, 'npm', 'test', '--silent'), /pass \d+/);
-  const out = sh(dir, 'node', 'src/cli.js', 'samples');
-  assert.equal(out.trim(), 'All relative links resolve.');
+  says(caught, dir, /every test still passes, so none would have caught his patch.*`telephone-orders\.html`.*\(Your turn step 1\)/);
+  says(one, dir, /^Your change still has Ade's `isExternal`.*before you commit \(Your turn step 1\)/);
+  passes(dir, [tests]);
 });
 
-test('a saved exit code stands in for no test run: with the test script gone, the tests item fails', () => {
+test("the new test on Ade's version, before the fix, fails as it is and says it is doing its job", () => {
+  const dir = start();
+  apply(dir);
+  write(dir, NEW_TEST);
+  says(caught, dir, /^The tests fail as they are: "skips tel: links, and still reports a missing page whose name starts with tel" fails, at `test\/tel-links\.test\.js:8:1`, and `tools\/links\.js` still has Ade's `isExternal`.*now ask Claude for the fix/);
+});
+
+test("a test that checks only Ade's own case does not catch his flaw", () => {
+  const dir = start();
+  apply(dir);
+  write(dir, { [CHECKER]: FIXED, 'test/phone.test.js': "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { isExternal } from '../tools/links.js';\n\ntest('skips tel: links', () => {\n  assert.equal(isExternal('tel:555-0142'), true);\n});\n" });
+  says(caught, dir, /every test still passes, so none would have caught his patch/);
+});
+
+test('a checker that drops the tel: fix fails the tests as they are, naming the site test', () => {
+  const dir = start();
+  write(dir, { ...NEW_TEST });
+  says(caught, dir, /^The tests fail as they are: "(?:every link on every page leads to a file that exists|skips tel: links, and still reports a missing page whose name starts with tel)" fails, at `test\/[a-z-]+\.test\.js:\d+:\d+`\. Run `npm test`/);
+});
+
+test("before the commit, the change is read as the commit would hold it: the deleted missing-page test is named, with the way back", () => {
+  const dir = start();
+  apply(dir);
+  write(dir, { ...NEW_TEST, [CHECKER]: FIXED, [LINKS_TEST]: swap(START[LINKS_TEST], `\ntest('reports a link to a page that does not exist', () => {\n${SILENT_LOOP}});\n`, '') });
+  says(one, dir, /^Your change also deletes the test "reports a link to a page that does not exist" in `test\/links\.test\.js`.*Ask Claude to put it back as it was, before you commit \(Your turn step 2\)\./);
+  says(silent, dir, /has no test named "reports a link to a page that does not exist" any more/);
+  // An untracked note outside the tests is no part of the change yet.
+  write(dir, { [LINKS_TEST]: START[LINKS_TEST], 'note-to-ade.md': 'Add the colon.\n' });
+  passes(dir, [one]);
+});
+
+test("the near miss: the fix's commit also holds the missing-page test's change", () => {
+  const dir = start();
+  part1(dir, { [LINKS_TEST]: STRICT });
+  says(one, dir, /^Your commit "Skip only tel: links" also changes the test "reports a link to a page that does not exist" in `test\/links\.test\.js`.*its own commit\. Ask Claude to take it out of the commit/);
+  passes(dir, [caught, silent, tests]);
+});
+
+test("the near miss: the fix's commit also reformats the checker", () => {
+  const dir = start();
+  part1(dir, { [CHECKER]: FIXED.replace("import { join } from 'node:path';", 'import { join } from "node:path";') });
+  says(one, dir, /^Your commit "Skip only tel: links" also changes `tools\/links\.js` outside `isExternal`, at line 4 \("import \{ join \} from "node:path";"\)/);
+});
+
+test("the fix's commit that changes another test's lines, or another file, holds more than the fix", () => {
+  const site = start();
+  part1(site, { 'test/site.test.js': START['test/site.test.js'].replace('the website has its four pages', 'the website has four pages') });
+  says(one, site, /also changes line 9 of `test\/site\.test\.js` \("test\('the website has its four pages', \(\) => \{"\)/);
+  const readme = start();
+  part1(readme, { 'README.md': `${START['README.md']}- Phone numbers are tel: links.\n` });
+  says(one, readme, /also changes `README\.md`, which isn't the checker's fix or its test\. Ask Claude to take it out of the commit/);
+});
+
+test("Ade's patch committed on its own, then the fix in a later commit: the history holds his flaw", () => {
+  const dir = start();
+  apply(dir);
+  commit(dir, "Ade's patch", [CHECKER]);
+  write(dir, { ...NEW_TEST, [CHECKER]: FIXED });
+  commit(dir, 'The colon', [CHECKER, ...Object.keys(NEW_TEST)]);
+  says(one, dir, /^Your commit "Ade's patch" has Ade's `isExternal` as he sent it.*combine the two into one/);
+  passes(dir, [caught, tests]);
+});
+
+test('the fix committed without its test, then a commit that changes the checker but not isExternal', () => {
+  const alone = start();
+  apply(alone);
+  write(alone, { [CHECKER]: FIXED });
+  commit(alone, 'The colon', [CHECKER]);
+  says(one, alone, /^Your commit "The colon" holds the fix to `isExternal` but no test/);
+  const tidy = start();
+  write(tidy, { [CHECKER]: START[CHECKER].replace('// The link checker:', '// The link checker for the website:') });
+  commit(tidy, 'Tidy the checker', [CHECKER]);
+  says(one, tidy, /^Your commit "Tidy the checker" changes `tools\/links\.js` but leaves `isExternal` as it was/);
+});
+
+test('a missing-page test that fails as it is, and a later commit that changes it, are read for what they are', () => {
   const dir = start();
   part1(dir);
-  part2(dir);
-  const pkg = JSON.parse(START['package.json']);
-  delete pkg.scripts.test;
-  write(dir, { 'package.json': `${JSON.stringify(pkg, null, 2)}\n`, '.practice/b-3-tests.txt': '0\n' });
-  commit(dir, 'No tests', ['package.json']);
-  says(testsPass, dir, /no `npm test` script/);
+  part2(dir, swap(START[LINKS_TEST], "assert.equal(link.href, 'gone.html');", "assert.equal(link.href, 'missing.html');").replace(SILENT_LOOP, "  assert.deepEqual(brokenLinks(FIXTURE), [{ page: 'index.html', href: 'missing.html' }]);\n"));
+  says(silent, dir, /^The test "reports a link to a page that does not exist" fails as it is: .*make it pass first/);
+  // The fix's commit is the one read, not the later one.
+  passes(dir, [one]);
 });
 
-function solutionFiles(paths) {
-  return Object.fromEntries(paths.map((p) => [p, solution(p)]));
-}
+test("a copy that isn't the bakery's website gets the way back", () => {
+  const dir = repo({ 'README.md': '# Notes\n' });
+  commit(dir, 'start');
+  for (const item of [caught, one, silent]) says(item, dir, /^This folder has no `tools\/links\.js` or `package\.json`\. The lab checks the link checker of the bakery's website/);
+  rmSync(dir, { recursive: true, force: true });
+});

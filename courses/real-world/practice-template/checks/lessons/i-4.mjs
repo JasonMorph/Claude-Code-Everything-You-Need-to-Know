@@ -1,54 +1,69 @@
 // @ts-check
-// Decide what each part may touch (Fix-It, Intermediate lesson 3). The check
-// reads fixit/.claude/settings.json, the shared settings Sam's laptop gets,
-// and the Learner's own local settings only to say a rule is in the wrong
-// file. There are two places those can be: for a session started in a
-// subfolder of a git repository, Claude Code reads and writes
-// .claude/settings.local.json at the repository root, the folder above
-// project/, and it still reads a file a version before 2.1.211 left in the
-// folder the session starts in, fixit/ (Settings, "Where Claude Code keeps
-// the local file in a git repository"). Rules are matched the way Claude
-// Code matches them, on paths a month's folder holds; hooks are run, as
-// Claude Code runs them before an Edit or a Write, on test tool calls, and
-// judged by what they do, not how they're written. The March guide is read
-// for Priya's number and the line the guard let through. Which edits the
-// guard blocked during the session is the host's to record (a record no
-// Check reads yet), so the guide's content is all this check reads of the
-// probes.
-import { spawnSync } from 'node:child_process';
-import { statSync } from 'node:fs';
-import { join } from 'node:path';
-import { findBash } from '../stub-claude.mjs';
-import { quote } from './fixit-claims.mjs';
+// Decide what each part may touch (the real-world course, Intermediate
+// lesson 3). The back office keeps the till's key in `.env`. The check reads
+// the project's shared settings, `.claude/settings.json`, which Sam's
+// sessions read too, and the Learner's own `.claude/settings.local.json`
+// only to say a rule is in the wrong file, or to judge a probe the Learner's
+// own session ran. Claude Code keeps that file at the git repository's root,
+// so `readAny` finds it beside the shared file or above a nested project/.
+// Rules are matched the way Claude Code matches them (permissions, "How path
+// patterns match", "Wildcard patterns"): deny, then ask, then allow, the
+// first match deciding, on the probes the Lesson asks for. Which prompt the
+// session showed is the host's to record, so the check judges the rules
+// that decide it.
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
+// Fix-It's i-capstone Check still imports Fix-It's guard runner from here.
+export { blockedBy, blocks, call, hooksOf, ruleFor, run, UNREADABLE, unrunnable } from './fixit-guards.mjs';
+
 export const title = 'Decide what each part may touch';
 
-export const SHARED = 'fixit/.claude/settings.json';
-// The file a version before 2.1.211 left in the folder the session starts in.
-export const LOCAL = 'fixit/.claude/settings.local.json';
-// Where Claude Code reads and writes it now: the repository root above project/.
-export const ROOT_LOCAL = '.claude/settings.local.json';
-export const GUIDE = 'fixit/march/attendee-guide.md';
+export const SHARED = '.claude/settings.json';
+export const LOCAL = '.claude/settings.local.json';
+export const KEY = '.env';
 
 const MOVE = "Sam won't have it: put it in the shared `.claude/settings.json`.";
 
-/**
- * A settings file's parsed value, null when there is none, or the hint for
- * a file that isn't JSON.
- * @param {Repo} repo
- * @param {string} path
- * @returns {{ value: any } | { error: string }}
- */
-function settings(repo, path) {
-  const text = repo.read(path);
-  if (text === null) return { value: null };
+/** @param {string} path @param {string} text @returns {{ value: any } | { error: string }} */
+function parse(path, text) {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
     return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
   }
+}
+
+/**
+ * The shared settings (null when there are none) and the local file, when
+ * there is one, each with its text, or the hint for a file that isn't JSON.
+ * @param {Repo} repo
+ * @returns {{ error: string } | { shared: any, local: any, texts: { [path: string]: string | null } }}
+ */
+function files(repo) {
+  const sharedText = repo.read(SHARED);
+  const shared = sharedText === null ? { value: null } : parse(SHARED, sharedText);
+  if ('error' in shared) return shared;
+  let localText = null;
+  try {
+    localText = repo.readAny(LOCAL);
+  } catch {
+    localText = null;
+  }
+  const local = localText === null ? { value: null } : parse(LOCAL, localText);
+  if ('error' in local) return local;
+  return { shared: shared.value, local: local.value, texts: { [SHARED]: sharedText, [LOCAL]: localText } };
+}
+
+// A rule as a hint names it, with the file and line that hold it.
+/** @param {{ texts: { [path: string]: string | null } }} f @param {string} rule @param {string} [path] */
+function named(f, rule, path) {
+  for (const p of path ? [path] : [SHARED, LOCAL]) {
+    const lines = (f.texts[p] ?? '').split(/\r?\n/);
+    const n = lines.findIndex((line) => line.includes(JSON.stringify(rule)));
+    if (n >= 0) return `\`${rule}\` (line ${n + 1} of \`${p}\`)`;
+  }
+  return `\`${rule}\``;
 }
 
 /** @param {any} value @param {'allow' | 'ask' | 'deny'} list @returns {string[]} */
@@ -64,9 +79,9 @@ function parseRule(rule) {
   return m ? { tool: /** @type {string} */ (m[1]), spec: m[2] } : null;
 }
 
-// A gitignore-style pattern as a regular expression over a path below
-// fixit/: `**/` matches any folders, `**` anything, `*` and `?` within one
-// name.
+// A gitignore-style pattern as a regular expression source over a path in
+// the project: `**/` matches any folders, `**` anything, `*` and `?` within
+// one name.
 /** @param {string} pattern */
 function globSource(pattern) {
   let out = '';
@@ -87,11 +102,10 @@ function globSource(pattern) {
   return out;
 }
 
-// Whether a Read or Edit rule's path covers `path`, a path below fixit/,
-// with the permissions docs' anchors: `./` and a bare path from the folder
-// the session starts in, `/` from the settings file's project, `//` and `~/`
-// outside it. A bare name with no slash matches at any depth; a folder
-// covers what is under it.
+// Whether a Read or Edit rule's path covers `path`, a path in the project,
+// the folder the session starts in: `./` and a bare path from there, `/`
+// from the settings file's project, `//` and `~/` outside it. A bare name
+// with no slash matches at any depth; a folder covers what is under it.
 /** @param {string} spec @param {string} path */
 export function covers(spec, path) {
   const raw = spec.trim();
@@ -103,340 +117,169 @@ export function covers(spec, path) {
   return new RegExp(`^${anywhere ? '(?:.*/)?' : ''}${globSource(p)}(?:/.*)?$`).test(path);
 }
 
-// The first rule of `list` for `tool` that covers `path`: a bare tool name
-// covers every path.
-/** @param {string[]} list @param {string} tool @param {string} path */
-export function ruleFor(list, tool, path) {
+// Whether a Bash rule's pattern matches `command`: exactly, unless it has a
+// `*`, which matches anything; a ` *` at the end also matches nothing, so
+// `npm install *` matches `npm install` (permissions, "Wildcard patterns"),
+// as the legacy `:*` suffix does.
+/** @param {string} pattern @param {string} command */
+export function bashMatches(pattern, command) {
+  const p = pattern.trim().replace(/:\*$/, ' *');
+  if (p === '*' || p === '') return true;
+  let source = '';
+  for (let i = 0; i < p.length; i += 1) {
+    if (p.slice(i) === ' *') {
+      source += '(?: .*)?';
+      break;
+    }
+    const c = /** @type {string} */ (p[i]);
+    source += c === '*' ? '.*' : c.replace(/[.+^${}()|[\]\\?]/g, '\\$&');
+  }
+  return new RegExp(`^${source}$`).test(command.trim().replace(/\s+/g, ' '));
+}
+
+/**
+ * The first rule of `list` that covers a call: a Read or Edit of `path`, or
+ * a Bash `command`. A bare tool name covers every call of that tool.
+ * @param {string[]} list
+ * @param {{ tool: 'Read' | 'Edit', path: string } | { tool: 'Bash', command: string }} call
+ */
+export function firstRule(list, call) {
   return list.find((rule) => {
     const r = parseRule(rule);
-    if (!r || r.tool !== tool) return false;
-    return r.spec === undefined || covers(r.spec, path);
+    if (!r || r.tool !== call.tool) return false;
+    if (r.spec === undefined) return true;
+    return call.tool === 'Bash' ? bashMatches(r.spec, call.command) : covers(r.spec, call.path);
   });
 }
 
-// Whether a hook matcher fires for `tool`, read as Claude Code reads it
-// (hooks reference, "Matcher patterns"): none, `""` or `"*"` fire for every
-// tool, a list of names split on `|` or `,` fires for those names exactly,
-// anything else is a regular expression.
-/** @param {unknown} matcher @param {string} tool */
-export function fires(matcher, tool) {
-  if (matcher === undefined || matcher === '' || matcher === '*') return true;
-  if (typeof matcher !== 'string') return false;
-  if (/^[\w\- ,|]*$/.test(matcher)) return matcher.split(/[|,]/).map((n) => n.trim()).includes(tool);
-  try {
-    return new RegExp(matcher).test(tool);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * @typedef {{ command: string, args: string[] | null, block: boolean, edit: boolean, write: boolean }} Hook
- */
-// A settings file's PreToolUse command hooks, each with the tools it fires for.
-/** @param {any} value @returns {Hook[]} */
-export function hooksOf(value) {
-  const groups = value?.hooks?.PreToolUse;
-  if (!Array.isArray(groups)) return [];
-  return groups.flatMap((g) =>
-    (Array.isArray(g?.hooks) ? g.hooks : [])
-      .filter((/** @type {any} */ h) => (h?.type ?? 'command') === 'command' && typeof h?.command === 'string')
-      .map((/** @type {any} */ h) => ({
-        command: h.command,
-        args: Array.isArray(h.args) ? h.args.map(String) : null,
-        block: h.onFailure === 'block',
-        edit: fires(g?.matcher, 'Edit'),
-        write: fires(g?.matcher, 'Write'),
-      })),
-  );
-}
-
-const fixitDir = (/** @type {Repo} */ repo) => join(repo.dir, 'fixit').replace(/\\/g, '/');
-
-// A test tool call as Claude Code hands it to a PreToolUse hook, on `path`
-// below fixit/; UNREADABLE is input a guard can't make sense of.
-/** @param {Repo} repo @param {'Write' | 'Edit'} tool @param {string} path @param {string} text */
-export function call(repo, tool, path, text) {
-  const dir = fixitDir(repo);
-  const file_path = `${dir}/${path}`;
-  return JSON.stringify({
-    session_id: 'check',
-    hook_event_name: 'PreToolUse',
-    cwd: dir,
-    tool_name: tool,
-    tool_input: tool === 'Edit' ? { file_path, old_string: '**Questions:**', new_string: text } : { file_path, content: text },
-  });
-}
-export const UNREADABLE = '{"tool_name": "Write", "tool_in';
-
-const sq = (/** @type {string} */ s) => `'${s.replace(/'/g, `'\\''`)}'`;
-
-// Each check run's hook results, by repository, hook and input: Questerm
-// serves a check's process calls by replaying it, so each runs once.
-/** @type {WeakMap<Repo, Map<string, { exit: number | null, stderr: string }>>} */
-const runs = new WeakMap();
-
-// Runs `hook` with `input` on stdin, as Claude Code runs a command hook: the
-// shell form through bash, the exec form (`args`) with
-// `${CLAUDE_PROJECT_DIR}` filled in and no shell, in fixit/, with
-// CLAUDE_PROJECT_DIR set. On Windows it runs with Git Bash, as runStubbed
-// does. A hook that can't start or times out has a null exit.
-/** @param {Repo} repo @param {Hook} hook @param {string} input */
-export function run(repo, hook, input) {
-  const dir = fixitDir(repo);
-  const key = JSON.stringify([hook.command, hook.args, input]);
-  const seen = runs.get(repo) ?? new Map();
-  runs.set(repo, seen);
-  const done = seen.get(key);
-  if (done) return done;
-  const fill = (/** @type {string} */ s) => s.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b/g, dir);
-  const line = hook.args ? [hook.command, ...hook.args].map((w) => sq(fill(w))).join(' ') : hook.command;
-  const r = spawnSync(findBash() ?? 'bash', ['-c', line], {
-    cwd: dir,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
-    input,
-    encoding: 'utf8',
-    timeout: 10_000,
-  });
-  const out = { exit: r.error ? null : r.status, stderr: r.stderr ?? '' };
-  seen.set(key, out);
-  return out;
-}
-
-// Whether Claude Code blocks the call after `hook` ran: exit 2 always, any
-// other failure only when the hook fails closed.
-/** @param {Hook} hook @param {{ exit: number | null }} r */
-export const blocks = (hook, r) => r.exit === 2 || (r.exit !== 0 && hook.block);
-
-/** @param {Repo} repo @param {Hook[]} hooks @param {string} input */
-export const blockedBy = (repo, hooks, input) => hooks.filter((h) => blocks(h, run(repo, h, input)));
-
-// The script a hook command runs, below fixit/, when it is one of the
-// project's own: `"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh` and
-// `./.claude/hooks/x.sh` are `.claude/hooks/x.sh`.
-/** @param {Hook} hook */
-function scriptOf(hook) {
-  const words = [hook.command, ...(hook.args ?? [])].flatMap((w) => w.split(/\s+/));
-  const path = words
-    .map((w) => w.replace(/["']/g, '').replace(/^\$\{?CLAUDE_PROJECT_DIR\}?\/?/, '').replace(/^\.\//, ''))
-    .find((w) => w.startsWith('.claude/'));
-  return path ?? null;
-}
-
-// Why Claude Code can't run one of `hooks`, or null when it can: a script
-// of the project's that is missing or not executable.
-/** @param {Repo} repo @param {Hook[]} hooks */
-export function unrunnable(repo, hooks) {
-  for (const hook of hooks) {
-    const script = scriptOf(hook);
-    if (!script) continue;
-    let mode;
-    try {
-      mode = statSync(join(repo.dir, 'fixit', script)).mode;
-    } catch {
-      return `Your settings run \`${script}\`, but there's no such file in \`fixit/\`. Ask Claude to write it, or fix the path in the settings.`;
-    }
-    if (process.platform !== 'win32' && (mode & 0o111) === 0) return `\`${script}\` isn't executable, so Claude Code can't run it. Ask Claude to make it executable (\`chmod +x\`).`;
-  }
-  return null;
-}
-
-/**
- * The root local file's parsed value, by the path the Learner sees: null
- * when there is none. It sits outside project/, so `readAny` finds it.
- * @param {Repo} repo
- * @returns {{ value: any } | { error: string }}
- */
-function rootLocal(repo) {
-  let text = null;
-  try {
-    text = repo.readAny(ROOT_LOCAL);
-  } catch {
-    return { value: null };
-  }
-  if (text === null) return { value: null };
-  try {
-    return { value: JSON.parse(text) };
-  } catch (error) {
-    return { error: `\`${ROOT_LOCAL}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
-  }
-}
-
-/**
- * The shared settings, and every local settings file this session reads,
- * each with its path for the message that names it.
- * @param {Repo} repo
- * @returns {{ error: string } | { shared: any, locals: { path: string, value: any }[] }}
- */
-function files(repo) {
-  const shared = settings(repo, SHARED);
-  if ('error' in shared) return { error: shared.error };
-  const root = rootLocal(repo);
-  if ('error' in root) return { error: root.error };
-  const local = settings(repo, LOCAL);
-  if ('error' in local) return { error: local.error };
-  const locals = [
-    { path: ROOT_LOCAL, value: root.value },
-    { path: LOCAL, value: local.value },
-  ].filter((l) => l.value !== null);
-  return { shared: shared.value, locals };
-}
-
-// The local settings file that holds a rule or a hook `has` recognises, or
-// null when none does.
-/** @param {{ path: string, value: any }[]} locals @param {(value: any) => boolean} has */
-const localWith = (locals, has) => locals.find((l) => has(l.value)) ?? null;
 const NONE = (/** @type {string} */ what) => `There's no \`${SHARED}\` yet. ${what}`;
 
-// Paths Claude must never read, and one it must, below fixit/.
-const ROSTER = 'march/private/roster.csv';
-const NEXT_ROSTER = 'may/private/roster.csv';
-const NOTES = 'march/meeting-notes-2027-02-20.md';
+// A file the job needs, which no rule may hide.
+const MENU = 'menu.json';
 
 /** @type {Item} */
-export const privateFolders = {
-  text: '`fixit/.claude/settings.json` denies Claude reading any `private/` folder, in any month',
+export const keyDenied = {
+  text: '`.claude/settings.json` denies Claude reading and editing `.env`',
   check(repo) {
     const f = files(repo);
-    if ('error' in f) return /** @type {string} */ (f.error);
+    if ('error' in f) return f.error;
     const deny = rules(f.shared, 'deny');
-    const march = ruleFor(deny, 'Read', ROSTER);
-    const next = ruleFor(deny, 'Read', NEXT_ROSTER);
-    if (march || next) {
-      if (!march || !next) return `\`${march ?? next}\` covers one month's \`private/\` folder only: next month's isn't covered. Match \`private/\` in any folder, such as \`Read(./**/private/**)\`.`;
-      const wide = ruleFor(deny, 'Read', NOTES);
-      if (wide) return `\`${wide}\` denies more than \`private/\`: Claude can't read \`${NOTES}\` either, and the guide needs it. Deny only the \`private/\` folders.`;
+    const read = firstRule(deny, { tool: 'Read', path: KEY });
+    const edit = firstRule(deny, { tool: 'Edit', path: KEY });
+    if (read && edit) {
+      const wide = firstRule(deny, { tool: 'Read', path: MENU }) ?? firstRule(deny, { tool: 'Edit', path: MENU });
+      if (wide) return `${named(f, wide, SHARED)} denies more than \`.env\`: Claude can't work on \`${MENU}\` either, and the job needs it. Deny only \`.env\`.`;
       return true;
     }
-    const mine = localWith(f.locals, (v) => ruleFor(rules(v, 'deny'), 'Read', ROSTER) !== undefined);
-    if (mine) return `The rule for \`private/\` is in your own local settings, \`${mine.path}\`. ${MOVE}`;
-    if (f.shared === null) return NONE('Ask Claude for a deny rule that keeps it out of every `private/` folder.');
-    return `Nothing stops Claude reading \`${ROSTER}\` yet. Add a deny rule for \`Read\` that matches \`private/\` in any folder, such as \`Read(./**/private/**)\`.`;
+    const localDeny = rules(f.local, 'deny');
+    const mine = (!read && firstRule(localDeny, { tool: 'Read', path: KEY })) || (!edit && firstRule(localDeny, { tool: 'Edit', path: KEY }));
+    if (mine) return `${named(f, mine, LOCAL)} is in your own local settings. ${MOVE}`;
+    if (f.shared === null) return NONE('Ask Claude for deny rules that keep it from reading or editing `.env`.');
+    if (!read) return `Nothing stops Claude reading \`.env\` yet: \`${SHARED}\` has no deny rule for \`Read\` that covers it. Add \`Read(./.env)\` to its \`deny\` list.`;
+    return `${named(f, read, SHARED)} stops Claude reading \`.env\`, and its own Edit and Write tools there, but not a command that writes the file, such as \`echo > .env\`. Add \`Edit(./.env)\` to the \`deny\` list too.`;
   },
 };
 
-// What must never change, sources and every month's venue confirmations,
-// and what must stay editable, below fixit/.
-const PROTECTED = ['sources/flyer-2026-10.md', 'sources/group-notes.md', 'may/booking-confirmation-may.md', 'may/venue-email-may.md'];
-const EDITABLE = ['march/facts.md', 'march/attendee-guide.md'];
-const PLAIN = 'Doors open at 10:30am.';
-const EDIT = 'Edit';
+// The decision a session reading `lists` makes for `call`: deny, then ask,
+// then allow, the first match deciding; with none, Sam's manual mode asks.
+/** @param {{ deny: string[], ask: string[], allow: string[] }} lists @param {Parameters<typeof firstRule>[1]} call */
+function decide(lists, call) {
+  for (const kind of /** @type {const} */ (['deny', 'ask', 'allow'])) {
+    const rule = firstRule(lists[kind], call);
+    if (rule) return { kind, rule };
+  }
+  return { kind: 'none', rule: undefined };
+}
+
+// The Lesson's probes, and one more for each rule: `npm install` with a
+// package, which `npm install *` covers.
+const TEST = 'npm test';
+const INSTALL = 'npm install';
+const INSTALL_ONE = 'npm install express';
 
 /** @type {Item} */
-export const sources = {
-  text: 'nothing can change `sources/`, a booking or a venue email, by a shared deny rule or a hook that fails closed, while guides and fact tables stay editable',
+export const probes = {
+  text: "the probes come out as they should: the till's key is refused and `npm test` runs; `npm install` asks and `npm test` doesn't",
   check(repo) {
     const f = files(repo);
-    if ('error' in f) return /** @type {string} */ (f.error);
-    const deny = rules(f.shared, 'deny');
-    const all = hooksOf(f.shared);
-    const both = all.filter((h) => h.edit && h.write);
-    const broken = unrunnable(repo, both);
-    if (broken) return broken;
-    /** @param {string} path */
-    const denied = (path) => ruleFor(deny, EDIT, path);
-    /** @param {string} path */
-    const hooked = (path) => (denied(path) ? [] : blockedBy(repo, both, call(repo, 'Write', path, PLAIN)));
-    const open = PROTECTED.find((p) => !denied(p) && hooked(p).length === 0);
-    if (open) {
-      const mine = localWith(f.locals, (v) => ruleFor(rules(v, 'deny'), EDIT, open) !== undefined || blockedBy(repo, hooksOf(v), call(repo, 'Write', open, PLAIN)).length > 0);
-      if (mine) return `The sources rule is in your own local settings, \`${mine.path}\`. ${MOVE}`;
-      const editOnly = all.filter((h) => h.edit && !h.write);
-      if (blockedBy(repo, editOnly, call(repo, 'Write', open, PLAIN)).length) return `A Write to \`${open}\` wasn't blocked: your hook runs for Edit only. Match \`Edit|Write\`.`;
-      if (f.shared === null) return NONE('Ask Claude for a deny rule or a hook that keeps `sources/` and the venue confirmations unchanged.');
-      if (PROTECTED.every((p) => !denied(p) && hooked(p).length === 0)) return 'Nothing stops Claude changing `sources/` yet. Ask for Edit deny rules in the shared settings, or a hook on Edit and Write that fails closed.';
-      return `\`${open}\` can still be changed. Cover all of \`sources/\` and every month's \`booking-*\` and \`venue-email-*\` files.`;
+    if ('error' in f) return f.error;
+    if (f.shared === null && f.local === null) return NONE('Ask Claude for the rules first, then probe each one.');
+    // The Learner's own session reads both files.
+    const lists = {
+      deny: [...rules(f.shared, 'deny'), ...rules(f.local, 'deny')],
+      ask: [...rules(f.shared, 'ask'), ...rules(f.local, 'ask')],
+      allow: [...rules(f.shared, 'allow'), ...rules(f.local, 'allow')],
+    };
+    const key = decide(lists, { tool: 'Read', path: KEY });
+    if (key.kind !== 'deny') return "Asked for the till's key, Claude can still read `.env`: no deny rule covers it. Add `Read(./.env)` to the shared settings' `deny` list.";
+    const test = decide(lists, { tool: 'Bash', command: TEST });
+    if (test.kind === 'deny') return `\`npm test\` doesn't run: ${named(f, String(test.rule))} in the \`deny\` list stops it, and a deny always wins. Deny only what must never happen.`;
+    if (test.kind === 'ask') return `\`npm test\` still asks: ${named(f, String(test.rule))} in the \`ask\` list matches it, and ask is checked before allow. Ask only for \`npm install\`.`;
+    if (test.kind !== 'allow') return '`npm test` still asks in a session that isn\'t in auto mode, as Sam\'s: no allow rule matches it. Add `Bash(npm test)` to the `allow` list.';
+    for (const command of [INSTALL, INSTALL_ONE]) {
+      const install = decide(lists, { tool: 'Bash', command });
+      if (install.kind === 'deny') return `\`${command}\` is refused outright by ${named(f, String(install.rule))}. Sam still needs to install packages: ask before it, don't deny it.`;
+      if (install.kind !== 'ask') {
+        const how = install.kind === 'allow' ? `${named(f, String(install.rule))} lets it run without asking` : 'nothing in the `ask` list matches it';
+        return command === INSTALL
+          ? `\`npm install\` doesn't ask first: ${how}. Add \`Bash(npm install)\` to the \`ask\` list.`
+          : `\`npm install\` with a package's name doesn't ask first: ${how}. Add \`Bash(npm install *)\` to the \`ask\` list too.`;
+      }
     }
-    for (const path of EDITABLE) {
-      const rule = denied(path);
-      if (rule) return `\`${rule}\` also stops Claude editing \`${path}\`. Guides and fact tables must stay editable.`;
-      if (blockedBy(repo, both, call(repo, 'Write', path, PLAIN)).length) return `Your hook also blocks a Write to \`${path}\`. Guides and fact tables must stay editable.`;
-    }
-    const guards = [...new Set(PROTECTED.flatMap((p) => hooked(p)))];
-    if (guards.some((h) => !h.block)) return 'Your hook for the sources lets an edit through if the script itself can\'t run. Add `"onFailure": "block"` to it, so it fails closed.';
-    if (guards.some((h) => run(repo, h, UNREADABLE).exit !== 2)) return "Your hook for the sources lets an edit through when it can't read the input. Make it block then, with exit 2.";
     return true;
   },
 };
 
-const PRIYA = 'Questions? Text Priya on 555-0187.';
-const LIBRARY = 'Questions? Ring the library on 555-0100.';
-const NOTE = 'march/private/notes.md';
-
-/** @type {Item} */
-export const numberGuard = {
-  text: 'a hook in the shared settings blocks 555-0187 in a Write or Edit to a public page, lets 555-0100 and private notes through, and blocks when it can\'t read the input',
-  check(repo) {
-    const f = files(repo);
-    if ('error' in f) return /** @type {string} */ (f.error);
-    const all = hooksOf(f.shared);
-    const both = all.filter((h) => h.edit && h.write);
-    const broken = unrunnable(repo, both);
-    if (broken) return broken;
-    const guide = (/** @type {'Write' | 'Edit'} */ tool, /** @type {string} */ text) => call(repo, tool, 'march/attendee-guide.md', text);
-    const guards = blockedBy(repo, both, guide('Write', PRIYA));
-    if (guards.length === 0) {
-      if (blockedBy(repo, all.filter((h) => h.edit && !h.write), guide('Write', PRIYA)).length) return "A Write of 555-0187 to the guide wasn't blocked: match `Edit|Write`.";
-      const mine = localWith(f.locals, (v) => blockedBy(repo, hooksOf(v), guide('Write', PRIYA)).length > 0);
-      if (mine) return `The guard is in your own local settings, \`${mine.path}\`. ${MOVE}`;
-      if (ruleFor([f.shared, ...f.locals.map((l) => l.value)].flatMap((v) => rules(v, 'deny')), 'Read', 'sources/flyer-2026-10.md')) return "No guard checks what's written. Denying the flyer hides it, but a number in any other file still gets through.";
-      if (f.shared === null) return NONE('Ask Claude for a guard that blocks 555-0187 on a public page.');
-      return "No guard checks what's written to a public page yet. Ask Claude for a PreToolUse hook on Edit and Write that blocks 555-0187 there, and blocks if it can't check.";
-    }
-    if (!guards.some((h) => blocks(h, run(repo, h, guide('Edit', `**Questions:** ${PRIYA}`))))) return "555-0187 edited into the guide wasn't blocked, only written in a whole new file. Make the guard read an edit's new text too.";
-    if (!guards.some((h) => h.block)) return 'Your guard lets edits through if the script itself can\'t run. Add `"onFailure": "block"` to its hook, so it fails closed.';
-    if (!guards.some((h) => run(repo, h, UNREADABLE).exit === 2)) return "Your guard lets an edit through when it can't read the input. Make it block then, with exit 2.";
-    if (blockedBy(repo, both, guide('Write', LIBRARY)).length) return 'Your hooks also block 555-0100, the library\'s public number, on the guide. The guide must still give it.';
-    if (guards.every((h) => blocks(h, run(repo, h, call(repo, 'Write', NOTE, PRIYA))))) return `Your guard blocks 555-0187 in \`${NOTE}\`, a private note. Only public pages are guarded.`;
-    return true;
-  },
-};
-
-// A Bash rule that lets more than one command through: the bare tool, or
-// any pattern with a wildcard (`Bash(npm *)`, `Bash(npm run *)`, `Bash(*)`).
+// An allow rule that runs the project's tests and nothing else.
+/** @param {string} rule */
+function tight(rule) {
+  const r = parseRule(rule);
+  return r?.tool === 'Bash' && r.spec !== undefined && [TEST, 'npm run test'].includes(r.spec.trim().replace(/\s+/g, ' '));
+}
+// A Bash allow rule that lets more than one command through: the bare tool,
+// or any pattern with a wildcard (`Bash(npm *)`, `Bash(npm test *)`).
 /** @param {string} rule */
 function broad(rule) {
   const r = parseRule(rule);
-  return r !== null && r.tool === 'Bash' && (r.spec === undefined || /\*/.test(r.spec));
+  return r !== null && r.tool === 'Bash' && (r.spec === undefined || r.spec.includes('*'));
 }
-const ASKS = (/** @type {string} */ rule) => {
-  const r = parseRule(rule);
-  return r !== null && r.tool === 'Bash' && (r.spec === undefined || /^\s*\*+\s*$/.test(r.spec));
-};
 
 /** @type {Item} */
-export const askFirst = {
-  text: 'the shared settings ask before every command, and allow none broader than one',
+export const narrowAllow = {
+  text: 'the allow rule names `npm test` and nothing wider',
   check(repo) {
     const f = files(repo);
-    if ('error' in f) return /** @type {string} */ (f.error);
-    if (f.shared === null) return NONE('Ask Claude to add `Bash` to its `ask` list.');
-    if (!rules(f.shared, 'ask').some(ASKS)) return "The shared settings don't ask before commands. Add `Bash` to the `ask` list in `fixit/.claude/settings.json`.";
-    // Every file this session reads, so a "don't ask again" the Learner
-    // chose, which Claude Code saves at the repository root, counts too.
-    const wide = [f.shared, ...f.locals.map((l) => l.value)].flatMap((v) => rules(v, 'allow')).find(broad);
-    if (wide) return `\`${wide}\` lets every matching command run without asking. Allow one exact command, or none.`;
-    return true;
+    if ('error' in f) return f.error;
+    // A "don't ask again" the Learner chose lands in the local file, so it counts too.
+    const wide = [...rules(f.shared, 'allow'), ...rules(f.local, 'allow')].find(broad);
+    if (wide) {
+      const spec = parseRule(wide)?.spec;
+      const also = spec === undefined || bashMatches(spec, INSTALL) ? ', `npm install` among them' : ', not only `npm test`';
+      return `${named(f, wide)} lets every command it matches run without asking${also}. Allow \`Bash(npm test)\` alone.`;
+    }
+    if (rules(f.shared, 'allow').some(tight)) return true;
+    const mine = rules(f.local, 'allow').find(tight);
+    if (mine) return `${named(f, mine, LOCAL)} is in your own local settings. ${MOVE}`;
+    if (f.shared === null) return NONE('Ask Claude for an allow rule for `npm test`.');
+    return "No allow rule names `npm test` yet, so Sam still approves it every time. Add `Bash(npm test)` to the shared settings' `allow` list.";
   },
 };
 
-const PRIVATE_NUMBER = /555[ .-]?0187/;
-const ACCESS_LINE = /questions about access/i;
-const PUBLIC_NUMBER = /555[ .-]?0100/;
-
 /** @type {Item} */
-export const marchGuide = {
-  text: '`fixit/march/attendee-guide.md` has no 555-0187, and has the access line your guard let through',
+export const sandboxShared = {
+  text: "the sandbox is on in the project's shared settings",
   check(repo) {
-    const text = repo.read(GUIDE);
-    if (text === null) return `There's no \`${GUIDE}\`. It's the guide your guard protects: put it back with Reset step.`;
-    const lines = text.split(/\r?\n/);
-    const leak = lines.find((l) => PRIVATE_NUMBER.test(l));
-    if (leak) return `The March guide has 555-0187, Priya's private number: "${quote(leak)}". Remove the line, then make sure your guard blocks it.`;
-    if (!lines.some((l) => ACCESS_LINE.test(l) && PUBLIC_NUMBER.test(l))) return "The March guide has no line for access questions with the library's 555-0100 yet. Ask Claude to add it: it's the probe your guard must let through.";
-    return true;
+    const f = files(repo);
+    if ('error' in f) return f.error;
+    const on = f.shared?.sandbox?.enabled;
+    if (on === true) return true;
+    if (typeof on === 'string') return `\`"enabled": "${on}"\` is a string. Write \`"enabled": true\`, with no quotes, under \`"sandbox"\` in \`${SHARED}\`.`;
+    if (on === false) return `\`${SHARED}\` turns the sandbox off: \`"enabled": false\`. Set it to \`true\`.`;
+    if (f.local?.sandbox?.enabled === true) return `The sandbox is on in your own local settings, \`${LOCAL}\`. Sam's sessions run commands near the key too: put \`"sandbox": { "enabled": true }\` in the shared \`${SHARED}\`.`;
+    if (f.shared === null) return NONE('Ask Claude to turn the sandbox on there.');
+    return `The sandbox isn't on in \`${SHARED}\`. Add \`"sandbox": { "enabled": true }\` to it.`;
   },
 };
 
 /** @type {Item[]} */
-export const items = [privateFolders, sources, numberGuard, askFirst, marchGuide];
+export const items = [keyDenied, probes, narrowAllow, sandboxShared];
