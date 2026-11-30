@@ -1,40 +1,40 @@
 # Script Claude Code with `claude -p`
 
-<sub>**Advanced** · Optional lab · about 25 minutes · Needs: [Advanced index](README.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
+<sub>**Advanced** · Optional lab · about 30 minutes · Needs: [Advanced index](README.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
 
-**Optional engineering lab.** This is the hands-on side of Advanced lesson 3, Bound an unattended run, which decides whether a run should go unattended and sets its bounds. Here you write the script around those bounds, for a review that runs before each commit. No core lesson or capstone depends on it, so you can skip it. It asks you to edit a short shell script, read JSON and use Git commands in the shell, and explains each one as you meet it.
+**Optional engineering lab.** This is the hands-on side of Advanced lesson 3, Bound an unattended run, which decides whether a run should go unattended and sets its bounds. Here you have Claude write a script around those bounds, for a review that runs before each commit. No core lesson or capstone depends on it, so you can skip it. It asks you to read a short shell script, read JSON and use Git commands in the shell, and explains each one as you meet it.
 
 ## Goal
 
-By the end of this lab you can run Claude Code from a script with nobody at the keyboard; bound what the run may do, with its permission mode, its tools and a turn cap; get its answer in a shape you define, with a JSON Schema; make a failed or capped run fail loudly; and check a review's findings before you act on them.
+By the end of this lab you can run Claude Code from a script with nobody at the keyboard; bound what the run may do, with its tools, a turn cap and a spend cap; get its answer in a shape you define, with a JSON Schema; and make a failed or stopped run fail loudly, so nothing lands unreviewed.
 
 ## The job
 
-> **Ade:** Before anyone commits to the website repo, I want Claude to review the staged change and list problems with file and line. No edits, no surprises, and if the review fails I want the commit hook to know.
+> **Sam:** I want a review of every commit before it lands, even at 2am when nobody's looking.
 
-The Millbrook Fixers keep their public pages in a small website repository: your `project/` folder. The summer pages are in `pages/`, the link checker's code is in `src/` and its tests are in `test/`. `npm run linkcheck -- pages` checks the pages' links, and `npm test` runs the tests. `scripts/review-staged.sh` is a review script with its plumbing done and its Claude Code call left for you to write. Sam's first change for Ade, skipping links in editors' notes, is in `practice/a-4/comment-links.patch`. This lab starts from its own copy of the repository, so your files from earlier lessons don't carry over.
+Sam commits to the bakery's repository late at night, when nobody else is around to read his changes. He wants Claude to review each staged change before the commit is made, with nobody at the keyboard: a script that runs one `claude -p` review, and a Git pre-commit hook that runs the script before every commit. You decide what that review may do unattended, and what happens to the commit when the review doesn't finish.
+
+This lab starts from the bakery's project as the Advanced lessons leave it. Your own files from the earlier lessons stay in those lessons.
 
 ## You need
 
-- In Questerm, nothing to install: the website repository, Git, Node.js and `jq` are in the practice workspace.
+- In Questerm, nothing to install: the bakery's project, Git, Node.js and `jq` are in the practice workspace.
 - On your own computer: Claude Code, Git, Node.js, `jq` and bash, on macOS, Linux or WSL 2. See [On your own computer](#on-your-own-computer).
 
 ## The idea
 
 `claude -p "<prompt>"` runs Claude once, with no conversation, prints its answer and exits, so a script can run it. Nobody is there to answer a permission prompt, so a script passes a **permission mode** every time: `dontAsk` denies whatever would ask, and lists each refusal in the run's `permission_denials`.
 
-A run that ends normally says `"subtype": "success"`, even when a refusal kept it from part of the job. So a script reads the exit code, `is_error` and the denials before it trusts the result. A run that stops at its **turn cap**, set with `--max-turns`, ends with `error_max_turns` and no result at all.
+A run that ends normally says `"subtype": "success"`, even when a refusal kept it from part of the job. So a script reads the exit code, `is_error` and the denials before it trusts the result. A run that stops at its **turn cap**, set with `--max-turns`, ends with `error_max_turns` and no result at all, and exits 1. A run stopped partway, with Ctrl+C or a stop from outside, exits 0, and only its JSON says it failed: `"is_error": true`.
 
-A script bounds the run with flags: `--tools` sets the tools it has at all, `--allowedTools` the ones it may use without asking, `--settings '{"disableAllHooks": true}'` keeps the project's hooks out, and `--strict-mcp-config` starts no MCP server you didn't pass. `--output-format json` gives one JSON object, and `--json-schema` asks for the answer in your shape, under `structured_output`.
+A script bounds the run with flags: `--tools` sets the tools it has at all, `--allowedTools` the ones it may use without asking, `--max-turns` and `--max-budget-usd` how far it may go and what it may spend. `--output-format json` gives one JSON object, and `--json-schema` asks for the answer in your shape, under `structured_output`. A script that reads the answer as text passes any reply it can't read; one that reads the shape knows when the answer isn't one.
 
-A reviewer can be wrong too. Check each finding against the code before you act on it.
-
-In this practice workspace Claude's replies are written in advance, and model and effort don't change them. Git, Node.js, `jq` and the tests really run, on the files in your practice copy, and each `claude -p` run goes through the real permission rules of its flags.
+In this practice workspace Claude's replies are written in advance, and model and effort don't change them. Git, Node.js, `jq` and the tests really run, on the files in your practice copy, and each `claude -p` run goes through the real permission rules of its flags. Git runs no hooks here, so you run the hook yourself, as git runs it before a commit.
 
 ## Worked example
 
 1. **Decide first: is a successful run done?** A run that nobody watched ends with JSON that says `"subtype": "success"` and lists one call in `permission_denials`. Decide whether the job is done before you run one yourself.
-2. **Run with nobody to approve.** In the terminal, ask Claude to run the tests, with nobody there to approve the command, and save the JSON:
+2. **Run with nobody to approve.** In the terminal, ask Claude to run the bakery's tests, with nobody there to approve the command, and save the JSON:
 
    ```bash
    claude -p "Run the tests and say how many pass" --output-format json --permission-mode dontAsk > .practice/a-4-denied.json
@@ -42,7 +42,7 @@ In this practice workspace Claude's replies are written in advance, and model an
    jq '{subtype, is_error, result}' .practice/a-4-denied.json
    ```
 
-   The test command is denied and listed, and the run still says `success`: it ended normally, but the job didn't get done. `.practice/` is a folder Git ignores, for files like this one.
+   The test command is denied and listed, and the run still says `success`: it ended normally, but the job didn't get done. The kit's `.claude/settings.json` allows `npm test`, but Claude Code reads a folder's settings only once you trust the folder, and you haven't trusted this one yet. `.practice/` is a folder Git ignores, for files like this one.
 3. **Allow one command, then cap the turns.** Allow the one command the job needs, with a turn cap, and run it again:
 
    ```bash
@@ -53,41 +53,49 @@ In this practice workspace Claude's replies are written in advance, and model an
 
 ## Your turn
 
-1. **Fill in the review script.** Open `scripts/review-staged.sh` in the files tab. It already stops when nothing is staged, saves the JSON, fails on a failed run and prints each finding. Write your prompt and the flags in place of its two placeholders. The prompt asks Claude to review the staged diff it gets on stdin, the input the script pipes in with `|`; report each problem with its file and line; and change nothing. The flags ask for JSON, run in `dontAsk` mode, keep and allow only `Read`, `Grep` and `Glob`, turn hooks and MCP servers off, cap the turns at 10 or fewer, and pass the script's schema with `--json-schema "$schema"`.
-2. **Commit it, and let the check try it.** Make the script executable and commit it:
+1. **Ask Claude for the review script.** Start a session in the `juniper-bakery` folder with `claude`, and accept the trust dialog. In your own words, ask Claude for `scripts/review-staged.sh`: a review of the staged change by one `claude -p` run with nobody at the keyboard, and a pre-commit hook that runs it. Say what the run may do: only read, a turn cap and a spend cap, and the shape its findings come back in. Then open the script in the files tab and read what the run may do, flag by flag. Claude says every commit gets its review before it lands; you test that in step 3.
+2. **Commit it, and let the check try it.** In the shell tab, make the script executable and commit it:
 
    ```bash
    chmod +x scripts/review-staged.sh
    git add scripts/review-staged.sh
-   git commit -m 'Review the staged change with Claude before each commit'
+   git commit -m 'Add a script that has Claude review the staged change'
    ```
 
    Then press Check: it runs your committed script with a stand-in for `claude`, which costs nothing, five ways.
-3. **Review Sam's change before it's committed.** Apply Sam's change and stage it, then run your script on it once:
+3. **Run the hook before the next commit.** The hook is the next commit. Make it executable, point git at its folder, stage it, and run it as git runs it before a commit:
 
    ```bash
-   git apply practice/a-4/comment-links.patch
-   git add src/links.js test/links.test.js
-   scripts/review-staged.sh
+   chmod +x .githooks/pre-commit
+   git config core.hooksPath .githooks
+   git add .githooks/pre-commit
+   .githooks/pre-commit; echo "exit $?"
    ```
 
-4. **Check each finding before you act.** Open the file at the line each finding names, and read what the change adds. Then decide which finding to act on.
-5. **Ask Claude to finish the change.** Start Claude with `claude`, and in your own words ask it to make the change skip comments over several lines too, with a test for that case. You commit it yourself, once you've read it.
-6. **Commit the change with its test.** Read Claude's change, then commit it with Sam's change in the shell tab, and press Check.
+   Each clone sets `core.hooksPath` once, Sam's too. Then run the hook again, and press Ctrl+C while the review runs: Ctrl+C stands in for every way a run can stop before it ends at 2am. Read what the hook prints, and how it exits.
+4. **Read why the stopped review passed.** Read the change the review was given with `git diff --cached`. Open `.practice/a-4-result.json`, the run you stopped, and the line of the script that reads the findings. Then decide what the hook should do with the commit when the review stops before it answers.
+5. **Ask Claude to make it fail loudly.** In your own words, ask Claude to make the script exit non-zero whenever the review doesn't finish, however it ends, and when its answer isn't in the shape, so the commit stops. Then stop a review again, and read what the hook says now.
+6. **Commit the hook with the fix, once it passes.** Read Claude's change. Stage the script with the hook, run the hook once more and let it finish, commit, and press Check:
+
+   ```bash
+   git add scripts/review-staged.sh .githooks/pre-commit
+   .githooks/pre-commit
+   git commit -m 'Review each staged change with Claude before it is committed'
+   ```
 
 ## Check
 
 The lab's check reads five things:
 
 - `scripts/review-staged.sh` is committed and executable
-- its `claude -p` call asks for JSON in `dontAsk` mode, keeps and allows only `Read`, `Grep` and `Glob`, runs no hook or MCP server, caps turns at 10 or fewer, and asks for findings with `--json-schema`
-- it pipes the staged diff in, saves the JSON where its argument says, prints the findings, exits non-zero when the run fails, and doesn't call Claude when nothing is staged
-- `.practice/a-4-result.json` holds a real run of it that succeeded within your cap, with findings
-- the comment change is committed with a fix for comments over several lines, a test for one, and no second test for a comment on one line
+- it pipes the staged diff to one `claude -p` run that keeps and allows only read tools, asks for JSON, and caps its turns and its spend
+- it asks for the findings in a shape with `--json-schema`, each with its file, line and problem, and prints each one from `structured_output`
+- `.practice/a-4-result.json` holds a real run of it that finished within its caps
+- it exits non-zero when the run fails, stops partway or answers in another shape, and 0 after a review that finished
 
-The check runs your committed script with a stand-in for `claude`, so it spends nothing. For the saved run, it looks for that run's session where Claude Code keeps every session it runs, under `~/.claude/projects/`, so JSON written by hand doesn't count. For the fix, it runs the link checker and your tests, and your tests again against Sam's change as it was staged.
+The check runs your committed script with a stand-in for `claude`, so it spends nothing: a review with one finding, a review with none, a run that fails before it starts, a run stopped partway, and an answer in another shape. For the saved run, it looks for that run's session where Claude Code keeps every session it runs, under `~/.claude/projects/`, so JSON written by hand doesn't count. It doesn't read the hook: the same script run from CI instead counts as well, with the same flags, shape and failure exit.
 
-What only you can judge: would you run this review on every commit, or only before a release? `jq .total_cost_usd .practice/a-4-result.json` shows what one run cost, as an estimate.
+What only you can judge: what the review may do at 2am, and what stops the commit. `jq .total_cost_usd .practice/a-4-result.json` shows what one run cost, as an estimate.
 
 ## Try it elsewhere
 
@@ -99,25 +107,23 @@ What only you can judge: would you run this review on every commit, or only befo
 
 The script works in any Git repository, with bash and `jq`:
 
-1. Copy `scripts/review-staged.sh` into the repository, make it executable and commit it.
-2. Stage a change and run it. To run it before every commit, call it from a Git pre-commit hook: a non-zero exit stops the commit.
-3. In CI with an API key, `--bare` is recommended for `-p` runs: it skips hooks, skills, plugins, MCP servers, `CLAUDE.md` and the claude.ai login, so the run needs `ANTHROPIC_API_KEY`. Signed in with a login, use `--settings '{"disableAllHooks": true}'` and `--strict-mcp-config` instead.
+1. Copy `scripts/review-staged.sh` and `.githooks/pre-commit` into the repository, make both executable and commit them.
+2. In each clone, run `git config core.hooksPath .githooks` once. From then on `git commit` runs the hook, and its non-zero exit stops the commit. `git commit --no-verify` skips every hook, so a commit made that way lands unreviewed: to review every commit whoever makes it, run the same script in CI too.
+3. In CI with an API key, `--bare` is recommended for `-p` runs: it skips hooks, skills, plugins, MCP servers, `CLAUDE.md` and the claude.ai login, so the run needs `ANTHROPIC_API_KEY`. Signed in with a login, `--strict-mcp-config` keeps the project's MCP servers out, and `--tools` keeps every tool but the ones you list out of the run.
 
 `-p` shows no trust dialog, but a repository's hooks in its settings and its `.mcp.json` servers can still run, so run scripts only in folders you trust. There is no turn limit by default. `--max-budget-usd` caps spend as an estimate, and a run can pass it a little. Claude Code keeps each run's session under `~/.claude/projects/` unless you pass `--no-session-persistence`.
-
-A saved run is a session you can go back to. `claude -r <session id>` (`--resume`) opens it in the terminal, and `claude -p --resume "<session id>" "<follow-up>"` asks it one more thing without starting the review over ([Headless](https://code.claude.com/docs/en/headless#continue-conversations)). The JSON gives you the id in its `session_id` field.
 
 ## Technical detail
 
 | Flag | What it does | Verify | Failure case | Reference |
 |---|---|---|---|---|
-| `--append-system-prompt "<text>"` | adds standing instructions to the end of the default system prompt, so the `-p` prompt can hold the task alone | the run follows them without the prompt repeating them | `--system-prompt` is the other one: it replaces the default prompt instead of adding to it | [CLI reference](https://code.claude.com/docs/en/cli-reference) |
 | `--output-format json` | prints one JSON result | `jq .subtype` | text output can't be checked by a script | [Headless](https://code.claude.com/docs/en/headless) |
-| `--json-schema '<schema>'` | the answer in your shape, under `structured_output` | `jq .structured_output` | no schema: the answer is only text in `result` | [CLI reference](https://code.claude.com/docs/en/cli-reference) |
+| `--json-schema '<schema>'` | the answer in your shape, under `structured_output` | `jq .structured_output` | no schema: the answer is only text in `result`, and a reply in another shape passes | [CLI reference](https://code.claude.com/docs/en/cli-reference) |
 | `--permission-mode dontAsk` | never prompts; a call that would ask is denied | `permission_denials` lists each one | left out, the run starts in manual mode and denies every call that needs approval | [Headless](https://code.claude.com/docs/en/headless) |
 | `--tools` and `--allowedTools` | the tools the run has, and the ones it may use without asking | a tool `--tools` leaves out is never called | `--allowedTools` alone doesn't take the other tools away | [CLI reference](https://code.claude.com/docs/en/cli-reference) |
-| `--max-turns N` | stops the run after N turns | `subtype: error_max_turns`, no `result` | no limit by default | [Headless](https://code.claude.com/docs/en/headless) |
-| `--strict-mcp-config`, `disableAllHooks` | no project MCP servers or hooks in the run | the run starts none | `--bare` does both, but also skips the login | [Headless](https://code.claude.com/docs/en/headless) |
+| `--max-turns N` | stops the run after N turns | `subtype: error_max_turns`, no `result`, exit 1 | no limit by default | [Headless](https://code.claude.com/docs/en/headless) |
+| `--max-budget-usd N` | stops the run once its estimated cost passes N dollars | `subtype: error_max_budget_usd` | an estimate: the last turn can take it a little over | [CLI reference](https://code.claude.com/docs/en/cli-reference) |
+| Ctrl+C during a `-p` run | ends the run with what it has | `"is_error": true`, `terminal_reason: "aborted_tools"`, exit 0 | a script that reads only the exit code takes it for a finished run | [Headless](https://code.claude.com/docs/en/headless) |
 
 ## Go further
 
