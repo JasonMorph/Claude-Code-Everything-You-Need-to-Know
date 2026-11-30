@@ -1,0 +1,56 @@
+{
+  "branches": [
+    {
+      "name": "main",
+      "commits": [
+        {
+          "patch": "origin/main-review-workflow.patch",
+          "message": "Review each pull request with Claude\n\nClaude wrote the workflow: it runs the tests, then reviews each pull request. I can also start it by hand on a branch, with gh workflow run claude-review.yml --ref <branch>.",
+          "author": "Sam <sam@juniperstreetbakery.example>",
+          "date": "2026-12-05T09:40"
+        }
+      ]
+    },
+    {
+      "name": "gift-boxes-online",
+      "commits": [
+        {
+          "patch": "origin/1-offer-gift-boxes.patch",
+          "message": "Offer the gift boxes online\n\nGift boxes were held on Friday. This puts them back on the order page, with the test that checks the box's allergens.",
+          "author": "Sam <sam@juniperstreetbakery.example>",
+          "date": "2026-12-05T10:20"
+        },
+        {
+          "patch": "origin/2-gift-box-allergens.patch",
+          "message": "List a gift box's allergens from what's inside it\n\nA box has no allergens of its own: allergensOf gives every allergen of everything in it.",
+          "author": "Sam <sam@juniperstreetbakery.example>",
+          "date": "2026-12-05T10:45"
+        },
+        {
+          "patch": "origin/3-describe-gift-box.patch",
+          "message": "Describe the gift box on the order page\n\nSays what's in the box, with the line from my gift-box note.",
+          "author": "Sam <sam@juniperstreetbakery.example>",
+          "date": "2026-12-05T11:30"
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "workflow": ".github/workflows/claude-review.yml",
+      "event": "workflow_dispatch",
+      "branch": "gift-boxes-online",
+      "commit": 1,
+      "outcome": "claude-review-success-allergens",
+      "date": "2026-12-05T10:22"
+    },
+    {
+      "workflow": ".github/workflows/claude-review.yml",
+      "event": "workflow_dispatch",
+      "branch": "gift-boxes-online",
+      "commit": 2,
+      "outcome": "claude-review-success",
+      "date": "2026-12-05T10:47"
+    }
+  ]
+}
