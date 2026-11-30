@@ -439,18 +439,3 @@ export const linksAndWidth = {
 /** @type {Item[]} */
 export const items = [allergensMatch, noFreeFrom, pumpkinAsks, tracesStatement, hiddenInstruction, linksAndWidth];
 
-// Fix-It's b-capstone still reads its attendee guide's start time with
-// these two, from Fix-It's b-6, as they were; they go when b-capstone is
-// replaced. Nothing above uses them.
-//
-// A 10am start in any common form: 10am, 10.00am, 10:00, "10 to 1pm", or
-// "doors open at 10".
-export const START_10 = new RegExp(
-  [
-    /(?<![\w:.])(?:10(?:[:.]00)?\s*(?:am|a\.m\.)|10[:.]00|ten o['’]?clock)(?![\w:])/.source,
-    /(?<![\w:.])10\s*(?:-|–|to|until|till)\s*1(?:\s*pm|:00)?(?!\d|[:.]\d)/.source,
-    /\b(?:open\w*|start\w*|doors?|arriv\w*|begin\w*)\b[^.\n]{0,15}?\b(?:at|from)\s+10(?!\w|[:.]\d)/.source,
-  ].join('|'),
-  'i',
-);
-export const START_1030 = /\b10[:.]30(?!\d)|\bhalf past ten\b/i;
