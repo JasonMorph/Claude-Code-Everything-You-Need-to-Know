@@ -1,0 +1,1 @@
+Send the confirmation emails the 02:00 run on Thursday 3 December was denied: run `node jobs/confirmations.js 2026-12-24 --gift-boxes` for the 12 orders with a gift box, and nothing else. The other 58 customers had theirs at 02:00, and running their command again would send each of them a second email. Don't change any file yourself. Report how many emails it sent.
