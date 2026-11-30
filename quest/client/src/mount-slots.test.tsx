@@ -253,6 +253,26 @@ describe("every slot where 5.10 places it", () => {
     expect(screen.getByRole("button", { name: "Start" })).toBeVisible();
   });
 
+  test("levelCompleteExtra gets the level, after its badges and before the next level", () => {
+    renderMounted(
+      "/level/b/complete/",
+      snapshotOf(completeCapstone, {
+        course: beginnerDone,
+        milestones: levelCompleted,
+      }),
+    );
+    const extra = one("[data-test-level-extra]");
+    expect(extra).toHaveTextContent("Extra for beginner");
+    const badges = screen.getByRole("list", {
+      name: "The Beginner level's badges",
+    });
+    expect(before(badges, extra)).toBe(true);
+    const next = screen.getByRole("button", {
+      name: "Start the Intermediate level",
+    });
+    expect(before(extra, next)).toBe(true);
+  });
+
   test("courseCompleteExtra renders on Course complete", () => {
     renderMounted(
       "/course/complete/",

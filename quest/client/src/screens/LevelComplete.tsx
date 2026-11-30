@@ -46,14 +46,16 @@ function NotYet({ what }: { what: string }) {
 }
 
 /**
- * Level complete: Pip, the Level's Badges together and the next Level. The
- * tab that wins the level.completed milestone plays Pip's Celebration; a
- * reload shows the same moment, still.
+ * Level complete: Pip, the Level's Badges together, what the mount adds
+ * (`levelCompleteExtra`) and the next Level. The tab that wins the
+ * level.completed milestone plays Pip's Celebration; a reload shows the
+ * same moment, still.
  */
 export function LevelComplete() {
   const { levelId } = useParams();
   const level = levelOfKey(levelId);
   const snapshot = useCourseSnapshot();
+  const { levelCompleteExtra: Extra } = useSlots();
   // The Badges were each revealed on their own Lesson's complete screen, so
   // none says "New badge" here: the moment is Pip's Celebration.
   useClaimMilestone((m) => m.type === "level.completed" && m.level === level);
@@ -86,6 +88,7 @@ export function LevelComplete() {
           </li>
         ))}
       </ul>
+      {Extra && <Extra level={level} />}
       <LevelNext snapshot={snapshot} next={moment.next?.id ?? null} />
       <BackToJourney />
     </MomentMain>

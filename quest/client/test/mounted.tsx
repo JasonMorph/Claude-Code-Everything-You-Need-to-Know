@@ -220,6 +220,9 @@ export function renderMounted(
     lessonCompleteExtra: ({ lesson }) => (
       <p data-test-lesson-extra="">{`Extra for ${lesson}`}</p>
     ),
+    levelCompleteExtra: ({ level }) => (
+      <p data-test-level-extra="">{`Extra for ${level}`}</p>
+    ),
     courseCompleteExtra: () => <p data-test-course-extra="">Course extra</p>,
     lessonAccess: {
       get: (lesson) => access.get()[lesson] ?? { open: true },
