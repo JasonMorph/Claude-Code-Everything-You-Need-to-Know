@@ -66,7 +66,7 @@ const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
 writeFileSync(
   join(bin, 'gh'),
   `#!/usr/bin/env node
-const { readFileSync } = require('node:fs');
+import { readFileSync } from 'node:fs';
 const state = JSON.parse(readFileSync(process.env.FAKE_GH_STATE, 'utf8'));
 const a = process.argv.slice(2);
 const opt = (k) => { const i = a.indexOf(k); return i === -1 ? undefined : a[i + 1]; };
@@ -80,7 +80,8 @@ if (a[0] === 'run' && a[1] === 'list') {
 `,
 );
 chmodSync(join(bin, 'gh'), 0o755);
-writeFileSync(join(bin, 'package.json'), '{"type":"commonjs"}\n');
+// An ES module, as the practice terminal's node runs only those.
+writeFileSync(join(bin, 'package.json'), '{"type":"module"}\n');
 process.env.PATH = `${bin}:${process.env.PATH}`;
 const STATE = join(bin, 'state.json');
 /** GitHub as the stand-in answers it until the next call. */
