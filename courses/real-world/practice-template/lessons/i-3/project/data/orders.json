@@ -1,0 +1,650 @@
+[
+  {
+    "id": "JSB-1001",
+    "placed": "2026-11-10T09:25",
+    "source": "phone",
+    "customer": {
+      "name": "Lena Moreau",
+      "email": "lena.moreau@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "pain-au-chocolat",
+        "quantity": 2
+      }
+    ],
+    "total": 500,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1002",
+    "placed": "2026-11-10T09:26",
+    "source": "phone",
+    "customer": {
+      "name": "Femi Okafor",
+      "email": "femi.okafor@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "butter-croissant",
+        "quantity": 1
+      }
+    ],
+    "total": 220,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1003",
+    "placed": "2026-11-10T10:01",
+    "source": "phone",
+    "customer": {
+      "name": "Umar Brook",
+      "email": "umar.brook@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "lemon-drizzle",
+        "quantity": 2
+      },
+      {
+        "id": "cardamom-knot",
+        "quantity": 1
+      }
+    ],
+    "total": 810,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1004",
+    "placed": "2026-11-10T10:30",
+    "source": "phone",
+    "customer": {
+      "name": "Marcus Ellis",
+      "email": "marcus.ellis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "lemon-drizzle",
+        "quantity": 2
+      },
+      {
+        "id": "pumpkin-loaf",
+        "quantity": 2
+      }
+    ],
+    "total": 1420,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1005",
+    "placed": "2026-11-10T12:05",
+    "source": "phone",
+    "customer": {
+      "name": "Wes Dunmore",
+      "email": "wes.dunmore@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "juniper-sourdough",
+        "quantity": 2
+      },
+      {
+        "id": "pain-au-chocolat",
+        "quantity": 2
+      }
+    ],
+    "total": 1540,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1006",
+    "placed": "2026-11-10T12:06",
+    "source": "phone",
+    "customer": {
+      "name": "Elena Jarvis",
+      "email": "elena.jarvis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "lemon-drizzle",
+        "quantity": 2
+      }
+    ],
+    "total": 520,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1007",
+    "placed": "2026-11-10T12:14",
+    "source": "phone",
+    "customer": {
+      "name": "Tess Ellis",
+      "email": "tess.ellis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "seeded-rye",
+        "quantity": 2
+      },
+      {
+        "id": "lemon-drizzle",
+        "quantity": 2
+      }
+    ],
+    "total": 1480,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1008",
+    "placed": "2026-11-11T09:19",
+    "source": "phone",
+    "customer": {
+      "name": "Priti Brook",
+      "email": "priti.brook@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "09:00"
+    },
+    "items": [
+      {
+        "id": "butter-croissant",
+        "quantity": 2
+      }
+    ],
+    "total": 440,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1009",
+    "placed": "2026-11-11T09:22",
+    "source": "phone",
+    "customer": {
+      "name": "Oscar Ellis",
+      "email": "oscar.ellis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "09:00"
+    },
+    "items": [
+      {
+        "id": "ginger-oat-biscuit",
+        "quantity": 1
+      }
+    ],
+    "total": 180,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1010",
+    "placed": "2026-11-11T09:47",
+    "source": "phone",
+    "customer": {
+      "name": "Rosa Pryce",
+      "email": "rosa.pryce@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:30"
+    },
+    "items": [
+      {
+        "id": "pumpkin-loaf",
+        "quantity": 1
+      },
+      {
+        "id": "butter-croissant",
+        "quantity": 2
+      }
+    ],
+    "total": 890,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1011",
+    "placed": "2026-11-11T09:51",
+    "source": "phone",
+    "customer": {
+      "name": "Dev Brook",
+      "email": "dev.brook@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:30"
+    },
+    "items": [
+      {
+        "id": "seeded-rye",
+        "quantity": 2
+      }
+    ],
+    "total": 960,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1012",
+    "placed": "2026-11-11T09:57",
+    "source": "phone",
+    "customer": {
+      "name": "Wes Tran",
+      "email": "wes.tran@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:00"
+    },
+    "items": [
+      {
+        "id": "pain-au-chocolat",
+        "quantity": 1
+      },
+      {
+        "id": "seeded-rye",
+        "quantity": 1
+      }
+    ],
+    "total": 730,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1013",
+    "placed": "2026-11-11T12:15",
+    "source": "phone",
+    "customer": {
+      "name": "Jonah Sorensen",
+      "email": "jonah.sorensen@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:30"
+    },
+    "items": [
+      {
+        "id": "butter-croissant",
+        "quantity": 1
+      }
+    ],
+    "total": 220,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1014",
+    "placed": "2026-11-11T12:25",
+    "source": "phone",
+    "customer": {
+      "name": "Quinn Lindqvist",
+      "email": "quinn.lindqvist@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "08:30"
+    },
+    "items": [
+      {
+        "id": "pain-au-chocolat",
+        "quantity": 1
+      },
+      {
+        "id": "lemon-drizzle",
+        "quantity": 1
+      }
+    ],
+    "total": 510,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1015",
+    "placed": "2026-11-12T09:42",
+    "source": "phone",
+    "customer": {
+      "name": "Zara Pryce",
+      "email": "zara.pryce@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "09:00"
+    },
+    "items": [
+      {
+        "id": "lemon-drizzle",
+        "quantity": 1
+      },
+      {
+        "id": "pumpkin-loaf",
+        "quantity": 2
+      }
+    ],
+    "total": 1160,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1016",
+    "placed": "2026-11-12T10:13",
+    "source": "phone",
+    "customer": {
+      "name": "Ben Tran",
+      "email": "ben.tran@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "09:00"
+    },
+    "items": [
+      {
+        "id": "pain-au-chocolat",
+        "quantity": 1
+      },
+      {
+        "id": "morning-bun",
+        "quantity": 1
+      }
+    ],
+    "total": 530,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1017",
+    "placed": "2026-11-12T10:17",
+    "source": "phone",
+    "customer": {
+      "name": "Vera Lindqvist",
+      "email": "vera.lindqvist@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "10:00"
+    },
+    "items": [
+      {
+        "id": "morning-bun",
+        "quantity": 2
+      }
+    ],
+    "total": 560,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1018",
+    "placed": "2026-11-12T10:22",
+    "source": "phone",
+    "customer": {
+      "name": "Elena Quigley",
+      "email": "elena.quigley@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "09:30"
+    },
+    "items": [
+      {
+        "id": "pumpkin-loaf",
+        "quantity": 2
+      }
+    ],
+    "total": 900,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1019",
+    "placed": "2026-11-12T10:43",
+    "source": "phone",
+    "customer": {
+      "name": "Nell Nakamura",
+      "email": "nell.nakamura@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "10:30"
+    },
+    "items": [
+      {
+        "id": "seeded-rye",
+        "quantity": 2
+      }
+    ],
+    "total": 960,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1020",
+    "placed": "2026-11-12T11:04",
+    "source": "phone",
+    "customer": {
+      "name": "Dev Tran",
+      "email": "dev.tran@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "09:30"
+    },
+    "items": [
+      {
+        "id": "juniper-sourdough",
+        "quantity": 1
+      },
+      {
+        "id": "lemon-drizzle",
+        "quantity": 1
+      }
+    ],
+    "total": 780,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1021",
+    "placed": "2026-11-12T12:53",
+    "source": "phone",
+    "customer": {
+      "name": "Wes Jarvis",
+      "email": "wes.jarvis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-14",
+      "slot": "10:00"
+    },
+    "items": [
+      {
+        "id": "pain-au-chocolat",
+        "quantity": 2
+      }
+    ],
+    "total": 500,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1022",
+    "placed": "2026-11-13T09:00",
+    "source": "phone",
+    "customer": {
+      "name": "Vera Adeyemi",
+      "email": "vera.adeyemi@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "09:30"
+    },
+    "items": [
+      {
+        "id": "morning-bun",
+        "quantity": 2
+      }
+    ],
+    "total": 560,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1023",
+    "placed": "2026-11-13T09:16",
+    "source": "phone",
+    "customer": {
+      "name": "Chloe Pryce",
+      "email": "chloe.pryce@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "09:00"
+    },
+    "items": [
+      {
+        "id": "seeded-rye",
+        "quantity": 2
+      },
+      {
+        "id": "morning-bun",
+        "quantity": 2
+      }
+    ],
+    "total": 1520,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1024",
+    "placed": "2026-11-13T10:15",
+    "source": "phone",
+    "customer": {
+      "name": "Oscar Sorensen",
+      "email": "oscar.sorensen@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "09:30"
+    },
+    "items": [
+      {
+        "id": "butter-croissant",
+        "quantity": 1
+      },
+      {
+        "id": "morning-bun",
+        "quantity": 2
+      }
+    ],
+    "total": 780,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1025",
+    "placed": "2026-11-13T11:01",
+    "source": "phone",
+    "customer": {
+      "name": "Umar Quigley",
+      "email": "umar.quigley@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "10:30"
+    },
+    "items": [
+      {
+        "id": "ginger-oat-biscuit",
+        "quantity": 1
+      },
+      {
+        "id": "seeded-rye",
+        "quantity": 1
+      }
+    ],
+    "total": 660,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1026",
+    "placed": "2026-11-13T11:02",
+    "source": "phone",
+    "customer": {
+      "name": "Amira Jarvis",
+      "email": "amira.jarvis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "10:00"
+    },
+    "items": [
+      {
+        "id": "lemon-drizzle",
+        "quantity": 1
+      },
+      {
+        "id": "butter-croissant",
+        "quantity": 1
+      }
+    ],
+    "total": 480,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1027",
+    "placed": "2026-11-13T11:44",
+    "source": "phone",
+    "customer": {
+      "name": "Oscar Jarvis",
+      "email": "oscar.jarvis@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "10:00"
+    },
+    "items": [
+      {
+        "id": "pumpkin-loaf",
+        "quantity": 1
+      },
+      {
+        "id": "butter-croissant",
+        "quantity": 2
+      }
+    ],
+    "total": 890,
+    "notes": ""
+  },
+  {
+    "id": "JSB-1028",
+    "placed": "2026-11-13T11:56",
+    "source": "phone",
+    "customer": {
+      "name": "Femi Fenwick",
+      "email": "femi.fenwick@example.com"
+    },
+    "pickup": {
+      "day": "2026-11-15",
+      "slot": "09:00"
+    },
+    "items": [
+      {
+        "id": "cardamom-knot",
+        "quantity": 1
+      }
+    ],
+    "total": 290,
+    "notes": ""
+  }
+]
