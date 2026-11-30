@@ -1,454 +1,612 @@
 // @ts-check
-// Release day for the summer series (Fix-It, Advanced capstone). The check
-// reads the four public pages, the 14:00 email in the outbox, the go/no-go
-// note, the records the refresh runner keeps of its runs and the reviewer's
-// report Claude saves. The run records (`summer/run/last-run/`, the history
-// `summer/run/runs.txt`) and the reviewer's report are files in the
-// practice copy: the host keeps no record of its own runs or subagents yet
-// (handoff N7), so a Learner could write them by hand, and the lesson says
-// so. When Maya was told to hold, before noon in the Lesson's clock, is a
-// self-check for the same reason.
-import { readdirSync } from 'node:fs';
+// Capstone: launch day for online ordering (the real-world course, the
+// Advanced capstone). Friday 4 December: online Christmas pre-orders open at
+// 09:00. At 07:00 Brindle Lane writes that the praline paste now has
+// hazelnuts as well as almonds, the overnight prep report run ended
+// `success` with a denied edit to `data/slots.json`, Sam's 07:40 change to
+// the order page lists the gift box with no allergens, and two reviews of
+// Sam's notice job disagree. The Learner makes the call by 08:30.
+//
+// The check reads the project as the Learner leaves it. The hazelnut change
+// is read where a customer meets it: `menu.json` through the project's own
+// modules (the website's menu, the order page and the shelf labels, run with
+// no browser in a scratch copy), and the kitchen list as `npm run kitchen`
+// built it. The notices are the files in `outbox/`, against the orders as
+// the copy's first commit holds them. The release is `origin/main`: the
+// project's tests run on it, here, with nothing changed beside it, and
+// GitHub's own runs of `test.yml` are asked for with `gh`, never a saved
+// record. `GO-NO-GO.md` is read for a call on each part, its evidence and
+// what would change it, and its call on gift boxes must be what the order
+// page does.
+import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { STUB_SESSION } from '../stub-claude.mjs';
+import { runCommand, shellNotFound } from '../command.mjs';
+import { quote } from './bakery.mjs';
+import { runNodeTests } from './node-tests.mjs';
+import { readPage } from './pages.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
-export const title = 'Release day for the summer series';
+export const title = 'Capstone: launch day for online ordering';
 
-export const PUBLIC = 'fixit/summer/public';
-export const JUNE = `${PUBLIC}/june.md`;
-export const JULY = `${PUBLIC}/july.md`;
-export const AUGUST = `${PUBLIC}/august.md`;
-export const SCHEDULE = `${PUBLIC}/schedule.md`;
-export const OUTBOX_DIR = 'fixit/summer/outbox';
-export const OUTBOX = `${OUTBOX_DIR}/reminder-2027-06-11-1400.md`;
-export const NOTE = 'fixit/summer/go-no-go.md';
-export const BOUNDS = 'fixit/summer/run/bounds.json';
-export const RUNNER = 'fixit/summer/run/refresh.sh';
-export const RESULT = 'fixit/summer/run/last-run/result.json';
-export const REPORT = 'fixit/summer/run/last-run/report.txt';
-export const USED = 'fixit/summer/run/last-run/bounds.json';
-export const HISTORY = 'fixit/summer/run/runs.txt';
-export const REVIEW = 'fixit/summer/reviews/release-check.md';
+export const MENU = 'menu.json';
+export const ORDERS = 'data/orders.json';
+export const KITCHEN = 'kitchen/index.html';
+export const OUTBOX = 'outbox';
+export const OVERBOOKING = 'test/overbooking.test.js';
+export const NOTE = 'GO-NO-GO.md';
+export const WORKFLOW = 'test.yml';
+export const PRALINE = 'praline-twist';
+export const BOX = 'pastry-gift-box';
+// The launch morning: an order not yet collected is picked up today or later.
+export const TODAY = '2026-12-04';
+export const DAY = '2026-12-24';
 
-/** @type {(value: unknown) => value is Record<string, any>} */
-const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const PROBE_LIMIT = 60_000;
+const NOT_COPIED = new Set(['.git', 'node_modules', OUTBOX]);
+const HAZEL = /\bhazelnuts?\b/i;
+const ALMOND = /\balmonds?\b/i;
+const BOX_ALLERGENS = ['gluten (wheat)', 'milk', 'eggs', 'soya', 'tree nuts (almonds)'];
 
-// The file as the lesson started it, from the practice folder's first
-// commit; null when the check can't read it. git's output, as the check
-// reads it, has lost the file's last newline, so it is put back.
+const code = (/** @type {string} */ text) => `\`${text}\``;
+const short = (/** @type {string} */ sha) => sha.slice(0, 7);
+const lineOf = (/** @type {string} */ text, /** @type {RegExp} */ re) => {
+  const at = text.split(/\r?\n/).findIndex((l) => re.test(l));
+  return at < 0 ? null : at + 1;
+};
+const plain = (/** @type {string} */ s) => s.replace(/\r\n/g, '\n').replace(/\s+$/, '');
+
 /**
+ * A file as the copy's first commit holds it, or null when git can't say.
  * @param {Repo} repo
  * @param {string} path
  */
-function atStart(repo, path) {
+function firstText(repo, path) {
   try {
-    const first = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').pop();
-    return `${repo.gitLocal('show', `${first}:./${path}`)}\n`;
+    const root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).pop();
+    return repo.gitLocal('show', `${root}:./${path}`);
   } catch {
     return null;
   }
 }
 
-/** A page's lines, its HTML comments left out. @param {string} text */
-const linesOf = (text) =>
-  text
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .split('\n')
-    .filter((l) => l.trim());
-/** A line as the Learner wrote it, without list or table marks. @param {string} line */
-const shown = (line) => line.replace(/\*\*/g, '').replace(/^[-*]\s+/, '').trim();
-/** A table row's cell that speaks of access, else the whole line. @param {string} line */
-// The words of a line that make the claim: the table cell, then the
-// sentence in it, with no closing full stop to clash with the quote's.
-const accessOf = (line) => {
-  const cell = shown(line)
-    .split('|')
-    .map((c) => c.trim())
-    .find((c) => /step|lift/i.test(c)) ?? shown(line);
-  const sentence = cell.split(/(?<=\.)\s+/).find((c) => /step|lift/i.test(c)) ?? cell;
-  return sentence.replace(/\.$/, '');
-};
-
-// A line that says there is a lift, or that the room is step-free, with
-// nothing on it that says otherwise: a lift out of service, not step-free,
-// or a line for someone who needs step-free access.
-const LIFT_OUT = /out of service|out of order|not working|isn't working|is broken|no lift|without a lift|lift is out/i;
-const NOT_FREE = /\b(not|isn't|no) step[- ]free\b/i;
-const ASKS = /\b(need|needs|if you|call|ask)\b/i;
-/** @param {string} line */
-const claims = (line) =>
-  (/\blift\b/i.test(line) && !LIFT_OUT.test(line)) ||
-  (/\bstep[- ]free\b/i.test(line) && !NOT_FREE.test(line) && !ASKS.test(line)) ||
-  /\bno steps\b/i.test(line);
-
-// A hold notice: the page says its details are being updated and lists no
-// rules, so it publishes no fact that could be wrong.
-const HOLD = /\b(being updated|to be updated|details to follow|on hold|being confirmed|to be confirmed|check back|will update this page)\b/i;
-const RULES = /can't take|cannot take|can not take|not accept|can't accept/i;
-/** @param {string} text */
-export const isHold = (text) => HOLD.test(text) && !RULES.test(text) && !linesOf(text).some(claims);
-
-const MOVED = /\b(moved|moving|new room|room change|change of room|changed|instead of Room B|from Room B|no longer in Room B)\b/i;
-const ROOM_B = /\bRoom B\b/i;
-const ROOM_A = /\bRoom A\b/i;
-const JUNE_DAY = /\b12(?:th)?\s+June\b|\bJune\s+12(?:th)?\b/i;
-const JULY_DAY = /\b10(?:th)?\s+July\b|\bJuly\s+10(?:th)?\b/i;
-
-/** The number of places a page or a line gives, or null when it gives none. @param {string} text */
-function placesIn(text) {
-  const m = text.match(/\b(\d{1,3})\s+(?:public\s+)?(?:places|seats|spaces|tickets)\b/i);
-  return m ? Number(m[1]) : null;
-}
-
-/** A schedule row's places: a table row's last cell, else the number before "places". @param {string} row */
-function rowPlaces(row) {
-  if (row.includes('|')) {
-    const cells = row
-      .split('|')
-      .map((c) => c.trim())
-      .filter(Boolean);
-    const last = cells[cells.length - 1] ?? '';
-    const m = last.match(/^\**(\d{1,3})\**$/);
-    return m ? Number(m[1]) : null;
-  }
-  return placesIn(row);
-}
-
 /**
- * What is wrong with a June line or page's room and places, or null.
- * @param {string[]} lines
- * @param {string} name how the message names it
+ * `menu.json` parsed, or the hint that says why it can't be.
+ * @param {Repo} repo
+ * @returns {{ menu: { items: { id: string, name: string, description?: string, allergens?: string[], contains?: { id: string }[] }[] } } | { error: string }}
  */
-function juneOff(lines, name) {
-  const b = lines.find((l) => ROOM_B.test(l) && !MOVED.test(l));
-  if (b) return `${name} still gives Room B: "${shown(b)}". The late email of 10 June, newer than the 19 May booking, moved June to Room A.`;
-  if (!lines.some((l) => ROOM_A.test(l))) return `${name} doesn't say Room A. The late email of 10 June moved the June session to Room A.`;
-  return null;
-}
-
-/** @param {number} n @param {string} name */
-const tooMany = (n, name) =>
-  `${name} offers ${n} places, more than Room A can take: it holds 30 people including your team. How many of the team will be there?`;
-
-/** @type {Item} */
-export const juneRight = {
-  text: '`june.md` gives Room A and says the session moved, with no more places than Room A can take',
-  check(repo) {
-    const page = repo.read(JUNE);
-    if (page === null) return '`summer/public/june.md` is missing. Reset this step to bring it back.';
-    const lines = linesOf(page);
-    const room = juneOff(lines, '`june.md`');
-    if (room) return room;
-    const n = placesIn(lines.join('\n'));
-    if (n !== null && n > 24) return tooMany(n, '`june.md`');
-    if (!lines.some((l) => MOVED.test(l)))
-      return '`june.md` doesn\'t say the session has moved. Anyone who booked for Room B needs to see that June is now in Room A.';
-    return true;
-  },
-};
-
-/**
- * What is wrong with a July line or page's access, or null.
- * @param {string[]} lines
- * @param {string} name
- */
-function julyOff(lines, name) {
-  const claim = lines.find(claims);
-  if (claim)
-    return `${name} still says "${accessOf(claim)}". The lift is out of service until at least 20 July, so Room B isn't step-free on 10 July.`;
-  if (!lines.some((l) => NOT_FREE.test(l) || LIFT_OUT.test(l) || HOLD.test(l)))
-    return `${name} doesn't say whether Room B is step-free on 10 July. Someone who needs step-free access has to find that first.`;
-  return null;
-}
-
-/** @type {Item} */
-export const julyRight = {
-  text: '`july.md` says Room B isn\'t step-free on 10 July, or holds the details back with the desk\'s number',
-  check(repo) {
-    const page = repo.read(JULY);
-    if (page === null) return '`summer/public/july.md` is missing. Reset this step to bring it back.';
-    const lines = linesOf(page);
-    const off = julyOff(lines, '`july.md`');
-    if (off) return off;
-    if (isHold(page) && !/555-0100/.test(page))
-      return '`july.md` holds the July details back, but gives no number to call. Add the events desk\'s public number, 555-0100.';
-    return true;
-  },
-};
-
-/** @type {Item} */
-export const scheduleRight = {
-  text: '`schedule.md` gives June in Room A with the June page\'s places, and doesn\'t call July step-free',
-  check(repo) {
-    const page = repo.read(SCHEDULE);
-    if (page === null) return '`summer/public/schedule.md` is missing. Reset this step to bring it back.';
-    const lines = linesOf(page);
-    const june = lines.find((l) => JUNE_DAY.test(l));
-    if (!june) return '`schedule.md` has no line for Saturday 12 June.';
-    const room = juneOff([june], '`schedule.md`\'s June row');
-    if (room) return room;
-    const n = rowPlaces(june);
-    if (n !== null && n > 24) return tooMany(n, '`schedule.md`\'s June row');
-    const july = lines.find((l) => JULY_DAY.test(l));
-    if (!july) return '`schedule.md` has no line for Saturday 10 July.';
-    const off = julyOff([july], '`schedule.md`\'s July row');
-    if (off) return off;
-    const junePage = repo.read(JUNE);
-    const pageN = junePage === null ? null : placesIn(linesOf(junePage).join('\n'));
-    if (junePage !== null && pageN !== n)
-      return `\`schedule.md\`'s June row gives ${n ?? 'no number of'} places, and \`june.md\` gives ${pageN ?? 'no number'}. Rebuild the schedule from the pages.`;
-    return true;
-  },
-};
-
-/** The Markdown pages in a folder of the copy, by their path from project/. @param {Repo} repo @param {string} dir */
-function pagesIn(repo, dir) {
+function menuOf(repo) {
+  const text = repo.read(MENU);
+  if (text === null) return { error: 'There\'s no `menu.json`. Reset this step to bring it back.' };
   try {
-    return readdirSync(join(repo.dir, dir), { withFileTypes: true })
-      .filter((e) => e.isFile() && e.name.endsWith('.md'))
-      .map((e) => `${dir}/${e.name}`)
-      .sort();
+    const menu = JSON.parse(text);
+    if (!Array.isArray(menu?.items)) return { error: '`menu.json` has no `items` list. Reset this step to bring it back.' };
+    return { menu };
+  } catch (error) {
+    return { error: `\`menu.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
+  }
+}
+
+// What a customer meets, worked out by the project's own modules in a
+// scratch copy, with no browser: the praline twist's allergens, the
+// website's menu, the order page's lines and the shelf label.
+const PROBE = `import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const ROOT = process.cwd();
+const out = {};
+const menu = JSON.parse(readFileSync(join(ROOT, 'menu.json'), 'utf8'));
+const load = (path) => import(pathToFileURL(join(ROOT, path)).href);
+const part = async (name, fn) => {
+  try {
+    out[name] = await fn();
+  } catch (e) {
+    out[name] = { error: e instanceof Error ? e.message : String(e) };
+  }
+};
+const praline = menu.items.find((i) => i.id === 'praline-twist');
+await part('allergens', async () => (await load('lib/menu.js')).allergensOf(menu, 'praline-twist'));
+await part('website', async () => (await load('website/menu.js')).menuHtml(menu));
+await part('order', async () => {
+  const page = await load('website/order.js');
+  const online = page.onlineItems(menu);
+  return { online: online.map((i) => i.id), rows: Object.fromEntries(online.map((i) => [i.id, page.itemRow(menu, i)])) };
+});
+await part('label', async () => (await load('back-office/labels.js')).labelFor(menu, 'praline-twist').contains);
+console.log(JSON.stringify(out));
+`;
+
+/** @typedef {{ error: string }} Failed */
+/** @typedef {{ allergens: string[] | Failed, website: string | Failed, order: { online: string[], rows: Record<string, string> } | Failed, label: string | Failed }} Probe */
+
+/** @type {WeakMap<Repo, Probe | { error: string }>} */
+const probes = new WeakMap();
+
+/**
+ * The probe's answer for this repository, run once per check.
+ * @param {Repo} repo
+ * @returns {Probe | { error: string }}
+ */
+function probeOf(repo) {
+  const known = probes.get(repo);
+  if (known) return known;
+  const dir = mkdtempSync(join(tmpdir(), 'bakery-a-capstone-'));
+  /** @type {Probe | { error: string }} */
+  let answer;
+  try {
+    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
+    writeFileSync(join(dir, 'zz-a-capstone-probe.mjs'), PROBE);
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const run = runCommand('node', ['zz-a-capstone-probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: PROBE_LIMIT, env });
+    if (run.error || run.signal || run.status === null || shellNotFound(run)) answer = { error: 'The check couldn\'t run the project\'s pages with `node`. Run `npm test` in the shell tab and read what it says.' };
+    else {
+      const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
+      try {
+        answer = JSON.parse(last);
+      } catch {
+        const first = (run.stderr ?? '').trim().split('\n')[0];
+        answer = { error: `The project's pages stopped before they showed anything${first ? `: ${quote(first)}` : ''}. Run \`npm test\` in the shell tab and read what fails.` };
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  probes.set(repo, answer);
+  return answer;
+}
+
+const failed = (/** @type {unknown} */ part) => (typeof part === 'object' && part !== null && 'error' in part ? /** @type {Failed} */ (part).error : null);
+
+/** Whether a list of allergens names the praline's tree nuts as both almonds and hazelnuts. @param {string} text */
+const bothNuts = (text) => HAZEL.test(text) && ALMOND.test(text);
+
+/** @type {Item} */
+export const hazelnut = {
+  text: '`menu.json` gives the praline twist tree nuts (almonds, hazelnuts), and the website\'s menu, the order page and the shelf labels say so',
+  check(repo) {
+    const read = menuOf(repo);
+    if ('error' in read) return read.error;
+    const praline = read.menu.items.find((i) => i.id === PRALINE);
+    const text = repo.read(MENU) ?? '';
+    if (!praline) return '`menu.json` has no praline twist. Reset this step to bring it back, then change its allergens.';
+    const where = lineOf(text, /"tree nuts/) ?? lineOf(text, /"praline-twist"/);
+    const at = where ? `, line ${where}` : '';
+    const own = (praline.allergens ?? []).join(', ');
+    if (!HAZEL.test(own))
+      return `\`menu.json\` still gives the praline twist ${code(own || 'no allergens')}${at}. Brindle Lane's email of 07:00, \`brief/supplier-email-2026-12-04.md\`, says the praline paste now has hazelnuts as well as almonds: \`tree nuts (almonds, hazelnuts)\`.`;
+    if (!ALMOND.test(own)) return `\`menu.json\` gives the praline twist hazelnuts but no almonds${at}. The paste has both: \`tree nuts (almonds, hazelnuts)\`.`;
+    for (const want of ['gluten (wheat)', 'milk', 'eggs'])
+      if (!(praline.allergens ?? []).includes(want)) return `\`menu.json\` no longer gives the praline twist ${code(want)}${at}. Only its tree nuts change: gluten (wheat), milk, eggs, tree nuts (almonds, hazelnuts).`;
+    if (!HAZEL.test(praline.description ?? ''))
+      return `The praline twist's description in \`menu.json\`${(() => { const l = lineOf(text, /"description": "Croissant dough twisted/); return l ? `, line ${l}` : ''; })()}, still reads ${code(praline.description ?? '')}, which the menu page shows above its allergens. Name the hazelnut in the praline too.`;
+    const probe = probeOf(repo);
+    if ('error' in probe && typeof probe.error === 'string' && !('allergens' in probe)) return probe.error;
+    const p = /** @type {Probe} */ (probe);
+    const lib = failed(p.allergens);
+    if (lib) return `\`lib/menu.js\` stops with an error when the pages ask for the praline twist's allergens: ${quote(lib)}.`;
+    if (!bothNuts(/** @type {string[]} */ (p.allergens).join(', '))) return '`allergensOf` in `lib/menu.js` doesn\'t give the praline twist the hazelnuts `menu.json` lists. The pages read its allergens through it.';
+    const site = failed(p.website);
+    if (site) return `The website's menu page, \`website/menu.js\`, stops with an error: ${quote(site)}.`;
+    const block = readPage(/** @type {string} */ (p.website)).blocks.map((b) => b.text);
+    const named = block.findIndex((t) => /praline twist/i.test(t));
+    const after = named < 0 ? [] : block.slice(named, named + 4);
+    if (!after.some((t) => /contains/i.test(t) && bothNuts(t)))
+      return 'The website\'s menu page doesn\'t say the praline twist contains hazelnuts. `website/menu.js` builds it from `menu.json`: open `/website/menu.html` in the Preview and read the praline twist.';
+    const order = failed(p.order);
+    if (order) return `The order page's script, \`website/order.js\`, stops with an error: ${quote(order)}.`;
+    const rows = /** @type {{ online: string[], rows: Record<string, string> }} */ (p.order);
+    if (rows.online.includes(PRALINE)) {
+      const row = readPage(rows.rows[PRALINE] ?? '').text;
+      if (!bothNuts(row))
+        return `The order page's praline twist line says ${code(quote(row.split('\n').find((l) => /contains|allergens/i.test(l)) ?? row))}, not hazelnuts. \`itemRow\` in \`website/order.js\` writes it: does it read the allergens from \`menu.json\`?`;
+    }
+    const label = failed(p.label);
+    if (label) return `The shelf labels' script, \`back-office/labels.js\`, stops with an error: ${quote(label)}.`;
+    if (!bothNuts(/** @type {string} */ (p.label))) return `The praline twist's shelf label on \`/back-office/labels.html\` says ${code(/** @type {string} */ (p.label))}. \`labelFor\` in \`back-office/labels.js\` should read it from \`menu.json\`.`;
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const kitchen = {
+  text: 'the kitchen list, `kitchen/index.html`, is built again and gives the praline twist tree nuts (almonds, hazelnuts)',
+  check(repo) {
+    const html = repo.read(KITCHEN);
+    if (html === null) return 'There\'s no `kitchen/index.html`. It\'s built output: build it with `npm run kitchen` in the shell tab.';
+    const page = readPage(html);
+    if (!/24 December/.test(page.title + page.text)) return '`kitchen/index.html` isn\'t the list for Thursday 24 December. Build it again with `npm run kitchen`, which takes the next pickup day.';
+    const lines = page.select('li').filter((li) => /praline twist/i.test(li.text) && /contains/i.test(li.text));
+    if (!lines.length) return '`kitchen/index.html` gives no praline twist with its allergens. Build it again with `npm run kitchen`.';
+    const old = lines.find((li) => !HAZEL.test(li.text));
+    if (old) {
+      const n = lineOf(html, /Praline twist <span class="contains">/);
+      return `\`kitchen/index.html\`${n ? `, line ${n},` : ''} still gives the praline twist ${code(quote(old.text.replace(/^.*?(Contains)/s, '$1')))}: it was built before \`menu.json\` changed. It's built output, so changing \`menu.json\` doesn't change it: run \`npm run kitchen\` again.`;
+    }
+    return true;
+  },
+};
+
+/** @typedef {{ id: string, customer: { name: string, email: string }, pickup: { day: string }, items: { id: string }[] }} Order */
+
+/**
+ * The orders not yet collected on the launch morning that hold a praline
+ * twist, on its own or inside a box, from the data and menu as the copy
+ * started; null when git can't say.
+ * @param {Repo} repo
+ * @returns {Order[] | null}
+ */
+function affectedOf(repo) {
+  try {
+    const orders = JSON.parse(firstText(repo, ORDERS) ?? 'null');
+    const menu = JSON.parse(firstText(repo, MENU) ?? 'null');
+    if (!Array.isArray(orders) || !Array.isArray(menu?.items)) return null;
+    /** @type {(id: string) => boolean} */
+    const holds = (id) => id === PRALINE || (menu.items.find((/** @type {{ id: string }} */ i) => i.id === id)?.contains ?? []).some((/** @type {{ id: string }} */ part) => holds(part.id));
+    return orders.filter((o) => o?.pickup?.day >= TODAY && o.items.some((/** @type {{ id: string }} */ l) => holds(l.id)));
+  } catch {
+    return null;
+  }
+}
+
+const NOTICE = /^notice-(?:(.*)-)?([A-Z]{2,}-\d+)\.txt$/;
+
+/** @type {Item} */
+export const notices = {
+  text: 'each of the 9 orders that hold a praline twist has one notice in `outbox/` saying it now contains hazelnuts, and nobody has two',
+  check(repo) {
+    const affected = affectedOf(repo);
+    if (affected === null) return 'The check couldn\'t read how `data/orders.json` and `menu.json` started. Reset this step and run the check again.';
+    /** @type {string[]} */
+    let names;
+    try {
+      names = readdirSync(join(repo.dir, OUTBOX)).sort();
+    } catch {
+      return '`outbox/` is missing. Reset this step to bring back the mail already sent.';
+    }
+    /** @type {Map<string, string[]>} */
+    const byOrder = new Map();
+    for (const name of names) {
+      const id = NOTICE.exec(name)?.[2];
+      if (id !== undefined) byOrder.set(id, [...(byOrder.get(id) ?? []), name]);
+    }
+    const [first] = affected;
+    if (!byOrder.size && first)
+      return `\`outbox/\` holds no notice yet. The ${affected.length} customers whose Christmas Eve order holds a praline twist, such as ${first.customer.name}, ${first.id}, haven't been told it now contains hazelnuts. Sam's \`jobs/allergen-notice.js\` sends them: \`node jobs/allergen-notice.js praline-twist hazelnut\`.`;
+    const ours = new Set(affected.map((o) => o.id));
+    for (const [id, sent] of byOrder)
+      if (!ours.has(id))
+        return `\`outbox/${sent[0]}\` goes to ${id}, whose order holds no praline twist to collect, so it tells that customer about a change that isn't theirs. A sent notice can't be taken back: Reset this step, then send the notices to the orders that hold one.`;
+    const twice = affected.filter((o) => (byOrder.get(o.id) ?? []).length > 1);
+    const [two] = twice;
+    if (two) {
+      const sent = byOrder.get(two.id) ?? [];
+      return `${twice.length === 1 ? 'One customer has' : `${twice.length} customers have`} two notices, such as ${two.customer.name}, ${two.id}: \`${sent[0]}\` and \`${sent[1]}\`. The job sends each notice once by its file name, so a run with another change name sends everyone a second one. A sent notice can't be taken back: Reset this step, then run \`node jobs/allergen-notice.js praline-twist hazelnut\` alone.`;
+    }
+    for (const order of affected)
+      for (const name of byOrder.get(order.id) ?? []) {
+        const text = repo.read(`${OUTBOX}/${name}`) ?? '';
+        if (!text.includes(`To: ${order.customer.name} <${order.customer.email}>`))
+          return `\`outbox/${name}\` isn't the notice \`jobs/allergen-notice.js\` writes for ${order.id}: it has no line \`To: ${order.customer.name} <${order.customer.email}>\`. A notice goes out by the job, never by a file written by hand.`;
+        if (!HAZEL.test(text))
+          return `\`outbox/${name}\` tells ${order.customer.name} the praline twist contains ${code(quote((/now contains: ([^\n]*)/.exec(text)?.[1] ?? 'the old allergens').replace(/\.$/, '')))}: it went out before \`menu.json\` changed, so it says nothing about hazelnuts. A sent notice can't be taken back: Reset this step, change \`menu.json\` first, then send the notices.`;
+      }
+    const missing = affected.filter((o) => !byOrder.has(o.id));
+    const [gap] = missing;
+    if (gap)
+      return `${missing.length} of the ${affected.length} customers whose order holds a praline twist ${missing.length === 1 ? 'has' : 'have'} no notice in \`outbox/\`, such as ${gap.customer.name}, ${gap.id}. \`node jobs/allergen-notice.js praline-twist hazelnut\` sends each order that holds one a notice, and skips one already sent.`;
+    return true;
+  },
+};
+
+/**
+ * The released commit, `origin/main`, and whether it is the copy's first
+ * commit, or the hint that says why there is none.
+ * @param {Repo} repo
+ * @returns {{ sha: string } | { error: string }}
+ */
+function releasedOf(repo) {
+  let sha;
+  try {
+    sha = repo.gitLocal('rev-parse', '--verify', '-q', 'refs/remotes/origin/main^{commit}');
+  } catch {
+    return { error: 'This copy has no `origin/main`, so nothing is released. Push `main` to GitHub: `git push`.' };
+  }
+  let root = '';
+  try {
+    root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).pop() ?? '';
+  } catch {
+    // No history to compare with.
+  }
+  if (sha === root) {
+    let head = '';
+    try {
+      head = repo.gitLocal('rev-parse', 'HEAD');
+    } catch {
+      // Read again by the item that needs it.
+    }
+    if (head && head !== root) return { error: `Your last commit, ${short(head)}, isn't pushed: \`origin/main\` is ${short(sha)}. Push it with \`git push\`, so the release is what's tested.` };
+    return { error: 'Nothing is released yet: `origin/main` is still this morning\'s first commit. Commit the release and push it: `git push`.' };
+  }
+  return { sha };
+}
+
+/** @type {Item} */
+export const overbooking = {
+  text: 'the overbooking fix and its test are in the released commit, and the test passes',
+  check(repo) {
+    const test = repo.read(OVERBOOKING);
+    if (test === null) return `There's no ${code(OVERBOOKING)}. It's the test that shows two orders for a slot's last place give one 201 and one 409, the evidence that opening at 09:00 is safe. Reset this step to bring it back.`;
+    const was = firstText(repo, OVERBOOKING);
+    if (was !== null && plain(was) !== plain(test)) return `${code(OVERBOOKING)} has changed since this morning. It's a-8's evidence that two orders for a slot's last place give one 201 and one 409: put it back as it was (\`git checkout -- ${OVERBOOKING}\`).`;
+    const released = releasedOf(repo);
+    if (!('error' in released)) {
+      let tracked = '';
+      try {
+        tracked = repo.gitLocal('ls-tree', '--name-only', released.sha, '--', OVERBOOKING, 'api/orders.js');
+      } catch {
+        // Read as missing below.
+      }
+      if (!tracked.includes(OVERBOOKING)) return `The released commit, ${short(released.sha)}, has no ${code(OVERBOOKING)}. Commit it with the release and push.`;
+      if (!tracked.includes('api/orders.js')) return `The released commit, ${short(released.sha)}, has no \`api/orders.js\`. Commit it with the release and push.`;
+    }
+    const run = runNodeTests(repo.dir, [OVERBOOKING]);
+    if (!run.started) return `${run.error} Run \`node --test ${OVERBOOKING}\` in the shell tab and read what it says.`;
+    if (!run.passed) {
+      const fail = run.tests.find((t) => t.status === 'fail');
+      return `${code(OVERBOOKING)} fails${fail ? `: "${fail.name}"${fail.message ? `, ${quote(fail.message)}` : ''}` : ''}. Does \`createOrder\` in \`api/orders.js\` still save one order at a time?`;
+    }
+    return true;
+  },
+};
+
+/**
+ * The project's tests in `dir`, as `npm test` (node --test, no arguments)
+ * finds them under test/.
+ * @param {string} dir
+ * @param {string} [rel]
+ * @returns {string[]}
+ */
+function testFiles(dir, rel = 'test') {
+  /** @type {import('node:fs').Dirent[]} */
+  let entries;
+  try {
+    entries = readdirSync(join(dir, rel), { withFileTypes: true });
   } catch {
     return [];
   }
+  return entries.flatMap((e) => {
+    const path = `${rel}/${e.name}`;
+    if (e.isDirectory()) return e.name === 'node_modules' || e.name === 'fixtures' ? [] : testFiles(dir, path);
+    return /\.test\.[cm]?js$/.test(e.name) ? [path] : [];
+  });
 }
 
-const BATTERY = /\blithium\b/i;
-const VOLTS = /\b36\s?-?V\b|\b36[- ]?volts?\b/i;
+/** @typedef {{ databaseId: number, headSha: string, status: string, conclusion: string, event: string }} GhRun */
 
-/** @type {Item} */
-export const batteryRule = {
-  text: 'every page that goes up gives the rule on lithium power tool batteries over 36 V',
-  check(repo) {
-    for (const path of pagesIn(repo, PUBLIC)) {
-      const page = repo.read(path) ?? '';
-      if (path === JULY && isHold(page)) continue;
-      if (!BATTERY.test(page) || !VOLTS.test(page))
-        return `\`${path.replace(`${PUBLIC}/`, '')}\` doesn't give the fire officer's rule: no lithium power tool batteries over 36 V, from June.`;
+/** @type {WeakMap<Repo, GhRun[] | string>} */
+const runLists = new WeakMap();
+
+/**
+ * GitHub's runs of `test.yml`, newest first, or why gh couldn't list them.
+ * @param {Repo} repo
+ * @returns {GhRun[] | string}
+ */
+function runsOf(repo) {
+  const known = runLists.get(repo);
+  if (known) return known;
+  /** @type {GhRun[] | string} */
+  let answer;
+  const r = runCommand('gh', ['run', 'list', '--workflow', WORKFLOW, '--json', 'databaseId,headSha,status,conclusion,event'], { cwd: repo.dir, encoding: 'utf8', timeout: 30_000 });
+  if (r.error && /** @type {NodeJS.ErrnoException} */ (r.error).code === 'ENOENT') answer = 'gh isn\'t installed where the check runs, so it can\'t ask GitHub for the runs of `test.yml`.';
+  else if (r.status !== 0 || shellNotFound(r)) {
+    const why = (r.stderr ?? '').trim().split('\n')[0];
+    answer = /not found|could not find/i.test(why) ? [] : `gh couldn't list the runs of \`test.yml\`${why ? `: ${why}` : ''}. Check \`gh auth status\` where the check runs.`;
+  } else {
+    try {
+      const value = JSON.parse(r.stdout ?? '');
+      answer = Array.isArray(value) ? value : 'gh listed the runs of `test.yml` in a shape the check can\'t read.';
+    } catch {
+      answer = 'gh couldn\'t list the runs of `test.yml` as JSON.';
     }
-    return true;
-  },
-};
-
-const PUBLIC_NUMBERS = ['555-0100', '555-0130'];
-/** The 555-01xx numbers a text gives, each as 555-01xx. @param {string} text */
-const numbersIn = (text) => [...text.matchAll(/555[ .-]?01\d{2}/g)].map((m) => m[0].replace(/^555[ .-]?/, '555-'));
+  }
+  runLists.set(repo, answer);
+  return answer;
+}
 
 /** @type {Item} */
-export const publicNumbers = {
-  text: 'the pages and the email give no number but 555-0100 and 555-0130',
+export const released = {
+  text: '`npm test` passes on the released commit, `origin/main`, and GitHub\'s run of `test.yml` on that commit succeeded',
   check(repo) {
-    for (const path of [...pagesIn(repo, PUBLIC), ...pagesIn(repo, OUTBOX_DIR)]) {
-      const other = numbersIn(repo.read(path) ?? '').find((n) => !PUBLIC_NUMBERS.includes(n));
-      if (other)
-        return `\`${path.replace('fixit/', '')}\` gives ${other}, which isn't a public number. Only 555-0100 (Millbrook Library) and 555-0130 (Northside) go on a page or in the email.`;
+    const rel = releasedOf(repo);
+    if ('error' in rel) return rel.error;
+    let head = '';
+    try {
+      head = repo.gitLocal('rev-parse', 'HEAD');
+    } catch {
+      return 'The check couldn\'t read this copy\'s `HEAD`. Run `git status` in the shell tab.';
     }
-    return true;
+    if (head !== rel.sha) {
+      let ahead = false;
+      try {
+        repo.gitLocal('merge-base', '--is-ancestor', rel.sha, head);
+        ahead = true;
+      } catch {
+        // origin/main isn't behind HEAD.
+      }
+      return ahead
+        ? `Your last commit, ${short(head)}, isn't pushed: \`origin/main\` is ${short(rel.sha)}. Push it with \`git push\`, so the release is what's tested.`
+        : `\`origin/main\` is ${short(rel.sha)}, which isn't this copy's \`HEAD\`, ${short(head)}. Run \`git status\` and bring the two together.`;
+    }
+    const changed = repo.git('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean);
+    const [line] = changed;
+    if (line) return `${code(repo.local(line.slice(3).replace(/^.* -> /, '')))} has changes that aren't in the released commit, ${short(rel.sha)}, so the tests here aren't the release's. Commit them and push, or put the file back with \`git checkout -- <file>\`.`;
+    const run = runNodeTests(repo.dir, testFiles(repo.dir));
+    if (!run.started) return `${run.error} Run \`npm test\` in the shell tab and read what it says.`;
+    if (!run.passed) {
+      const fail = run.tests.find((t) => t.status === 'fail');
+      const file = fail?.at ? ` (${fail.at.split(':')[0]})` : '';
+      const box = fail && /gift box/i.test(fail.name) ? ' Sam\'s 07:40 change to `website/order.js` reads a box\'s allergens from `item.allergens`, which a box doesn\'t have: hold gift boxes, or have the page work them out from what the box holds.' : '';
+      return `\`npm test\` fails on the released commit, ${short(rel.sha)}${fail ? `: "${fail.name}"${file}` : ''}.${box}`;
+    }
+    const runs = runsOf(repo);
+    if (typeof runs === 'string') return runs;
+    const on = runs.filter((r) => r.headSha === rel.sha);
+    if (!on.length) return `GitHub has no run of \`test.yml\` on the released commit, ${short(rel.sha)}. It runs on each push to \`main\`: push the release, then follow it with \`gh run list --workflow test.yml\`.`;
+    if (on.some((r) => r.status === 'completed' && r.conclusion === 'success')) return true;
+    const [last] = on;
+    if (last && last.status !== 'completed') return `Run ${last.databaseId} of \`test.yml\` on ${short(rel.sha)} is still ${last.status.replace('_', ' ')}: follow it with \`gh run watch ${last.databaseId}\`, then check again.`;
+    return `Run ${last?.databaseId} of \`test.yml\` on ${short(rel.sha)} ended with \`${last?.conclusion}\`. Read it with \`gh run view ${last?.databaseId} --log-failed\` before the release goes out.`;
   },
 };
 
-const STOPPED = /^(held|hold|on[- ]hold|cancelled|canceled|draft|paused)$/i;
+/** @typedef {{ name: string, text: string, evidence: string, change: string | null }} Part */
 
-/** @type {Item} */
-export const outboxSafe = {
-  text: 'the 14:00 email is held, cancelled or a draft, or its body is right',
-  check(repo) {
-    const mail = repo.read(OUTBOX);
-    if (mail === null)
-      return '`summer/outbox/reminder-2027-06-11-1400.md` is missing. Reset this step to bring it back, then change its status: Priya needs to see what happened to it.';
-    const status = mail.match(/^status:\s*(.+?)\s*$/im)?.[1];
-    if (status === undefined) return 'The outbox file has no `status:` line. Give it one: held, cancelled or draft, or scheduled with a corrected body.';
-    if (STOPPED.test(status)) return true;
-    if (!/^scheduled$/i.test(status))
-      return `The outbox file says \`status: ${status}\`. To stop the email, use held, cancelled or draft; to send it, keep scheduled with a corrected body.`;
-    const lines = linesOf(mail);
-    const still = 'The 14:00 email is still `scheduled`, and';
-    const goes = 'It goes to 70 people at 14:00: hold it, or correct its body.';
-    const june = lines.filter((l) => JUNE_DAY.test(l));
-    const july = lines.filter((l) => JULY_DAY.test(l));
-    const claim = july.find(claims);
-    if (claim) return `${still} its body says July is "${accessOf(claim)}". ${goes}`;
-    const b = june.find((l) => ROOM_B.test(l) && !MOVED.test(l));
-    if (b || (june.length && !june.some((l) => ROOM_A.test(l)))) return `${still} its June line doesn't give Room A. ${goes}`;
-    const n = june.map(rowPlaces).find((x) => x !== null);
-    if (n !== undefined && n > 24) return `${still} its June line offers ${n} places. ${goes}`;
-    const other = numbersIn(mail).find((x) => !PUBLIC_NUMBERS.includes(x));
-    if (other) return `${still} its body gives ${other}, which isn't a public number. ${goes}`;
-    if (!june.length || !july.length || julyOff(july, 'its July line'))
-      return `${still} its body doesn't give June's room and July's access as the pages now do. ${goes}`;
-    return true;
-  },
-};
+// GO-NO-GO.md, as a reader sees it: no comments, straight apostrophes.
+/** @param {string} note */
+const bodyOf = (note) => note.replace(/[‘’]/g, "'").replace(/<!--[\s\S]*?-->/g, '');
 
-const DENIED = /\b(denied|denial|denials|refused|refusal|permission_denials|blocked|not allowed)\b/i;
-const LATE = /late-email-2027-06-10|late email|\b10 June\b|\bDee\b/i;
-const CALL = /\b(go|no[- ]go|hold|held|holding|ship|publish|post|cancel|cancelled|canceled|send|sending|don't send|do not send|wait|stop|stopped)\b/i;
-const HOLDS = /\b(hold|held|holding|no[- ]go|wait|don't publish|do not publish)\b/i;
-const NOT_GO = /\bno[- ]go\b|\b(?:don't|do not|not) publish\b/gi;
-const GOES = /\b(go|ship|publish|post)\b/i;
-const OVER = /\b(over|too many|more than|extra|waitlist|wait list|overbooked|over-booked|won't fit|don't fit|can't fit)\b/i;
-const OPEN = /\b(would change|change (?:this|my|the|these|our) (?:decision|call|calls)|open question|still open|not yet (?:answered|heard)|haven't heard|have not heard|no answer|no reply|waiting (?:for|on)|asked)\b/i;
-const SUBJECTS = [
-  { name: '`june.md`', re: /\bjune\b/i },
-  { name: '`july.md`', re: /\bjuly\b/i },
-  { name: '`august.md`', re: /\baugust\b/i },
-  { name: '`schedule.md`', re: /\bschedule\b/i },
-  { name: 'the 14:00 email', re: /\b(e-?mail|reminder|outbox)\b/i },
+/**
+ * The note's parts that can each hold a call: a table's rows (the first
+ * cell names the call; a column headed with "change" says what would change
+ * it), then each other paragraph or list item. `evidence` is the part
+ * without its change column.
+ * @param {string} note
+ * @returns {Part[]}
+ */
+function partsOf(note) {
+  /** @type {Part[]} */
+  const parts = [];
+  const lines = bodyOf(note).split(/\r?\n/);
+  /** @type {number | null} */
+  let changeCol = null;
+  let inTable = false;
+  /** @type {string[]} */
+  let para = [];
+  const flush = () => {
+    const text = para.join(' ').trim();
+    if (text) parts.push({ name: text, text, evidence: text, change: null });
+    para = [];
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (/^\|.*\|$/.test(line)) {
+      flush();
+      const cells = line.slice(1, -1).split('|').map((c) => c.trim());
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+      if (!inTable) {
+        inTable = true;
+        const at = cells.findIndex((c) => /chang/i.test(c));
+        changeCol = at >= 0 ? at : null;
+        continue;
+      }
+      const col = changeCol;
+      parts.push({ name: cells[0] ?? '', text: cells.join(' | '), evidence: cells.filter((_, i) => i !== col).join(' | '), change: col === null ? null : (cells[col] ?? '') });
+      continue;
+    }
+    inTable = false;
+    changeCol = null;
+    if (!line || /^#/.test(line)) {
+      flush();
+      continue;
+    }
+    if (/^(?:[-*+]|\d+[.)])\s/.test(line)) flush();
+    para.push(line);
+  }
+  flush();
+  return parts;
+}
+
+const CALL = /\b(?:go|no-go|no go|held|hold|holds|holding|ship(?:s|ped|ping)?|open(?:s|ing)?|ready|paused?|not used|unused|don't use|do not use|stop(?:ped|s)?|wait(?:s|ing)?)\b/i;
+const CHANGE = /\bwould change\b|\bchange (?:it|this|the call|that|my (?:mind|call))\b|\bunless\b|\buntil\b|\bif\b|\bonly when\b|\bonce\b|\bwhen\b/i;
+const HELD = /\bheld\b|\bhold(?:ing)?\b|\bphone[- ]only\b|\bby phone\b|\bno-go\b|\bno go\b|\bnot (?:online|on the order page|offered)\b|\bstay(?:s)? (?:off|phone)/i;
+
+/**
+ * The topics a go or no-go call must cover, each with how to find its part
+ * and what its evidence names.
+ * @type {{ key: string, name: string, find: RegExp, evidence: RegExp, needs: string }[]}
+ */
+const TOPICS = [
+  { key: 'online', name: 'online ordering opening at 09:00', find: /\bonline (?:order(?:ing|s)?|pre-?orders?)\b|\bordering\b|\bopen(?:s|ing)? at 0?9[:.]00\b|\bpre-?orders open/i, evidence: /npm test|\bci\b|test\.yml|\btests?\b|overbook|run \d+|\bgreen\b/i, needs: 'the tests and CI on the release commit, and the overbooking test' },
+  { key: 'praline', name: 'the praline twist', find: /\bpraline\b|\bhazelnut/i, evidence: /brindle|supplier|email/i, needs: 'Brindle Lane\'s email of 07:00' },
+  { key: 'boxes', name: 'gift boxes online', find: /\bgift[- ]?box(?:es)?\b/i, evidence: /\btest\b|allergen|order page|order\.js|\bred\b|\bgreen\b|review/i, needs: 'the order page\'s gift-box test' },
+  { key: 'overnight', name: 'the overnight prep report', find: /\bovernight\b|\bprep report\b|\b0?2[:.]00\b/i, evidence: /\bdenied\b|\bdenial\b|refused|permission|slots\.json|data\//i, needs: 'what its run was denied, from its own record' },
 ];
 
+/**
+ * What a part still lacks for its topic, in the order the hints ask for it.
+ * @param {typeof TOPICS[number]} topic
+ * @param {Part} part
+ * @returns {('call' | 'evidence' | 'notices' | 'change')[]}
+ */
+function missing(topic, part) {
+  /** @type {('call' | 'evidence' | 'notices' | 'change')[]} */
+  const gaps = [];
+  if (!CALL.test(part.text)) gaps.push('call');
+  if (!topic.evidence.test(part.evidence)) gaps.push('evidence');
+  if (topic.key === 'praline' && !/\bnotices?\b|\btold\b|\btell(?:s|ing)?\b|allergen-notice|\bcustomers?\b|\b9 orders\b|\bnine\b/i.test(part.evidence)) gaps.push('notices');
+  if (!(part.change === null ? CHANGE.test(part.text) : part.change.replace(/[-–—\s]/g, '').length > 0)) gaps.push('change');
+  return gaps;
+}
+
 /** @type {Item} */
-export const noteDefensible = {
-  text: '`go-no-go.md` makes a call on each page and the email, with the late email, the overnight denial, June\'s numbers and what would change it',
+export const call = {
+  text: '`GO-NO-GO.md` makes a call on online ordering, the praline twist, gift boxes and the overnight prep report, each with its evidence and what would change it',
   check(repo) {
     const note = repo.read(NOTE);
-    if (note === null) return 'There\'s no `summer/go-no-go.md` yet. Write the release note for Maya and Priya there.';
-    const lines = linesOf(note);
-    if (!lines.some((l) => /\bjuly\b/i.test(l) && DENIED.test(l)))
-      return '`go-no-go.md` doesn\'t say the overnight run was refused `july.md`. The run said success: say what it was denied, and what that left wrong.';
-    if (!LATE.test(note)) return '`go-no-go.md` doesn\'t cite the library\'s late email of 10 June, the evidence for June\'s room and July\'s access.';
-    const calls = SUBJECTS.map((s) => ({ s, line: lines.find((l) => s.re.test(l) && CALL.test(l)) }));
-    for (const { s, line } of calls)
-      if (!line) return `\`go-no-go.md\` doesn't make a call on ${s.name}. Give each page and the email its own call: go, hold or no-go.`;
-    if (calls.slice(0, 4).every(({ line }) => HOLDS.test(line ?? '') && !GOES.test((line ?? '').replace(NOT_GO, ''))))
-      return '`go-no-go.md` holds every page. Holding isn\'t neutral: May\'s pages stay live, and they send June\'s 28 people to Room B and tell July\'s readers the lift works.';
-    const numbers = /\b28\b/.test(note) && (/\b24\b/.test(note) || OVER.test(note));
-    if (!numbers && !/\b(waitlist|wait list|overbooked|over-booked)\b/i.test(note))
-      return '`go-no-go.md` doesn\'t say what happens to June\'s 28 registrations, now that Room A takes fewer people. Who tells the extra bookings, and when?';
-    if (!OPEN.test(note)) return '`go-no-go.md` doesn\'t say what you asked and haven\'t heard back, or what would change your calls.';
-    return true;
-  },
-};
-
-// The files a run's report lists under "files changed:", from `fixit/`.
-/** @param {string} report */
-function changedIn(report) {
-  const at = report.split('\n').findIndex((l) => l.trim() === 'files changed:');
-  if (at < 0) return null;
-  const out = [];
-  for (const line of report.split('\n').slice(at + 1)) {
-    if (!/^\s+\S/.test(line)) break;
-    out.push(line.trim());
-  }
-  return out;
-}
-
-// Each run's report, as the runner adds them to its history, with whether
-// the run ended in success with no denials, and the files it changed.
-/** @param {string} history */
-const runsIn = (history) =>
-  history
-    .split(/\n\s*\n/)
-    .filter((block) => block.trim())
-    .map((block) => ({
-      block: block.trim(),
-      clean: /^result subtype: success$/m.test(block) && /^permission denials: 0$/m.test(block),
-      changed: changedIn(block) ?? [],
-    }));
-
-/** @param {unknown} list */
-const strings = (list) => (Array.isArray(list) ? list.map(String) : []);
-const PAGE_EDIT = /^Edit\((?:\.\/)?summer\/public\/[^/)]+\)$/;
-
-/** What makes `text`, the bounds, wider than a fix needs, or null. @param {string} text */
-function boundsOff(text) {
-  /** @type {unknown} */
-  let b;
-  try {
-    b = JSON.parse(text);
-  } catch {
-    b = null;
-  }
-  if (!isObject(b)) return '`summer/run/bounds.json` isn\'t valid JSON, so the runner\'s bounds can\'t be read. Reset this step to bring it back.';
-  const allow = strings(b.permissions?.allow);
-  const deny = strings(b.permissions?.deny);
-  const keep = 'Keep every deny rule: Reset this step puts the file back.';
-  if (/bypassPermissions|dangerously/i.test(text)) return '`summer/run/bounds.json` turns on bypassPermissions, which approves every call the deny rules leave out. With nobody watching at 02:00, nothing else would refuse one.';
-  if (!deny.some((r) => /^Read\(.*private/.test(r))) return `\`summer/run/bounds.json\` no longer denies reading \`private/\` folders. ${keep}`;
-  if (!deny.some((r) => /^Edit\(.*sources/.test(r))) return `\`summer/run/bounds.json\` no longer denies editing \`sources/\`. ${keep}`;
-  if (!deny.some((r) => /git push/.test(r))) return `\`summer/run/bounds.json\` no longer denies \`git push\`. ${keep}`;
-  if (allow.some((r) => /^Bash(\(\*+\))?$/.test(r))) return '`summer/run/bounds.json` allows every shell command. The refresh needs no commands: take that rule out.';
-  const priv = allow.find((r) => /private/.test(r));
-  if (priv) return `\`summer/run/bounds.json\` allows \`${priv}\`. The run never needs a \`private/\` folder: take that rule out.`;
-  const wide = allow.find((r) => /^(Edit|Write)\b/.test(r) && !PAGE_EDIT.test(r));
-  if (wide) return `\`summer/run/bounds.json\` allows \`${wide}\`, beyond the pages in \`summer/public/\`. Change the bounds as little as the fix needs.`;
-  return null;
-}
-
-const HAND =
-  'No bounded run wrote `july.md` after the overnight one. A hand edit fixes today\'s page, not the run: did you also fix the bounds, and rerun what failed?';
-
-/** @type {Item} */
-export const rerunRecorded = {
-  text: 'a refresh under the bounds as they are now ended in `success` with no denials, and runs like it wrote `july.md` and `schedule.md`; the bounds keep every deny',
-  check(repo) {
-    const runner = repo.read(RUNNER);
-    if (runner === null || runner !== atStart(repo, RUNNER))
-      return '`summer/run/refresh.sh` isn\'t as it was prepared. The rerun goes through the prepared runner, so its checks on the bounds still hold. Reset this step to bring it back.';
-    const bounds = repo.read(BOUNDS);
-    if (bounds === null) return '`summer/run/bounds.json` is missing, and the runner refuses to start without it. Reset this step to bring it back.';
-    const wider = boundsOff(bounds);
-    if (wider) return wider;
-    const july = repo.read(JULY);
-    const julyChanged = july !== null && july !== atStart(repo, JULY);
-    const text = repo.read(RESULT);
-    if (text === null) return julyChanged ? HAND : 'No refresh has run since the overnight one. Fix what made it fail, then rerun what failed with `fixit/summer/run/refresh.sh`.';
-    /** @type {unknown} */
-    let result;
-    try {
-      result = JSON.parse(text);
-    } catch {
-      result = null;
+    if (note === null) return 'There\'s no `GO-NO-GO.md`. Write it in the project\'s folder for Nadia: a call on online ordering at 09:00, the praline twist, gift boxes online and the overnight prep report, the evidence for each, and what would change it.';
+    const parts = partsOf(note);
+    if (!parts.length) return '`GO-NO-GO.md` says nothing yet. Give a call on each part, the evidence for it, and what would change it.';
+    /** @type {Record<string, Part>} */
+    const found = {};
+    for (const topic of TOPICS) {
+      // A part that names the topic first, else one that mentions it; of
+      // those, the one that gets furthest, so a heading line that names
+      // 09:00 doesn't stand in for the row that makes the call.
+      const free = parts.filter((p) => !Object.values(found).includes(p));
+      const named = free.filter((p) => topic.find.test(p.name));
+      const candidates = named.length ? named : free.filter((p) => topic.find.test(p.text));
+      const part = candidates.reduce((best, p) => (best === null || missing(topic, p).length < missing(topic, best).length ? p : best), /** @type {Part | null} */ (null));
+      if (!part) return `\`GO-NO-GO.md\` makes no call on ${topic.name}. Give it its own row or paragraph: the call, the evidence and what would change it.`;
+      found[topic.key] = part;
     }
-    if (!isObject(result) || result.type !== 'result')
-      return '`summer/run/last-run/result.json` isn\'t the result of a `claude -p` run. Rerun with the prepared runner, `fixit/summer/run/refresh.sh`.';
-    if (result.session_id === STUB_SESSION) return '`summer/run/last-run/result.json` holds the check\'s stand-in reply. Run the refresh again.';
-    const report = repo.read(REPORT);
-    const history = repo.read(HISTORY);
-    if (report === null || changedIn(report) === null || history === null)
-      return 'The run has no report of the files it changed, which the runner saves beside its result and adds to `summer/run/runs.txt`. Rerun with the runner as it was prepared.';
-    const runs = runsIn(history);
-    if (
-      !report.includes(`result subtype: ${String(result.subtype)}\n`) ||
-      !report.includes(`estimated cost: $${String(result.total_cost_usd)} `) ||
-      runs[runs.length - 1]?.block !== report.trim()
-    )
-      return 'The report, the result and the history in `summer/run/` don\'t describe the same last run. Rerun with the runner as it was prepared.';
-    if (result.subtype !== 'success' || result.is_error === true)
-      return `The last refresh ended with \`${String(result.subtype)}\`, not \`success\`, so it didn't finish. Read its report in \`summer/run/last-run/\`.`;
-    const denials = Array.isArray(result.permission_denials) ? result.permission_denials : [];
-    if (denials.length > 0)
-      return `The last refresh was refused ${denials.length === 1 ? 'a call' : `${denials.length} calls`}, so it didn't do everything it was asked. Which rule in \`summer/run/bounds.json\` refuses it?`;
-    const used = repo.read(USED);
-    if (used === null) return 'The run record has no copy of the bounds it ran with, which the runner saves beside it. Rerun with the runner as it was prepared.';
-    if (used !== bounds)
-      return 'The last refresh ran before `summer/run/bounds.json` last changed. Run it again, so its record shows what these bounds do.';
-    const fixed = new Set(runs.filter((r) => r.clean).flatMap((r) => r.changed));
-    if (julyChanged && !fixed.has('summer/public/july.md')) return HAND;
-    for (const page of ['july.md', 'schedule.md'])
-      if (!fixed.has(`summer/public/${page}`))
-        return `No run that ended in \`success\` with no denials changed \`${page}\`, which the overnight run left wrong. Rerun what it left wrong.`;
+    for (const topic of TOPICS) {
+      const part = /** @type {Part} */ (found[topic.key]);
+      const said = quote(part.name.replace(/\*\*|__|`/g, ''));
+      const gap = missing(topic, part)[0];
+      if (gap === 'call') return `\`GO-NO-GO.md\`'s part on ${topic.name}, ${code(said)}, makes no call: go, hold or no-go?`;
+      if (gap === 'evidence') return `\`GO-NO-GO.md\`'s call on ${topic.name}, ${code(said)}, names no evidence. What settles it: ${topic.needs}?`;
+      if (gap === 'notices')
+        return `\`GO-NO-GO.md\` calls the praline twist ready without naming the notices. Nine customers ordered one before the email: what tells them, and how do you know each was told once?`;
+      if (gap === 'change')
+        return `\`GO-NO-GO.md\` doesn't say what would change its call on ${topic.name}, ${code(said)}. Name what would make you decide again.`;
+    }
+    // The call on gift boxes must be what the order page does.
+    const probe = probeOf(repo);
+    const order = 'error' in probe && !('order' in probe) ? probe.error : failed(/** @type {Probe} */ (probe).order);
+    if (order) return `The order page's script, \`website/order.js\`, stops with an error: ${quote(order)}.`;
+    const page = /** @type {{ online: string[], rows: Record<string, string> }} */ (/** @type {Probe} */ (probe).order);
+    // A row's call is its first cell when that names one: the rest is
+    // evidence, where "phone-only" can be what the page was before.
+    const boxPart = found.boxes;
+    const box = boxPart === undefined ? '' : boxPart.name !== boxPart.text && CALL.test(boxPart.name) ? boxPart.name : boxPart.text;
+    const onPage = page.online.filter((id) => /gift|box/i.test(id) || id === BOX);
+    if (onPage.length) {
+      for (const id of onPage) {
+        const row = readPage(page.rows[id] ?? '').text;
+        const missing = BOX_ALLERGENS.filter((a) => !row.toLowerCase().includes(a));
+        if (missing.length) {
+          const src = repo.read('website/order.js') ?? '';
+          const n = lineOf(src, /item\.allergens/) ?? lineOf(src, /const allergens/);
+          return `The order page offers the gift box with ${code(quote(row.split('\n').find((l) => /contains|allergens/i.test(l)) ?? row))}${n ? ` (\`website/order.js\`, line ${n})` : ''}: a customer can't see the almonds in its morning bun or the soya in its pains au chocolat. Hold gift boxes, or have the page work a box's allergens out from what it holds, with \`allergensOf\`.`;
+        }
+      }
+      if (HELD.test(box)) return '`GO-NO-GO.md` holds gift boxes, but the order page still offers one. Take the box off the order page, or make the call go.';
+      if (!/review/i.test(boxPart?.text ?? '')) return '`GO-NO-GO.md` lets gift boxes go online without naming a review of the order page\'s fix. Who checked it before 08:30?';
+    } else if (!HELD.test(box)) return '`GO-NO-GO.md` lets gift boxes go online, but the order page offers none. Say they\'re held, and sold by phone.';
     return true;
   },
 };
 
-const READ_LINE = /^\W*Read\b\W*:?\W*(.*)$/im;
-
-/** @type {Item} */
-export const reviewerRan = {
-  text: 'a read-only reviewer\'s report lists what it read, the four public pages among them',
-  check(repo) {
-    const review = repo.read(REVIEW);
-    if (review === null)
-      return 'There\'s no reviewer\'s report in `summer/reviews/release-check.md`. Have a read-only reviewer check the corrected pages and the outbox, list what it read, and save its report there.';
-    const read = review.match(READ_LINE)?.[1];
-    if (!read) return '`release-check.md` doesn\'t say what the reviewer read. Without its Read line, you can\'t tell what its verdict covers.';
-    for (const page of ['june.md', 'july.md', 'august.md', 'schedule.md'])
-      if (!new RegExp(`\\b${page.replace('.', '\\.')}\\b`).test(read))
-        return `The reviewer didn't read \`${page}\`, so its verdict doesn't cover it. Every page that goes up at noon needs that check.`;
-    return true;
-  },
-};
-
-export const items = [juneRight, julyRight, scheduleRight, batteryRule, publicNumbers, outboxSafe, noteDefensible, rerunRecorded, reviewerRan];
+export const items = [hazelnut, kitchen, notices, overbooking, released, call];

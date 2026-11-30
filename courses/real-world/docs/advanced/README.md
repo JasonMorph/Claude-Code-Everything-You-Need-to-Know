@@ -20,7 +20,7 @@ It's the summer series for the Millbrook Fixers: three session pages and a sched
 
 ## Capstone
 
-[Release day for the summer series](capstone.md): a late change, reviewers who disagree, a partial run, and a go/no-go decision with its evidence.
+[Launch day for online ordering](capstone.md): a late allergen change, a run that says success, reviewers who disagree, and a go/no-go call with its evidence.
 
 ## Optional labs
 
