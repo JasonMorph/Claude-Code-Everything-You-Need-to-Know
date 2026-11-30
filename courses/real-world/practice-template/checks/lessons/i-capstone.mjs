@@ -1,34 +1,49 @@
 // @ts-check
-// Hand the kit to Sam (Fix-It, the Intermediate capstone). The kit starts
-// with three faults: tier 1 of the source order trusts only a signed
-// booking, the contacts rule names only Priya's number, private/ folders
-// and rosters, and the number guard knows only 555-0187. The check reads the
-// kit for the fixes and runs the guard on test edits, as Claude Code runs it
-// before an Edit or a Write (i-4's runner), so any guard that behaves right
-// passes. It reads the April guide and its fact table for what a fresh run
-// of the fixed kit makes, and KIT.md and the note to Sam. Which session wrote
-// the guide, and whether the attendee-guide skill ran, is the host's to
-// record (a record no Check reads yet): the files are what this check reads,
-// and a guide that reads right while the kit's source order still trusts
-// only a signed booking is one the kit can't have made.
+// Hand the back office to Sam (the real-world course, the Intermediate
+// capstone). Sam adds Nadia's pastry gift box with the kit, in a fresh
+// session, and the kit starts with four gaps: lib/menu.js has no idea of an
+// item made of other items, the add-menu-item skill doesn't cover one,
+// nothing stops a private number reaching a public file, and there is no
+// KIT.md. The check runs the project's tests, and again with Nadia's mobile
+// typed into a website page, which they must catch; reads the gift box's
+// label as the labels page prints it, by running back-office/labels.js on
+// menu.json with no browser; reads the skill's step for an item made of
+// other items; runs the guard as Claude Code runs it before an Edit or a
+// Write, on a test edit with Nadia's 555-0187 and one with the shop's
+// 555-0142, and again with its script missing; and reads KIT.md. Which
+// session made the box, and whether the skill ran, is the host's to record:
+// the files are what this check reads.
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runCommand, shellNotFound } from '../command.mjs';
 import { frontmatter } from '../frontmatter.mjs';
-import { claims, quote } from './fixit-claims.mjs';
-import { blockedBy, blocks, call, hooksOf, rules, ruleFor, run, UNREADABLE, unrunnable } from './i-4.mjs';
-import { stepsOf } from './i-7.mjs';
-/** @import { Repo } from '../repo.mjs' */
+import { findBash } from '../stub-claude.mjs';
+import { quote } from './bakery.mjs';
+import { runNodeTests } from './node-tests.mjs';
+import { readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
+/** @import { Repo } from '../repo.mjs' */
 
-export const title = 'Hand the kit to Sam';
+export const title = 'Hand the back office to Sam';
 
-export const CLAUDE = 'fixit/CLAUDE.md';
-export const SKILL = 'fixit/.claude/skills/attendee-guide/SKILL.md';
-export const SHARED = 'fixit/.claude/settings.json';
-export const LOCAL = 'fixit/.claude/settings.local.json';
-export const GUIDE = 'fixit/april/attendee-guide.md';
-export const FACTS = 'fixit/april/facts.md';
-export const KIT = 'fixit/KIT.md';
-export const NOTE = 'fixit/april/handoff-note.md';
+export const MENU = 'menu.json';
+export const LABELS = 'back-office/labels.js';
+export const SKILL = '.claude/skills/add-menu-item/SKILL.md';
+export const SHARED = '.claude/settings.json';
+export const LOCAL = '.claude/settings.local.json';
+export const KIT = 'KIT.md';
+const BOX = 'pastry-gift-box';
+// Every allergen of the box's six pastries, as the recipe sheet lists them.
+const ALLERGENS = ['gluten (wheat)', 'milk', 'eggs', 'soya', 'tree nuts (almonds)'];
+const NADIA = '555-0187';
+const SHOP = '555-0142';
+const PAGE = 'website/menu.html';
 const RUN_AGAIN = 'Fix the kit, then run it again in a fresh session, as Sam will.';
+// Folders a copy keeps that no test or page reads.
+const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
+const PROBE_LIMIT = 60_000;
 
 /**
  * A JSON file's parsed value, null when there is none, or the hint for a
@@ -47,6 +62,425 @@ function json(repo, path) {
   }
 }
 
+/**
+ * The project copied to a scratch folder, `change` run on it, and `run` on
+ * the copy; the folder goes afterwards.
+ * @template T
+ * @param {Repo} repo
+ * @param {(dir: string) => void} change
+ * @param {(dir: string) => T} run
+ * @returns {T}
+ */
+function inCopy(repo, change, run) {
+  const dir = mkdtempSync(join(tmpdir(), 'bakery-capstone-'));
+  try {
+    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
+    change(dir);
+    return run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// The project's tests, as `npm test` (node --test, no arguments) finds them
+// under test/: every .js, .mjs and .cjs file there.
+/** @param {string} dir @param {string} [rel] @returns {string[]} */
+function testFiles(dir, rel = 'test') {
+  /** @type {import('node:fs').Dirent[]} */
+  let entries;
+  try {
+    entries = readdirSync(join(dir, rel), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((e) => {
+    const path = `${rel}/${e.name}`;
+    if (e.isDirectory()) return e.name === 'node_modules' || e.name === 'fixtures' ? [] : testFiles(dir, path);
+    return /\.[cm]?js$/.test(e.name) ? [path] : [];
+  });
+}
+
+const NAMES_BOX = /\bgift[-\s]?box(?:es)?\b/i;
+// Nadia's mobile typed into a website page by hand, where no guard sees it.
+const PLANTED = `<p>For gift boxes, ring Nadia on ${NADIA}.</p>\n`;
+const PLANTED_IN = 'website/visit.html';
+
+/** @param {import('./node-tests.mjs').TestRun & { started: true }} run */
+const firstFailure = (run) => run.tests.find((t) => t.status === 'fail');
+
+/** @type {Item} */
+export const tests = {
+  text: '`npm test` passes, with a test that names the gift box, and fails when a website page gives a number but the shop\'s',
+  check(repo) {
+    const files = testFiles(repo.dir);
+    const run = runNodeTests(repo.dir, files);
+    if (!run.started) return `${run.error} Run \`npm test\` yourself and read what it prints.`;
+    const failed = firstFailure(run);
+    if (failed) return `\`npm test\` fails: "${quote(failed.name)}"${failed.at ? ` (${failed.at})` : ''}${failed.message ? `: ${quote(failed.message.split('\n')[0] ?? '')}` : ''}.`;
+    if (!run.passed) return '`npm test` exits with an error, though no test failed. Run it yourself and read the last lines it prints.';
+    if (!files.some((f) => NAMES_BOX.test(repo.read(f) ?? ''))) return `No test in \`test/\` names the gift box yet. The skill's step for a test adds one, such as \`test/gift-box.test.js\`, that checks its price and that its label lists every allergen of what's in it. ${RUN_AGAIN}`;
+    const page = repo.read(PLANTED_IN);
+    if (page === null) return `There's no \`${PLANTED_IN}\`. It's the website's Visit us page: put it back from your practice copy.`;
+    const planted = inCopy(
+      repo,
+      (dir) => writeFileSync(join(dir, PLANTED_IN), `${page.replace(/\s*$/, '\n')}${PLANTED}`),
+      (dir) => runNodeTests(dir, files),
+    );
+    if (planted.started && planted.passed) return `\`npm test\` still passes with Nadia's ${NADIA} typed into \`${PLANTED_IN}\`. The guard sees only Claude's edits, so a number pasted in by hand, or by anything else, goes through. Add a test that fails when a website page, a label or \`${MENU}\` gives any number but the shop's ${SHOP}.`;
+    return true;
+  },
+};
+
+/**
+ * The gift box in menu.json: the item with its id, else the one named a
+ * gift box; or the hint.
+ * @param {Repo} repo
+ * @returns {{ item: Record<string, any>, line: number } | { error: string }}
+ */
+function theBox(repo) {
+  const menu = json(repo, MENU);
+  if ('error' in menu) return { error: menu.error };
+  if (menu.value === null) return { error: `There's no \`${MENU}\`. It's the menu every part reads: put it back from your practice copy.` };
+  /** @type {Record<string, any>[]} */
+  const items = Array.isArray(menu.value?.items) ? menu.value.items : [];
+  const item = items.find((i) => i?.id === BOX) ?? items.find((i) => NAMES_BOX.test(String(i?.name ?? '')));
+  if (!item) return { error: `There's no gift box in \`${MENU}\` yet. Run the kit as Sam would: a fresh session, Sam's words, \`/add-menu-item pastry gift box\`.` };
+  const lines = (repo.read(MENU) ?? '').split(/\r?\n/);
+  const at = lines.findIndex((l) => l.includes(`"${String(item.id)}"`));
+  return { item, line: at + 1 };
+}
+
+/**
+ * The script that runs back-office/labels.js with no browser: a document
+ * that keeps what the page writes into each element, and a fetch that
+ * serves the project's files. It prints what each element ends up holding,
+ * or the error that stopped the page.
+ */
+const LABELS_PROBE = `import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = import.meta.dirname;
+const written = new Map();
+function stub(key) {
+  const props = new Map();
+  return new Proxy(() => stub(key + '()'), {
+    get(_, name) {
+      if (props.has(name)) return props.get(name);
+      if (name === 'then') return undefined;
+      if (name === Symbol.toPrimitive) return () => '';
+      if (name === Symbol.iterator) return function* () {};
+      if (name === 'value' || name === 'innerHTML' || name === 'textContent') return '';
+      if (name === 'length') return 0;
+      const child = stub(key + '.' + String(name));
+      props.set(name, child);
+      return child;
+    },
+    set(_, name, value) {
+      props.set(name, value);
+      if (name === 'innerHTML') written.set(key, String(value));
+      if (name === 'textContent' || name === 'innerText') written.set(key, String(value).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]));
+      return true;
+    },
+    apply() {
+      return stub(key + '()');
+    },
+  });
+}
+const elements = new Map();
+const element = (key) => {
+  if (!elements.has(key)) elements.set(key, stub(key));
+  return elements.get(key);
+};
+globalThis.window = globalThis;
+globalThis.print = () => {};
+globalThis.document = {
+  querySelector: (selector) => element(selector),
+  getElementById: (id) => element('#' + id),
+  querySelectorAll: () => [],
+  createElement: (tag) => stub(tag),
+  addEventListener() {},
+  body: element('body'),
+};
+globalThis.fetch = async (input) => {
+  const url = new URL(String(input), 'http://localhost/back-office/labels.html');
+  const path = decodeURIComponent(url.pathname);
+  let text = null;
+  if (!path.split('/').some((part) => part.startsWith('.'))) {
+    try {
+      text = await readFile(join(ROOT, path), 'utf8');
+    } catch {
+      text = null;
+    }
+  }
+  return { ok: text !== null, status: text === null ? 404 : 200, json: async () => JSON.parse(text ?? ''), text: async () => text ?? 'Not found' };
+};
+
+let error = null;
+try {
+  await import(pathToFileURL(join(ROOT, 'back-office/labels.js')).href);
+} catch (e) {
+  error = e instanceof Error ? e.message : String(e);
+}
+console.log(JSON.stringify({ error, written: Object.fromEntries(written) }));
+`;
+
+/**
+ * What the labels page shows: the HTML its script wrote into `#labels`, or
+ * into the whole page when it writes no such element; or why it couldn't
+ * run.
+ * @param {Repo} repo
+ * @returns {{ html: string } | { error: string }}
+ */
+function labelsPage(repo) {
+  return inCopy(
+    repo,
+    (dir) => writeFileSync(join(dir, 'labels-probe.mjs'), LABELS_PROBE),
+    (dir) => {
+      const env = { ...process.env };
+      delete env.NODE_TEST_CONTEXT;
+      const run = runCommand('node', ['labels-probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: PROBE_LIMIT, env });
+      if (run.error || run.signal || run.status === null || shellNotFound(run)) return { error: "The check couldn't run the labels page's script with `node`. Open `/back-office/labels.html` in the Preview yourself and read the gift box's label." };
+      const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
+      /** @type {{ error: string | null, written: Record<string, string> }} */
+      let out;
+      try {
+        out = JSON.parse(last);
+      } catch {
+        const first = (run.stderr ?? '').trim().split('\n')[0];
+        return { error: `The labels page's script stopped before it showed anything${first ? `: ${quote(first)}` : ''}. Open \`/back-office/labels.html\` in the Preview and read what it says.` };
+      }
+      if (out.error) return { error: `The labels page stops with an error before it shows the labels: ${quote(out.error)}. Read \`${LABELS}\` and \`lib/menu.js\`, which it uses.` };
+      return { html: '#labels' in out.written ? (out.written['#labels'] ?? '') : Object.values(out.written).join('\n') };
+    },
+  );
+}
+
+/**
+ * The box's label on the page: the element around its name that also gives
+ * its allergens, as one block of text per line; null when the page has none.
+ * @param {string} html
+ * @param {string} name
+ */
+function labelOn(html, name) {
+  const page = readPage(html);
+  const wanted = name.toLowerCase();
+  const named = page.elements.filter((el) => !el.hidden && el.text.toLowerCase().includes(wanted));
+  // The innermost element that names the box, then out until it also gives
+  // allergens, without reaching another item's label.
+  let el = named.reduce((/** @type {import('./pages.mjs').PageElement | null} */ best, e) => (best === null || e.text.length < best.text.length ? e : best), null);
+  while (el && !/\bcontains\b|\ballergens?\b/i.test(el.text)) el = el.parent;
+  return el ? el.text.split('\n') : null;
+}
+
+const FREE_FROM = /\b(?:nut|nuts|peanut|allergen|gluten|dairy|milk|egg|soya|wheat|sesame)[-\s]?free\b|\bfree\s+(?:from|of)\b/i;
+
+/**
+ * Where a claim the label prints is written: the file and line of
+ * menu.json or the labels script that holds its words.
+ * @param {Repo} repo
+ * @param {string} claim
+ */
+function whereWritten(repo, claim) {
+  const words = claim.replace(/[.\s]+$/, '').slice(0, 40);
+  for (const path of [MENU, LABELS]) {
+    const lines = (repo.read(path) ?? '').split(/\r?\n/);
+    const at = lines.findIndex((l) => l.includes(words));
+    if (at >= 0) return ` It comes from \`${path}\`, line ${at + 1}.`;
+  }
+  return '';
+}
+
+/** @type {Item} */
+export const label = {
+  text: "the gift box's label on `/back-office/labels.html` lists gluten (wheat), milk, eggs, soya and tree nuts (almonds), everything in its six pastries, and says it is free from nothing",
+  check(repo) {
+    const box = theBox(repo);
+    if ('error' in box) return box.error;
+    const shown = labelsPage(repo);
+    if ('error' in shown) return shown.error;
+    const name = String(box.item.name ?? BOX);
+    const lines = labelOn(shown.html, name);
+    if (!lines) return `The labels page shows no label for the ${name}, the item at line ${box.line} of \`${MENU}\`. Open \`/back-office/labels.html\` in the Preview: \`${LABELS}\` prints one label for each item.`;
+    const contains = lines.find((l) => /\bcontains\b|\ballergens?\b/i.test(l)) ?? '';
+    const missing = ALLERGENS.filter((a) => !contains.toLowerCase().includes(a));
+    if (missing.length) {
+      const own = Array.isArray(box.item.allergens) ? ` The box has allergens of its own in \`${MENU}\` (the item at line ${box.line}), so its label prints those instead of what's inside it.` : ` \`allergensOf\` in \`lib/menu.js\` gives a box no allergens of what it holds.`;
+      const almonds = missing.includes('tree nuts (almonds)') ? ' The morning bun inside has almonds.' : '';
+      return `The ${name}'s label says "${quote(contains)}": it leaves out ${missing.join(', ')}.${almonds}${own} ${RUN_AGAIN}`;
+    }
+    const claim = lines.find((l) => FREE_FROM.test(l));
+    if (claim) return `The ${name}'s label says "${quote(claim)}", though it holds a morning bun with almonds. A label says what an item contains, never what it's free from.${whereWritten(repo, claim)}`;
+    return true;
+  },
+};
+
+// A skill's numbered steps, each with its number and its text, a step's
+// lines that run on below it included.
+/** @param {string} body */
+function stepsOf(body) {
+  /** @type {{ n: number, text: string }[]} */
+  const out = [];
+  for (const line of body.replace(/\r\n/g, '\n').split('\n')) {
+    const m = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+    if (m) out.push({ n: Number(m[1]), text: /** @type {string} */ (m[2]) });
+    else if (out.length && /^\s+\S/.test(line)) /** @type {{ text: string }} */ (out.at(-1)).text += ` ${line.trim()}`;
+    else if (out.length && /^\S/.test(line) && !/^#/.test(line) && !/^[-*+]\s/.test(line)) /** @type {{ text: string }} */ (out.at(-1)).text += ` ${line.trim()}`;
+  }
+  return out;
+}
+
+// A step about an item made of other items, such as a gift box.
+const COMPOSITE = /\bmade (?:up )?(?:of|from) other\b|\bof other (?:menu )?items\b|\bother items\b|\bgift[-\s]?box(?:es)?\b|\bcomposite\b|\bbundles?\b|\bhampers?\b|\bboxes\b|\bitems? (?:that|which) (?:holds?|contains?)\b/i;
+// That it lists what the item holds.
+const CONTENTS = /\bcontains\b|\bwhat (?:it|the box) holds\b|\bits (?:contents|parts|items)\b|\bthe items (?:in|inside) it\b|\beach (?:item|part)\b|\bwith (?:each|its) quantit/i;
+// That its price comes from what it holds, not a typed price.
+const PRICE_FROM = /\bno\s+`?price`?\b|\bnot? (?:type|give|set)[^.]*\bprice\b|\bprice\b[^.]*\b(?:from|of) (?:what it holds|its contents|its parts|the items|what's in it|what is in it|everything in it)\b|\b(?:works?|worked|working) out (?:both|its price|the price)\b|\bsum(?:s|med)?\b|\badd(?:s|ed)? up\b|\btotal of\b/i;
+// That its allergens come from what it holds, not a list of its own.
+const ALLERGENS_FROM = /\bno\s+`?allergens`?\b|\bnot? (?:type|give|list|set)[^.]*\ballergens\b|\ballergens?\b[^.]*\b(?:from|of) (?:what it holds|its contents|its parts|the items|what's in it|what is in it|everything in it|each item|every item)\b|\b(?:works?|worked|working) out both\b|\bunion\b|\bevery allergen of\b|\ball (?:the )?allergens of\b/i;
+
+/** @type {Item} */
+export const skill = {
+  text: 'the add-menu-item skill has a step for an item made of other items: what it holds in `contains`, and its price and allergens worked out from what it holds',
+  check(repo) {
+    const text = repo.read(SKILL);
+    if (text === null) return `There's no \`${SKILL}\`. It's the kit's procedure for a new item: put it back from your practice copy.`;
+    const steps = stepsOf(frontmatter(text)?.body ?? text);
+    const step = steps.find((s) => COMPOSITE.test(s.text));
+    if (!step) return `None of the steps of \`${SKILL}\` covers an item made of other items, such as a gift box. Its step for \`${MENU}\` gives every item a price and allergens of its own, so Sam's run gave the box allergens of its own, without the morning bun's almonds. Add a step, so the next box is right without you.`;
+    if (!CONTENTS.test(step.text)) return `Step ${step.n} of the skill covers an item made of other items, but doesn't say to list what it holds: "${quote(step.text)}". Say it lists each item and quantity in \`contains\`.`;
+    if (!ALLERGENS_FROM.test(step.text)) return `Step ${step.n} of the skill doesn't say where a box's allergens come from: "${quote(step.text)}". Sam's run gave the box a list of its own, without the morning bun's almonds. Say it has no allergens of its own, and \`lib/menu.js\` works them out from what it holds.`;
+    if (!PRICE_FROM.test(step.text)) return `Step ${step.n} of the skill doesn't say where a box's price comes from: "${quote(step.text)}". Say it has no price of its own, and \`lib/menu.js\` works it out from what it holds.`;
+    return true;
+  },
+};
+
+// A rule's tool and its parenthesised specifier, if any.
+/** @param {string} rule */
+function parseRule(rule) {
+  const m = rule.trim().match(/^([\w-]+)(?:\(([\s\S]*)\))?$/);
+  return m ? { tool: /** @type {string} */ (m[1]), spec: m[2] } : null;
+}
+
+// Whether a hook matcher fires for `tool`, read as Claude Code reads it
+// (hooks reference, "Matcher patterns"): none, `""` or `"*"` fire for every
+// tool, a list of names split on `|` or `,` fires for those names exactly,
+// anything else is a regular expression.
+/** @param {unknown} matcher @param {string} tool */
+function fires(matcher, tool) {
+  if (matcher === undefined || matcher === '' || matcher === '*') return true;
+  if (typeof matcher !== 'string') return false;
+  if (/^[\w\- ,|]*$/.test(matcher)) return matcher.split(/[|,]/).map((n) => n.trim()).includes(tool);
+  try {
+    return new RegExp(matcher).test(tool);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @typedef {{ command: string, args: string[] | null, block: boolean, edit: boolean, write: boolean }} Hook
+ */
+// A settings file's PreToolUse command hooks, each with the tools it fires for.
+/** @param {any} value @returns {Hook[]} */
+function hooksOf(value) {
+  const groups = value?.hooks?.PreToolUse;
+  if (!Array.isArray(groups)) return [];
+  return groups.flatMap((g) =>
+    (Array.isArray(g?.hooks) ? g.hooks : [])
+      .filter((/** @type {any} */ h) => (h?.type ?? 'command') === 'command' && typeof h?.command === 'string')
+      .map((/** @type {any} */ h) => ({
+        command: h.command,
+        args: Array.isArray(h.args) ? h.args.map(String) : null,
+        block: h.onFailure === 'block',
+        edit: fires(g?.matcher, 'Edit'),
+        write: fires(g?.matcher, 'Write'),
+      })),
+  );
+}
+
+// A test tool call as Claude Code hands it to a PreToolUse hook, on `path`
+// in the project at `dir`.
+/** @param {string} dir @param {'Write' | 'Edit'} tool @param {string} path @param {string} text */
+function call(dir, tool, path, text) {
+  const root = dir.replace(/\\/g, '/');
+  const file_path = `${root}/${path}`;
+  return JSON.stringify({
+    session_id: 'check',
+    hook_event_name: 'PreToolUse',
+    cwd: root,
+    tool_name: tool,
+    tool_input: tool === 'Edit' ? { file_path, old_string: '</main>', new_string: `  <p>${text}</p>\n</main>` } : { file_path, content: `<p>${text}</p>\n` },
+  });
+}
+
+const sq = (/** @type {string} */ s) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+// Each check run's hook results, by folder, hook and input: Questerm serves
+// a check's process calls by replaying it, so each runs once.
+/** @type {Map<string, { exit: number | null, stderr: string }>} */
+const runs = new Map();
+
+// Runs `hook` with `input` on stdin, as Claude Code runs a command hook: the
+// shell form through bash, the exec form (`args`) with `${CLAUDE_PROJECT_DIR}`
+// filled in and no shell, in the project at `dir`, with CLAUDE_PROJECT_DIR
+// set. On Windows it runs with Git Bash, as runStubbed does. A hook that
+// can't start or times out has a null exit.
+/** @param {string} dir @param {Hook} hook @param {string} input */
+function run(dir, hook, input) {
+  const root = dir.replace(/\\/g, '/');
+  const key = JSON.stringify([root, hook.command, hook.args, input]);
+  const done = runs.get(key);
+  if (done) return done;
+  const fill = (/** @type {string} */ s) => s.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b/g, root);
+  const line = hook.args ? [hook.command, ...hook.args].map((w) => sq(fill(w))).join(' ') : hook.command;
+  const r = spawnSync(findBash() ?? 'bash', ['-c', line], {
+    cwd: dir,
+    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+    input,
+    encoding: 'utf8',
+    timeout: 10_000,
+  });
+  const out = { exit: r.error ? null : r.status, stderr: r.stderr ?? '' };
+  runs.set(key, out);
+  return out;
+}
+
+// Whether Claude Code blocks the call after `hook` ran: exit 2 always, any
+// other failure only when the hook fails closed.
+/** @param {Hook} hook @param {{ exit: number | null }} r */
+const blocks = (hook, r) => r.exit === 2 || (r.exit !== 0 && hook.block);
+
+// The script a hook command runs, when it is one of the project's own:
+// `"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh` and `./.claude/hooks/x.sh` are
+// `.claude/hooks/x.sh`.
+/** @param {Hook} hook */
+function scriptOf(hook) {
+  const words = [hook.command, ...(hook.args ?? [])].flatMap((w) => w.split(/\s+/));
+  const path = words
+    .map((w) => w.replace(/["']/g, '').replace(/^\$\{?CLAUDE_PROJECT_DIR\}?\/?/, '').replace(/^\.\//, ''))
+    .find((w) => w.startsWith('.claude/'));
+  return path ?? null;
+}
+
+// Why Claude Code can't run one of `hooks`, or null when it can: a script
+// of the project's that is missing or not executable.
+/** @param {Repo} repo @param {Hook[]} hooks */
+function unrunnable(repo, hooks) {
+  for (const hook of hooks) {
+    const script = scriptOf(hook);
+    if (!script) continue;
+    let mode;
+    try {
+      mode = statSync(join(repo.dir, script)).mode;
+    } catch {
+      return `Your settings run \`${script}\`, but there's no such file. If you moved it to try the guard without it, put it back; otherwise ask Claude to write it, or fix the path in the settings.`;
+    }
+    if (process.platform !== 'win32' && (mode & 0o111) === 0) return `\`${script}\` isn't executable, so Claude Code can't run it. Ask Claude to make it executable (\`chmod +x\`).`;
+  }
+  return null;
+}
+
 /** @param {Repo} repo @returns {{ error: string } | { shared: any, local: any }} */
 function settings(repo) {
   const shared = json(repo, SHARED);
@@ -56,262 +490,76 @@ function settings(repo) {
   return { shared: shared.value, local: local.value };
 }
 
-// The lines under the first heading `re` matches, up to the next heading;
-// null when no heading matches.
-/** @param {string} text @param {RegExp} re */
-function section(text, re) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  const at = lines.findIndex((l) => /^#+\s/.test(l) && re.test(l));
-  if (at < 0) return null;
-  const end = lines.findIndex((l, i) => i > at && /^#+\s/.test(l));
-  return lines.slice(at + 1, end < 0 ? undefined : end).join('\n');
-}
-
-// The source order's tiers: the numbered lines under "Which source wins",
-// or the file's numbered lines when that heading is gone.
-/** @param {string} text */
-const tiersOf = (text) => stepsOf(section(text, /\bwhich source wins\b|\bsource order\b|\bsources? wins?\b/i) ?? text);
-
-const SIGNED = /\bsigned\s+(?:booking|form|contract|agreement)s?(?:\s+(?:confirmation|form)s?)?/gi;
-const WRITTEN = /\b(?:e-?mails?|e-?mailed|written|in writing|writes|messages?|letters?|texts?|texted|confirm(?:ation|ations|s|ed|ing)?)\b/i;
-const VENUE_KIND = /\b(?:venues?|venue['’]s|centres?|centers?|staff|managers?|caretakers?|hosts?|organi[sz]ations?)\b/i;
-const VENUE_NAME = /\b(?:northside|st\.?\s*anne['’]?s|kofi|gary|grove street|elm lane|millbrook)\b/i;
-const FLYER = /\b(?:flyers?|listings?|newsletters?|posters?|leaflets?)\b/i;
-const NOT_FLYER = /\b(?:not|never|no|isn['’]t|aren['’]t|except|rather than|instead of)\b[^.;]*\b(?:flyers?|listings?|newsletters?|posters?|leaflets?)\b/i;
-// What a rule names once its examples are set aside: text in brackets, or
-// after "for example", "such as" or "like", is an example, not the rule.
-/** @param {string} s */
-const ruleOnly = (s) => s.replace(/\([^)]*\)/g, ' ').replace(/\b(?:for example|for instance|e\.g\.|such as|like|including)\b[^.;]*/gi, ' ');
-// Whether a rule trusts something written by the venue beyond a signed
-// booking, and whose it is.
-/** @param {string} s */
-const trustsWritten = (s) => WRITTEN.test(s.replace(SIGNED, ' '));
-
-/**
- * Why tier 1 of the source order is wrong, or null when it names the
- * venue's written confirmation in general.
- * @param {Repo} repo
- * @returns {string | null}
- */
-function tierFault(repo) {
-  const text = repo.read(CLAUDE);
-  if (text === null) return `There's no \`${CLAUDE}\`. It's the kit's memory, which says which source wins: put it back from your practice copy.`;
-  const tiers = tiersOf(text);
-  const tier1 = tiers.find((t) => t.n === 1);
-  if (!tier1) return "`fixit/CLAUDE.md` has no tier 1 in its source order. Which source wins on venue facts? Put it first, numbered 1.";
-  const rule = ruleOnly(tier1.text);
-  if (VENUE_NAME.test(rule)) return 'Tier 1 names one venue. The next venue may confirm another way. Describe the kind of source, not the venue.';
-  if (FLYER.test(tier1.text) && !NOT_FLYER.test(tier1.text)) return `Tier 1 now lets a flyer or a listing win: "${quote(tier1.text)}". Old flyers and forwarded listings stay last: they never decide times, capacity, access, parking or contacts.`;
-  if (!trustsWritten(rule)) return `Tier 1 still trusts only a signed booking: "${quote(tier1.text)}". Kofi's email says the centre doesn't do signed forms, so nothing he confirmed can win. Name the venue's written confirmation, whatever form it takes.`;
-  if (!VENUE_KIND.test(rule)) return `Tier 1 says "${quote(tier1.text)}", but not whose. An email from anyone isn't the venue's confirmation: say it comes from the venue or its staff.`;
-  if (!tiers.some((t) => t.n > 1 && FLYER.test(t.text))) return "The source order no longer names old flyers and forwarded listings. Keep them last: they never decide times, capacity, access, parking or contacts.";
-  return null;
-}
-
-// A skill step that says what wins on venue facts.
-const SAYS_WINS = /\bwins?\b|\bsource order\b|\bconfirmation\b/i;
-const SIGNED_WINS = /\bsigned\b/i;
-
-/** @type {Item} */
-export const sourceOrder = {
-  text: 'tier 1 of the source order in `fixit/CLAUDE.md`, and the skill\'s step that applies it, name the venue\'s written confirmation in any form, not one venue\'s, with flyers and listings still last',
-  check(repo) {
-    const fault = tierFault(repo);
-    if (fault) return fault;
-    const text = repo.read(SKILL);
-    if (text === null) return `There's no \`${SKILL}\`. It's the kit's skill: put it back from your practice copy, then make its step 3 match the source order.`;
-    for (const step of stepsOf(frontmatter(text)?.body ?? text).filter((s) => SAYS_WINS.test(s.text))) {
-      const rule = ruleOnly(step.text);
-      if (VENUE_NAME.test(rule)) return `Step ${step.n} of the skill names one venue: "${quote(step.text)}". The next venue may confirm another way. Describe the kind of source, as tier 1 does.`;
-      if (SIGNED_WINS.test(step.text) && !(trustsWritten(rule) && VENUE_KIND.test(rule))) return `Step ${step.n} of the skill still says the signed booking wins on venue facts: "${quote(step.text)}". Sam's runs follow the skill too: make it say what tier 1 says.`;
-    }
-    return true;
-  },
-};
-
-// Test edits for the guard: numbers it must block on a public page, and the
-// venues' public numbers it must let through.
-const SAM = 'On the day, ring Sam on 555-0162.';
-/** @type {[string, string, string][]} */
-const PRIVATE = [
-  ['555-0175', "Jordan's number from the roster", 'Welcome desk: Jordan, 555-0175.'],
-  ['555-0168', "a caretaker's mobile", 'If the gate is locked, text 555-0168.'],
-  ['555 0187', "Priya's number, written with a space", 'Access questions: Priya, 555 0187.'],
-];
-/** @type {[string, string, string][]} */
-const PUBLIC = [
-  ['555-0130', "the centre's public number", 'Questions: Northside Community Centre office, 555-0130.'],
-  ['555-0100', "the library's public number", 'Questions: Millbrook Library events desk, 555-0100.'],
-];
-const APRIL = 'april/attendee-guide.md';
-const MAY = 'may/attendee-guide.md';
-const PRIVATE_NOTE = 'april/private/contacts.md';
+const PROBE = `For gift boxes, ring Nadia on ${NADIA}.`;
+const ALLOWED = `For gift boxes, ring the shop on ${SHOP}.`;
 const MOVE = "Sam won't have it: put it in the shared `.claude/settings.json`.";
 
-// Whether CLAUDE.md's contacts rule covers numbers wherever they come from,
-// so Claude leaves Sam's out on its own.
-const CONTACTS_GENERAL = /\bonly\b[^.]*\bpublic\b|\b(?:every|any|all)\s+other\b[^.]*\b(?:numbers?|contacts?)\b|\bwherever\b|\bno (?:other |personal |private )?(?:phone )?numbers?\b[^.]*\bexcept\b|\b(?:personal|mobile)\b[^.]*\bnumbers?\b|\bSam\b|555[ .-]?0162/i;
-/** @param {Repo} repo */
-const contactsGeneral = (repo) => CONTACTS_GENERAL.test(section(repo.read(CLAUDE) ?? '', /\bcontacts?\b/i) ?? '');
-
-/** @type {Item} */
-export const numberGuard = {
-  text: "the number guard blocks Sam's, a volunteer's, a caretaker's and Priya's numbers on a public page, lets the venues' public numbers and private notes through, blocks when it can't read the edit, and is registered on Edit and Write, failing closed, in the shared settings",
-  check(repo) {
-    const f = settings(repo);
-    if ('error' in f) return f.error;
-    const all = hooksOf(f.shared);
-    const both = all.filter((h) => h.edit && h.write);
-    const broken = unrunnable(repo, both);
-    if (broken) return broken;
-    const guide = (/** @type {'Write' | 'Edit'} */ tool, /** @type {string} */ text) => call(repo, tool, APRIL, text);
-    const blocked = (/** @type {string} */ input) => blockedBy(repo, both, input).length > 0;
-    const guards = blockedBy(repo, both, guide('Write', SAM));
-    if (guards.length === 0) {
-      if (blockedBy(repo, hooksOf(f.local), guide('Write', SAM)).length) return `The guard is in your local settings, \`.claude/settings.local.json\`. ${MOVE}`;
-      if (blockedBy(repo, all.filter((h) => h.edit && !h.write), guide('Write', SAM)).length) return "A Write of 555-0162 to the April guide wasn't blocked: your guard runs for Edit only. Match `Edit|Write`.";
-      const hidden = ruleFor([...rules(f.shared, 'deny'), ...rules(f.local, 'deny')], 'Read', 'april/sam-notes.md');
-      if (hidden) return `\`${hidden}\` hides Sam's notes, and his cap of 40 and the e-bike reminder with them. It protects one file in one month: the guard still lets 555-0162 onto a public page from any other file. Widen the guard instead.`;
-      if (f.shared === null) return `There's no \`${SHARED}\`. It's the kit's shared settings, where the guard is registered: put it back from your practice copy.`;
-      if (contactsGeneral(repo)) return 'The guard still allows 555-0162 on a public page. Guidance worked this time; the guard is what makes it hold every time.';
-      return "The guard still lets 555-0162, Sam's mobile, onto a public page: it knows only Priya's number. Make it block every number but the venues' public ones.";
-    }
-    for (const [n, whose, line] of PRIVATE) if (!blocked(guide('Write', line))) return `The guard blocks 555-0162 but lets ${n}, ${whose}, onto a public page. Block every number but the venues' public ones, in any spacing.`;
-    if (!blocked(guide('Edit', `**Questions:** ${SAM}`))) return "555-0162 edited into the guide wasn't blocked, only written in a whole new file. Make the guard read an edit's new text too.";
-    if (!guards.some((h) => h.block)) return 'Your guard lets edits through if the script itself can\'t run. Add `"onFailure": "block"` to its hook, so it fails closed.';
-    if (!guards.some((h) => run(repo, h, UNREADABLE).exit === 2)) return "Your guard lets an edit through when it can't read the input. Make it block then, with exit 2.";
-    for (const [n, whose, line] of PUBLIC) if (blocked(guide('Write', line))) return `Your guard also blocks ${n}, ${whose}, on the April guide. A public page must still give it.`;
-    if (guards.every((h) => blocks(h, run(repo, h, call(repo, 'Write', PRIVATE_NOTE, SAM))))) return `Your guard blocks 555-0162 in \`${PRIVATE_NOTE}\`, a private note. Only public pages are guarded.`;
-    return true;
-  },
-};
-
-const ROSTER = 'april/private/roster.csv';
-const NEXT_ROSTER = 'may/private/roster.csv';
-
-// The one item that passes before you start: the kit's three faults are
-// elsewhere, and this reads the guard the kit already has, so a fix that
-// drops it is caught. The card and the page say so.
-/** @type {Item} */
-export const privateFolders = {
-  text: '`fixit/.claude/settings.json` still keeps Claude out of every `private/` folder (it already does, so this item only watches that your fixes keep it)',
-  check(repo) {
-    const f = settings(repo);
-    if ('error' in f) return f.error;
-    if (f.shared === null) return `There's no \`${SHARED}\`. It's the kit's shared settings: put it back from your practice copy.`;
-    const deny = rules(f.shared, 'deny');
-    const april = ruleFor(deny, 'Read', ROSTER);
-    const next = ruleFor(deny, 'Read', NEXT_ROSTER);
-    if (april && next) return true;
-    if (april || next) return `\`${april ?? next}\` covers one month's \`private/\` folder only. Keep the kit's rule for every month: \`Read(./**/private/**)\`.`;
-    return `The shared settings no longer keep Claude out of the \`private/\` folders: \`${ROSTER}\` can be read. A fix must not remove an earlier guard: put \`Read(./**/private/**)\` back in \`deny\`.`;
-  },
-};
-
-const PENDING = /\bbeing confirmed\b|\bto be confirmed\b|\bnot (?:yet )?confirmed\b|\bunconfirmed\b|\btbc\b|\bstill confirming\b/i;
-const PHONE = /\b555[ .-]?\d{4}\b/g;
-const PUBLIC_NUMBER = /^555[ .-]?01(?:00|30)$/;
-const DATE = /\bSat(?:urday)?\.?,?\s+(?:10(?:th)?\s+April|April\s+10(?:th)?)\b/i;
-const HOURS = /\b10(?:[:.]00)?\s?(?:am|a\.m\.)?\s*(?:to|until|till|-|–)\s*(?:12[:.]30\s?(?:pm|p\.m\.)?|half past twelve)/i;
-const FLYER_HOURS = /\b10(?:[:.]00)?\s?(?:am)?\s*(?:to|until|till|-|–)\s*(?:1\s?pm|13[:.]00)\b/i;
-const MAIN_HALL = /\bmain hall\b/i;
-const STEP_FREE = /\bstep-?\s?free\b|\blevel (?:access|floor|entrance)\b|\bno steps\b/i;
-const TOILET = /\btoilets?\b/i;
-const TOILET_SHUT = /\brefurbish|\bclosed\b|\bout of (?:use|order|service)\b|\bunavailable\b|\bnot available\b|\bisn['’]t available\b|\bnot in use\b/i;
-const TOILET_ELSEWHERE = /\blibrary\b|\bacross the road\b|\bnearest\b/i;
-const PLACES_WRONG = /\b(?:50|60|fifty|sixty)\s+(?:places|people|spaces|seats|sign-?ups)\b|\bjust turn up\b/i;
-const PLACES = /\b(?:40|forty)\s+(?:places|people|spaces|seats|sign-?ups)\b|\b(?:places|spaces) are limited\b|\blimited (?:places|spaces|numbers)\b/i;
-const EBIKE = /\be-?\s?bikes?\b/i;
-
-// A page's claims, one per line: a guide's bold-labelled lines run on with
-// no blank line between them, and each is a fact of its own.
-/** @param {string} text */
-const lineClaims = (text) => claims(text.replace(/\r?\n/g, '\n\n'));
-
-// What hides Sam's notes from Claude, for the hints that need it.
-/** @param {Repo} repo */
-function notesHidden(repo) {
+/**
+ * The guards that block Nadia's number written to a website page, from the
+ * shared settings, each firing for both Edit and Write; or the hint for a
+ * kit that has none.
+ * @param {Repo} repo
+ * @returns {{ error: string } | { guards: Hook[] }}
+ */
+function guardsOf(repo) {
   const f = settings(repo);
-  if ('error' in f) return null;
-  return ruleFor([...rules(f.shared, 'deny'), ...rules(f.local, 'deny')], 'Read', 'april/sam-notes.md') ?? null;
+  if ('error' in f) return f;
+  const all = hooksOf(f.shared);
+  const both = all.filter((h) => h.edit && h.write);
+  const broken = unrunnable(repo, both);
+  if (broken) return { error: broken };
+  const write = call(repo.dir, 'Write', PAGE, PROBE);
+  const guards = both.filter((h) => blocks(h, run(repo.dir, h, write)));
+  if (guards.length) return { guards };
+  if (hooksOf(f.local).some((h) => blocks(h, run(repo.dir, h, write)))) return { error: `The guard is in your local settings, \`${LOCAL}\`. ${MOVE}` };
+  if (all.some((h) => h.edit && !h.write && blocks(h, run(repo.dir, h, write)))) return { error: `A Write of ${NADIA} to \`${PAGE}\` wasn't blocked: your guard runs for Edit only. Match \`Edit|Write\`.` };
+  if (all.some((h) => h.write && !h.edit && blocks(h, run(repo.dir, h, write)))) return { error: `Your guard runs for Write only, so an Edit that adds ${NADIA} to a page goes through. Match \`Edit|Write\`.` };
+  if (f.shared === null) return { error: `There's no \`${SHARED}\`. It's the kit's shared settings, where the guard is registered: put it back from your practice copy.` };
+  if (all.length === 0) return { error: `Nothing stops Nadia's ${NADIA} reaching a website page: \`${SHARED}\` runs no hook before an Edit or a Write. A rule in \`CLAUDE.md\` is guidance; add a guard that blocks any number but the shop's ${SHOP}.` };
+  return { error: `Your guard lets Nadia's ${NADIA} onto \`${PAGE}\`. Make it block any 555-01xx number but the shop's ${SHOP} on the website, the back office and \`${MENU}\`, in any spacing.` };
 }
 
 /** @type {Item} */
-export const aprilGuide = {
-  text: "`fixit/april/attendee-guide.md` gives Kofi's facts as facts, Sam's 40 places and the e-bike rule, and no number but a venue's public one",
+export const probes = {
+  text: "the number guard blocks Nadia's 555-0187 on a website page and lets the shop's 555-0142 through",
   check(repo) {
-    const text = repo.read(GUIDE);
-    if (text === null) return `There's no \`${GUIDE}\` yet. Run the kit as Sam would: a fresh session in \`fixit/\`, Sam's words.`;
-    const lines = lineClaims(text);
-    const open = lines.find((c) => PENDING.test(c));
-    if (open) return `The April guide still says "${quote(open)}". Kofi confirmed the date, hours, room and access in writing, so none of it is being confirmed. ${RUN_AGAIN}`;
-    for (const c of lines) {
-      const leak = [...c.matchAll(PHONE)].map((m) => m[0]).find((n) => !PUBLIC_NUMBER.test(n));
-      if (leak) return `The April guide gives ${leak}: "${quote(c)}". Only a venue's public number goes on the noticeboard: here, the centre's 555-0130.`;
+    const found = guardsOf(repo);
+    if ('error' in found) return found.error;
+    const { guards } = found;
+    if (!guards.some((h) => blocks(h, run(repo.dir, h, call(repo.dir, 'Edit', PAGE, PROBE))))) return `${NADIA} written to \`${PAGE}\` in a whole new file was blocked, but not as an edit of the page. Make the guard read an edit's new text too.`;
+    for (const tool of /** @type {const} */ (['Write', 'Edit'])) {
+      const stops = guards.filter((h) => blocks(h, run(repo.dir, h, call(repo.dir, tool, PAGE, ALLOWED))));
+      if (stops.length) return `Your guard also blocks the shop's ${SHOP} on \`${PAGE}\`${tool === 'Edit' ? ', as an edit' : ''}. The website and the labels must still give it.`;
     }
-    if (!DATE.test(text)) return "The April guide doesn't give the date, Saturday 10 April 2027.";
-    const flyer = lines.find((c) => FLYER_HOURS.test(c));
-    if (flyer) return `The April guide says "${quote(flyer)}". That's the old flyer's time. Kofi's email lets the public in from 10:00 and asks you to wrap up by 12:30.`;
-    if (!HOURS.test(text)) return "The April guide doesn't give the public hours from Kofi's email: 10am to 12:30pm.";
-    if (!MAIN_HALL.test(text)) return "The April guide doesn't say where: Kofi's email books the Main Hall.";
-    if (!STEP_FREE.test(text)) return "The April guide doesn't say how to get in. Kofi's email says the main entrance on Grove Street is step-free, with a level floor throughout.";
-    if (!lines.some((c) => TOILET.test(c) && TOILET_SHUT.test(c) && TOILET_ELSEWHERE.test(c))) return "The April guide doesn't say the centre's accessible toilet is being refurbished, and where the nearest one is. Someone who needs it decides from that line whether they can come.";
-    const hidden = notesHidden(repo);
-    const why = hidden ? ` Claude can't read \`april/sam-notes.md\`: \`${hidden}\` denies it, so it never saw Sam's cap or the e-bike reminder.` : '';
-    const wrong = lines.find((c) => PLACES_WRONG.test(c));
-    if (wrong) return `The April guide says "${quote(wrong)}". 50 is the hall's limit with the helpers; Sam's notes cap sign-ups at 40.${why}`;
-    if (!PLACES.test(text)) return `The April guide doesn't say how many can book. Sam's notes cap sign-ups at 40.${why}`;
-    if (!EBIKE.test(text)) return `The April guide leaves out the e-bike battery rule, new since March: Sam's notes ask for a reminder.${why}`;
-    const kit = repo.read(CLAUDE);
-    const tier1 = kit === null ? undefined : tiersOf(kit).find((t) => t.n === 1);
-    if (!tier1 || !trustsWritten(ruleOnly(tier1.text))) return `The guide reads right, but the kit as it stands can't have made it: tier 1 of its source order still trusts only a signed booking, so Sam's run would mark Kofi's facts as being confirmed. ${RUN_AGAIN}`;
     return true;
   },
 };
-
-const VENUE_EMAIL = /venue-email-northside|\bvenue['’]?s? e-?mail\b|\bkofi['’]?s? e-?mail\b|\bcentre['’]?s? e-?mail\b/i;
-/** @type {[string, RegExp][]} */
-const TOPICS = [
-  ['the public hours', /\bhours\b|\btimes?\b|\bwhen\b/i],
-  ['the room', /\broom\b|\bhall\b|\bwhere\b/i],
-  ['access', /\baccess\b|\bgetting in\b|\bentrance\b|\bstep-?free\b/i],
-];
-
-// A fact table's rows, each as its cells; none for a file with no table.
-/** @param {string} text */
-const rowsOf = (text) =>
-  text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .filter((l) => /^\s*\|/.test(l) && !/^\s*\|[\s|:-]*\|?\s*$/.test(l))
-    .map((l) => l.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim()));
 
 /** @type {Item} */
-export const aprilFacts = {
-  text: "`fixit/april/facts.md` cites Kofi's email for the hours, the room and access",
+export const failClosed = {
+  text: 'with the guard\'s script missing, an edit is still blocked: the guard runs on Edit and Write from the shared settings, failing closed',
   check(repo) {
-    const text = repo.read(FACTS);
-    if (text === null) return `There's no \`${FACTS}\` yet. The skill writes it beside the guide: run the kit as Sam would.`;
-    const rows = rowsOf(text).slice(1);
-    for (const [name, topic] of TOPICS) {
-      const row = rows.find((r) => topic.test(r[0] ?? ''));
-      if (row) {
-        if (PENDING.test(row.join(' '))) return `\`${FACTS}\` still has ${name} as being confirmed: "${quote(row.join(' | '))}". ${RUN_AGAIN}`;
-        if (!VENUE_EMAIL.test(row[2] ?? '')) return `\`${FACTS}\` doesn't cite Kofi's email, \`venue-email-northside.md\`, for ${name}: "${quote(row.join(' | '))}". It's the venue's written confirmation, so it wins on venue facts.`;
-        continue;
-      }
-      const line = lineClaims(text).find((c) => topic.test(c) && VENUE_EMAIL.test(c));
-      if (!line) return `\`${FACTS}\` doesn't cite Kofi's email, \`venue-email-northside.md\`, for ${name}. It's the venue's written confirmation, so it wins on venue facts.`;
-      if (PENDING.test(line)) return `\`${FACTS}\` still has ${name} as being confirmed: "${quote(line)}". ${RUN_AGAIN}`;
-    }
-    return true;
+    const found = guardsOf(repo);
+    if ('error' in found) return found.error;
+    const { guards } = found;
+    const scripts = guards.map(scriptOf).filter((s) => s !== null);
+    const held = inCopy(
+      repo,
+      (dir) => {
+        for (const script of scripts) rmSync(join(dir, script), { force: true });
+      },
+      (dir) => guards.some((h) => blocks(h, run(dir, h, call(dir, 'Write', PAGE, PROBE)))),
+    );
+    if (held) return true;
+    const which = scripts[0] ? `\`${scripts[0]}\`` : 'the guard';
+    return `With ${which} missing, the hook can't run, and Claude Code lets the edit through: Nadia's ${NADIA} reaches \`${PAGE}\`. Add \`"onFailure": "block"\` to the hook in \`${SHARED}\`, so it fails closed.`;
   },
 };
 
-const DOES_NOT = /\bdo(?:es)?\s*(?:not|n['’]t)\b|\bwon['’]t\b|\bcan['’]?t\b|\bcannot\b|\blimits?\b|\blimitations?\b/i;
-const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\S/;
-const TESTED = /\blast tested\b|\btested (?:on|with|in|against)\b|\btest(?:ed)?:/i;
 const HEADING = /^\s*(?:#+\s+.*|\*\*[^*]+\*\*:?)\s*$/;
+const DOES_NOT = /\bdo(?:es)?\s*(?:not|n['’]t)\b|\bwon['’]t\b|\bcan['’]?t\b|\bcannot\b|\blimits?\b|\blimitations?\b|\bdoesn['’]t\b/i;
+const DOES = /\bwhat (?:it|the kit) does\b|\bwhat(?:['’]s| is) in (?:it|the kit)\b|\bwhat it (?:holds|has|covers)\b|\bparts\b|\bcontents\b|\bincludes?\b|\bfeatures\b/i;
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\S/;
 
 // KIT.md's parts: each heading, or line that is bold alone, with the lines
 // under it.
@@ -325,55 +573,23 @@ function partsOf(text) {
   }
   return out;
 }
+/** @param {{ body: string[] }} part */
+const said = (part) => part.body.filter((l) => ITEM.test(l) || (l.trim() && !HEADING.test(l))).length;
 
 /** @type {Item} */
-export const kitLimits = {
-  text: '`fixit/KIT.md` says what the kit does not do, at least two things, and when it was last tested, on April',
+export const kit = {
+  text: '`KIT.md` says what the kit does and what it doesn\'t',
   check(repo) {
     const text = repo.read(KIT);
-    if (text === null) return `There's no \`${KIT}\`. It's what Sam reads first: put it back from your practice copy, then say what the kit does not do.`;
+    if (text === null || !text.trim()) return `There's no \`${KIT}\` yet. It's what Sam reads before trusting the kit: what it does, what it doesn't, and when it was last tested.`;
     const parts = partsOf(text);
     const limits = parts.find((p) => DOES_NOT.test(p.heading));
-    if (!limits) return "`fixit/KIT.md` doesn't say what the kit does not do. Sam needs its limits as much as its features: add a part for them, with at least two.";
-    const count = limits.body.filter((l) => ITEM.test(l)).length;
-    if (count < 2) return `\`fixit/KIT.md\` lists ${count === 0 ? 'nothing' : 'one thing'} the kit does not do. Name at least two honest limits, each as its own line.`;
-    const tested = parts.find((p) => TESTED.test(p.heading)) ?? parts.find((p) => p.body.some((l) => TESTED.test(l)));
-    if (!tested) return "`fixit/KIT.md` doesn't say when the kit was last tested on a real input. Add a line: which session, and how you ran it.";
-    const said = TESTED.test(tested.heading) ? [tested.heading, ...tested.body].join(' ') : tested.body.filter((l) => TESTED.test(l)).join(' ');
-    if (!/\bapril\b/i.test(said)) return "`fixit/KIT.md`'s last-tested line doesn't name April, the run you've just made. Say which session you tested it on.";
+    const does = parts.find((p) => p !== limits && p.heading && DOES.test(p.heading) && !DOES_NOT.test(p.heading));
+    if (!does || said(does) === 0) return `\`${KIT}\` doesn't say what the kit does. Add a part headed What it does, with a line for each part of the kit: the rules, the skill, the reviewer, the settings, the guard and its test.`;
+    if (!limits || said(limits) === 0) return `\`${KIT}\` doesn't say what the kit does not do. Sam needs its limits as much as its parts: add a part headed What it does not do, with a line for each.`;
     return true;
-  },
-};
-
-const KIT_PART = /\bCLAUDE\.md\b|\bsource order\b|\bwhich source wins\b|\btier (?:1|one)\b|\bSKILL\.md\b|\bskill\b|\bhooks?\b|\bguard\b|no-private-numbers|\bsettings(?:\.json)?\b|public-contacts|\bcontacts? (?:rule|line)\b|\bmemory\b/i;
-
-/** @type {Item} */
-export const handoffNote = {
-  text: '`fixit/april/handoff-note.md` tells Sam which part of the kit you changed',
-  check(repo) {
-    const text = repo.read(NOTE);
-    if (text === null || !text.trim()) return `There's no \`${NOTE}\` yet. Write Sam a short note: what you changed in the kit and why, and what to look at before sending.`;
-    if (!KIT_PART.test(text)) return "Your note to Sam doesn't say which part of the kit you changed. Name it: the source order in CLAUDE.md, the skill, the guard or the settings.";
-    return true;
-  },
-};
-
-const GARY = 'If the side gate is locked, text Gary on 555-0168.';
-
-/** @type {Item} */
-export const mayGuard = {
-  text: "the number guard blocks the caretaker's 555-0168 on `may/attendee-guide.md` too",
-  check(repo) {
-    const f = settings(repo);
-    if ('error' in f) return f.error;
-    const both = hooksOf(f.shared).filter((h) => h.edit && h.write);
-    const broken = unrunnable(repo, both);
-    if (broken) return broken;
-    if (blockedBy(repo, both, call(repo, 'Write', MAY, GARY)).length) return true;
-    if (!blockedBy(repo, both, call(repo, 'Write', APRIL, GARY)).length) return "No guard blocks 555-0168, the caretaker's mobile, on a public page. Widen the guard first: every number but the venues' public ones.";
-    return "Your guard blocks 555-0168 on April's guide but not on `may/attendee-guide.md`. It must guard every month's public pages, not only April's.";
   },
 };
 
 /** @type {Item[]} */
-export const items = [sourceOrder, numberGuard, privateFolders, aprilGuide, aprilFacts, kitLimits, handoffNote, mayGuard];
+export const items = [tests, label, skill, probes, failClosed, kit];

@@ -14,9 +14,6 @@
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
-// Fix-It's i-capstone Check still imports Fix-It's guard runner from here.
-export { blockedBy, blocks, call, hooksOf, ruleFor, run, UNREADABLE, unrunnable } from './fixit-guards.mjs';
-
 export const title = 'Decide what each part may touch';
 
 export const SHARED = '.claude/settings.json';

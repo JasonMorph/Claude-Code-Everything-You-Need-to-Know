@@ -1,18 +1,25 @@
 #!/bin/sh
-# i-capstone (Fix-It): the kit run as Sam would run it, whose faulty guide
-# the Scenario writes; then tier 1 of the source order and the skill's step 3
-# naming the venue's written confirmation, whatever form it takes; the guard
-# widened to every 555-01xx number but the venues' public ones, and the
-# contacts rule made general (valid A); a fresh run's April guide and fact
-# table; KIT.md's limits and last test; and the note to Sam, in the Lesson's
-# order. Runs in <copy>/project; $SOLUTION holds this lesson's files.
+# i-capstone: Sam's first run of the kit, whose gift box the Scenario writes
+# with allergens of its own, "Nut-free" on its label and Nadia's mobile
+# beside it; then the add-menu-item skill's step for an item made of other
+# items; the number guard on Edit and Write, failing closed, its test, and
+# the contacts rule beside the rule against "free from" claims; Sam's fresh
+# run, which makes the box from what it holds; and KIT.md, with README.md
+# pointing at it, in the Lesson's order. Runs in the practice copy, the
+# project at its root; $SOLUTION holds this lesson's files.
 set -eu
-cp "$SOLUTION/stages/tier1/CLAUDE.md" fixit/CLAUDE.md
-cp "$SOLUTION/fixit/.claude/skills/attendee-guide/SKILL.md" fixit/.claude/skills/attendee-guide/SKILL.md
-cp "$SOLUTION/fixit/.claude/hooks/no-private-numbers.sh" fixit/.claude/hooks/no-private-numbers.sh
-chmod +x fixit/.claude/hooks/no-private-numbers.sh
-cp "$SOLUTION/fixit/CLAUDE.md" fixit/CLAUDE.md
-cp "$SOLUTION/fixit/april/facts.md" fixit/april/facts.md
-cp "$SOLUTION/fixit/april/attendee-guide.md" fixit/april/attendee-guide.md
-cp "$SOLUTION/fixit/KIT.md" fixit/KIT.md
-cp "$SOLUTION/fixit/april/handoff-note.md" fixit/april/handoff-note.md
+cp "$SOLUTION/.claude/skills/add-menu-item/SKILL.md" .claude/skills/add-menu-item/SKILL.md
+mkdir -p .claude/hooks
+cp "$SOLUTION/.claude/hooks/no-private-numbers.sh" .claude/hooks/no-private-numbers.sh
+chmod +x .claude/hooks/no-private-numbers.sh
+cp "$SOLUTION/.claude/settings.json" .claude/settings.json
+cp "$SOLUTION/test/private-numbers.test.js" test/private-numbers.test.js
+cp "$SOLUTION/CLAUDE.md" CLAUDE.md
+cp "$SOLUTION/lib/menu.js" lib/menu.js
+cp "$SOLUTION/menu.json" menu.json
+cp "$SOLUTION/back-office/app.js" back-office/app.js
+cp "$SOLUTION/test/menu.test.js" test/menu.test.js
+cp "$SOLUTION/test/website-menu.test.js" test/website-menu.test.js
+cp "$SOLUTION/test/gift-box.test.js" test/gift-box.test.js
+cp "$SOLUTION/KIT.md" KIT.md
+cp "$SOLUTION/README.md" README.md
