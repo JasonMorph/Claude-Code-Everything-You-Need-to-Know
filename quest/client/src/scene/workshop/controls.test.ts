@@ -22,7 +22,7 @@ describe("the live line", () => {
     expect(activityLine(at("idle"), at("walking"))).toBe("Pip is walking");
     expect(activityLine(at("walking"), at("running"))).toBe("Pip is running");
     expect(activityLine(at("running"), at("idle", "noticeboard"))).toBe(
-      "Pip is at the noticeboard",
+      "Pip is at the launch board",
     );
     expect(activityLine(at("idle"), at("asleep"))).toBe("Pip is asleep");
     expect(activityLine(at("asleep"), at("idle"))).toBe("Pip is awake");
