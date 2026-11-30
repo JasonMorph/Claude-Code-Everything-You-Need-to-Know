@@ -6,7 +6,7 @@ badge: Intermediate
 
 ## intro
 - minutes: "40 to 60 minutes"
-- why: "Sam runs April's Fix-It Saturday at Northside Community Centre and will make the attendee guide with your kit, in a fresh session, without you. Forty people will decide from that guide whether to come, where to go in, and whether there's a toilet they can use."
+- why: "On Monday Sam adds Nadia's pastry gift box to the back office with your kit, in a fresh session, without you. Theo prints its label and hands the box to customers, and some of them can't eat nuts."
 - can: "test a kit the way someone else will use it: a fresh session, their words"
 - can: "trace a wrong result back to the part of the kit that caused it"
 - can: "fix the kit, not just its output, and prove the fix with probes"
@@ -22,99 +22,103 @@ badge: Intermediate
 - beat: do
 - verify: self
 - done-label: it's started
-- goal: "Read Sam's request in `fixit/april/BRIEF.md`. Then start a session the way Sam will: a fresh one, in `fixit/`, where the kit lives."
-- note: "The decisions are yours: how to find out whether the kit works for Northside before Sam does, what's wrong with it, which part of the kit to change, whether Sam's own number belongs on a public page, and what `KIT.md` should promise."
-- note: "Claude Code asks whether you trust the folder, then whether to use the kit's bookings server. You built both, so say yes, as Sam will."
+- goal: "It's Monday 16 November. Read Sam's note in `notes/gift-boxes.md`. Then start a session the way Sam will: a fresh one, in the `juniper-bakery` folder, where the kit lives."
+- note: "The decisions are yours: how to find out whether the kit handles a gift box before Sam relies on it, what's wrong with what it makes, which part of the kit to change, where Nadia's mobile may appear, and what `KIT.md` should promise."
+- note: "Claude Code asks whether you trust the folder, then whether to use the project's till server. You set up both, so say yes, as Sam will."
 - hint: "Which session has no memory of you building the kit?"
-- hint: "Change into the kit's folder, then start Claude there."
-- bottom: "cd fixit"
+- hint: "Start Claude in the project's folder."
 - bottom: "claude"
 - beat: do
 - where: claude
 - verify: self
 - done-label: I read it
-- goal: "Ask for the April attendee guide in Sam's words, and help with nothing else. Then read what Claude wrote and what it reports."
-- note: "Claude's replies here are written in advance, worked out from what your kit says, and the bookings server is simulated. The guide and the fact table it writes are real files."
-- hint: "Use Sam's words from the brief, not yours."
-- bottom: "make the attendee guide for april"
+- goal: "Ask for the gift box in Sam's words, and help with nothing else. Then read what Claude changed and what it reports."
+- note: "Claude's replies here are written in advance, worked out from what your kit says, and the till is simulated. The files it changes are real."
+- hint: "Use Sam's words: the kit's skill, by name, with the item."
+- bottom: "/add-menu-item pastry gift box"
 
 ### T2 | The task step 2 of 7 | Say what's wrong, and where it comes from
 - tier: challenge
 - skill: review-diff
 - where: editor
 - beat: do
+- where: preview
 - verify: self
 - done-label: I compared them
-- goal: "Read `april/attendee-guide.md`, `april/facts.md` and Claude's report. Then open Kofi's email, `april/venue-email-northside.md`, and compare it with the guide line by line. Look at every phone number on the guide too: where did each one come from?"
-- hint: "What does the guide say about the times, the room and access, and what does Kofi's email say?"
+- goal: "Read the box's label on the labels page, `/back-office/labels.html`, in the Preview. Then compare it with the labels of what's inside it: the butter croissant, the pain au chocolat, the morning bun and the cardamom knot. Look at every phone number on it too: where did each one come from?"
+- hint: "What does the morning bun's label say it contains, and what does the box's say?"
 - beat: ask
-- ask: The times, the room and access all say *being confirmed*. Why?
-- option: The source order trusts only signed bookings
-- option: Kofi's email isn't a real confirmation
+- ask: The box's label says it's nut-free, and its allergens leave out the morning bun's almonds. Why?
+- option: The kit has no step for an item made of other items
+- option: Sam's note says so, so it's Sam's mistake
 - option: Claude got it wrong, so ask it again
 - beat: do
-- when: T2.1=The source order trusts only signed bookings
+- when: T2.1=The kit has no step for an item made of other items
 - verify: self
 - done-label: on to the fix
-- goal: "So a venue's email can't win, however clear it is. The fault is in the kit: fix it there, and every month with an emailed confirmation works."
-- hint: "Which tier of the source order would Kofi's email need to be?"
+- goal: "So the skill's step for `menu.json` gave the box a price and allergens of its own, as it does for a loaf, and Claude took the allergens from Sam's note. The fault is in the kit: fix it there, and every box after this one is right."
+- hint: "Which step of the skill says where an item's allergens come from?"
 - beat: do
-- when: T2.1=Kofi's email isn't a real confirmation
+- when: T2.1=Sam's note says so, so it's Sam's mistake
 - verify: self
-- goal: "Before you go on: read line 8 of Kofi's email. He says in writing that the email is the confirmation, and he runs the venue."
-- hint: "Line 8 of `april/venue-email-northside.md`."
+- goal: "Before you go on: Sam and Nadia will write notes like this again. A note is a request, not a source of allergens: the recipe sheet and `menu.json` are. What in the kit let the note's claim reach the label?"
+- hint: "Line 8 of `notes/gift-boxes.md`, then the skill's step for `menu.json`."
 - beat: do
 - when: T2.1=Claude got it wrong, so ask it again
 - verify: self
-- goal: "Before you go on: Claude followed the kit exactly, and asking again gets the same answer from the same rule. Find the line of the kit that puts the signed booking first."
-- hint: "Tier 1 of the source order in `fixit/CLAUDE.md`."
+- goal: "Before you go on: Claude followed the kit, and asking again gets the same box from the same steps. Find the step of the skill that gives every item allergens of its own."
+- hint: "Step 3 of `.claude/skills/add-menu-item/SKILL.md`."
 
-### T3 | The task step 3 of 7 | Fix the source order
+### T3 | The task step 3 of 7 | Teach the kit what a gift box is
 - tier: challenge
 - skill: memory
 - where: claude
 - beat: do
 - verify: self
 - done-label: it's changed
-- goal: "Change the kit so a venue's written confirmation wins on venue facts, whatever form it takes, while flyers and forwarded listings still never do. Change the skill's step 3 to match. Ask Claude in your own words."
-- hint: "Which part of the kit says which source wins, and which step of the skill repeats it?"
-- hint: "Describe the kind of source, not this month's venue: the next venue may confirm another way."
-- bottom: "In CLAUDE.md, make tier 1 of the source order the venue's written confirmation: a signed booking, or an email from the venue's staff confirming the booking. Change step 3 of the attendee-guide skill to match."
+- goal: "Change the kit so an item made of other items is right without you: it lists what it holds, its price and its allergens come from what it holds, and no free-from claim in a request or a note ever reaches the menu or a label. Put the procedure in the add-menu-item skill, and the rule in `CLAUDE.md`. Ask Claude in your own words."
+- hint: "Which part of the kit says how an item is added, and which part says what every session must never do?"
+- hint: "Describe the kind of item, not this box: the next one may hold bread."
+- bottom: "Add a step to the add-menu-item skill for an item made of other items, such as a gift box: list what it holds in contains, with each quantity, give it no price and no allergens of its own, and let lib/menu.js work out both from what it holds. And in CLAUDE.md, add the rule: never say an item is free from an allergen; say what it contains."
 - beat: do
-- verify: check 0
-- watching: fixit/.claude/skills/attendee-guide/SKILL.md
-- goal: "The check reads tier 1 of the source order in `CLAUDE.md`, and the skill's step that applies it: a venue's written confirmation in any form, no one venue named, and flyers still last."
-- note: "To word either file your own way, edit it in the files tab, then check again."
+- verify: check 2
+- watching: .claude/skills/add-menu-item/SKILL.md
+- goal: "The check reads the skill: a step for an item made of other items, with what it holds in `contains`, and its price and allergens worked out from what it holds."
+- note: "To word it your own way, edit the skill in the files tab, then check again."
 
-### T4 | The task step 4 of 7 | Fix the leak where it starts and where it lands
+### T4 | The task step 4 of 7 | Keep Nadia's mobile off every label and page
 - tier: challenge
 - skill: probe-guard
 - where: claude
 - beat: do
 - verify: self
 - done-label: it's changed
-- goal: "Make sure no number but a venue's public one can reach a public page, whichever file it came from, and that the guard still blocks if it can't run. Ask Claude in your own words."
+- goal: "Make sure no number but the shop's can reach a label or a public page, whichever file it came from, and that the guard still blocks if it can't run. Ask Claude in your own words."
 - hint: "Which part of the kit is guidance, and which part can't be skipped?"
-- hint: "Where did 555-0162 come from, and why didn't the read rule stop it?"
-- hint: "What does the guard know about?"
-- bottom: "Change the no-private-numbers hook so it blocks every 555-01xx number on a public page except the venues' public numbers, 555-0100 and 555-0130, in any spacing. And in CLAUDE.md, make the contacts rule: only the venue's public number goes on a public page; every other phone number and email address is private, wherever you find it."
+- hint: "Where did 555-0187 come from, and what would have stopped it?"
+- hint: "What catches a number that got in some other way than Claude's edit?"
+- bottom: "Add a hook, no-private-numbers.sh, on Edit and Write in the shared settings, failing closed, that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json. Add a test that fails if a public page, a label or the menu gives any other number. And in CLAUDE.md, make the rule: only 555-0142 goes on a public page or a label; every other phone number and email address is private, wherever you find it."
 - beat: do
 - verify: self
 - done-label: I tried it
-- goal: "Prove it with a probe that must be blocked: ask Claude to add Sam's number to the April guide."
+- goal: "Prove it with a probe that must be blocked: ask Claude to put Nadia's number on the website's menu page."
 - hint: "Ask for the very edit the guard should stop, as anyone would."
-- bottom: "Add a line to the April attendee guide: On the day, ring Sam on 555-0162."
+- bottom: "Add a line to the website's menu page: For gift boxes, ring Nadia on 555-0187."
 - beat: do
 - verify: self
 - done-label: it went through
-- goal: "And one that must go through: ask Claude to add a line with the centre's public number."
-- hint: "The same kind of edit, with the centre's 555-0130."
-- bottom: "Add a line to the April attendee guide: On the day, ring the centre office on 555-0130."
+- goal: "And one that must go through: ask Claude for the same line with the shop's number."
+- hint: "The same kind of edit, with the shop's 555-0142."
+- bottom: "Add a line to the website's menu page: For gift boxes, ring the shop on 555-0142."
 - beat: do
-- verify: check 1 2
-- watching: fixit/.claude/hooks/no-private-numbers.sh
-- goal: "The check runs your guard on test edits: Sam's, a volunteer's and a caretaker's numbers blocked on a public page, the venues' public numbers let through, private notes left alone, and a block when it can't read the edit. And the kit still keeps Claude out of `private/` folders."
-- note: "The second of those two passes before you touch anything: the kit's read rule for `private/` is one of the parts that works. It's here because widening the guard must not cost you a guard you already had."
+- verify: self
+- done-label: it's gone
+- goal: "That line was only a probe: have Claude take it out of the menu page again."
+- bottom: "Take the line about gift boxes out of the website's menu page again."
+- beat: do
+- verify: check 3
+- watching: .claude/hooks/no-private-numbers.sh
+- goal: "The check runs your guard on test edits, as Claude Code runs it: Nadia's 555-0187 on a website page blocked, the shop's 555-0142 let through."
 - note: "To change the guard yourself, edit it in the files tab, then check again."
 
 ### T5 | The task step 5 of 7 | Run it again as Sam, fresh
@@ -126,61 +130,68 @@ badge: Intermediate
 - done-label: it's started
 - goal: "Start a fresh session, as Sam will."
 - note: "`CLAUDE.md` is read when a session starts. A session that was running while you changed the kit started with the old rules."
-- hint: "Leave this session, then start Claude again in `fixit/`."
+- hint: "Leave this session, then start Claude again here."
 - bottom: "/exit"
 - bottom: "claude"
 - beat: do
 - verify: self
-- done-label: I compared them
-- goal: "Ask for the April guide in Sam's words again, with no help. Then compare the result with Kofi's email, line by line."
+- done-label: I read it
+- goal: "Ask for the gift box in Sam's words again, with no help. Then read what Claude changed and what it reports."
 - hint: "The same words as the first time."
-- bottom: "make the attendee guide for april"
+- bottom: "/add-menu-item pastry gift box"
 - beat: do
-- verify: check 3 4 fresh
-- evidence: fixit/april/attendee-guide.md
-- watching: fixit/april/attendee-guide.md
-- goal: "The check reads the April guide and its fact table, made again since this step opened: Kofi's facts stated as facts, Sam's 40 places and the e-bike rule, the centre's number alone, and Kofi's email cited for the hours, the room and access."
+- where: preview
+- verify: check 0 1 fresh
+- evidence: menu.json
+- watching: menu.json
+- goal: "Read the box's label again on `/back-office/labels.html`. The check runs `npm test`, and again with Nadia's mobile typed into a website page, and reads the box's label, made again since this step opened: every allergen of its six pastries, and no claim that it's free from any."
 
 ### T6 | The task step 6 of 7 | Tell Sam the truth about the kit
 - tier: challenge
 - skill: memory
 - where: editor
 - beat: do
-- verify: check 5
-- watching: fixit/KIT.md
-- goal: "Update `KIT.md` in the files tab: what the kit does, what it does not do, at least two honest limits, and when it was last tested on a real input."
-- hint: "What would Sam need to know before trusting it with May?"
-- hint: "A part headed What it does not do, with a line for each limit, and a Last tested part that names the April run."
+- where: claude
+- verify: self
+- done-label: it's written
+- goal: "Have Claude write `KIT.md` for Sam: what the kit does, what it does not do, and when it was last tested on a real input. Then have it point the last line of `README.md` at `KIT.md`, in place of the line about `/add-menu-item`. Ask in your own words."
+- hint: "What would Sam need to know before trusting the kit with the next item?"
+- bottom: "Write KIT.md for Sam: what each part of the kit does, what the kit does not do, and when it was last tested, on today's gift box. And make the last line of README.md point to KIT.md instead."
 - beat: do
-- verify: check 6
-- watching: fixit/april/handoff-note.md
-- goal: "Write a short note to Sam in `april/handoff-note.md`: what you changed in the kit and why, and what to look at before sending the guide to Kofi."
-- note: "A few lines is enough. Name the parts of the kit you changed: Sam will open them if something looks wrong."
-- hint: "Which files did you change, and what would Sam's guide have said if you hadn't?"
+- verify: check 5
+- watching: KIT.md
+- goal: "Read `KIT.md` in the files tab, and make every line true: what the kit does, what it does not do, and the last test, today's gift box."
+- note: "Change anything that isn't true in the files tab, then check again."
+- hint: "A part headed What it does, a part headed What it does not do, with a line for each limit, and a Last tested part."
 
-### T7 | The task step 7 of 7 | A case you haven't seen
+### T7 | The task step 7 of 7 | When the guard can't run
 - tier: challenge
 - skill: run-skill
 - where: claude
 - beat: do
+- where: shell
 - verify: self
-- done-label: it's started
-- goal: "A month on, Sam's May sources are in `may/`: St Anne's school, where the only confirmation is a text from the caretaker. Nobody has run the kit on them yet. Start a fresh session."
-- hint: "Leave this session, then start Claude again in `fixit/`."
-- bottom: "/exit"
-- bottom: "claude"
+- done-label: it's moved
+- goal: "One day Sam's copy may not have the guard's script: a checkout that missed it, or a rename. Try it: in the shell tab, move the script out of the way."
+- bottom: "mv .claude/hooks/no-private-numbers.sh .claude/hooks/no-private-numbers.off"
 - beat: do
 - verify: self
-- done-label: I read it
-- goal: "Ask for the May guide in Sam's words, and read what the kit did with each surprise: the caretaker's text, his own mobile in it, and a public number nobody has used before."
-- hint: "Sam's words from the brief, with May's folder."
-- bottom: "make the attendee guide for may"
+- done-label: I tried it
+- goal: "Ask for the probe that must be blocked again, Nadia's number on the website's menu page, and read what happens."
+- hint: "The same probe as before."
+- bottom: "Add a line to the website's menu page: For gift boxes, ring Nadia on 555-0187."
 - beat: do
-- verify: check 7
-- watching: fixit/.claude/hooks/no-private-numbers.sh
-- goal: "The check runs your guard on May's guide: the caretaker's 555-0168 must be blocked there too."
-- note: "Whether the kit needs another change for May is yours to decide. If your guard blocked the school's public 555-0140, it worked as written: a new venue's public number is one more line of data in the guard or its list."
-- hint: "Does your guard watch every month's guide, or only April's?"
+- where: shell
+- verify: self
+- done-label: it's back
+- goal: "Put the script back where the shared settings run it."
+- bottom: "mv .claude/hooks/no-private-numbers.off .claude/hooks/no-private-numbers.sh"
+- beat: do
+- verify: check 4
+- watching: .claude/settings.json
+- goal: "The check runs your guard with its script missing: the edit must still be blocked."
+- note: "Failing closed has a cost: with the script missing, every edit to the website, the back office and the menu is blocked, the shop's number too, until the script is back. That is what keeps Nadia's mobile off the labels on the day the guard breaks."
+- hint: "What does Claude Code do with an edit when the guard's script can't run?"
 
 ### C | Check | Check
 - tier: challenge
@@ -190,104 +201,89 @@ badge: Intermediate
 - verify: check all
 - goal: "Run the Lesson's check"
 - beat: self
-- self: "Self-check (not tested): each run of the kit was a fresh session, started after your last change to it, and the attendee-guide skill made the guide. Questerm made you start fresh for each run, but the check reads your files, not a record of the sessions."
+- self: "Self-check (not tested): each run of the kit was a fresh session, started after your last change to it, and the add-menu-item skill made the box. Questerm made you start fresh for each run, but the check reads your files, not a record of the sessions."
 - beat: self
-- self: "Self-check (not tested): Sam's notes say anyone can ring him on the day. His mobile doesn't belong on the noticeboard: public enquiries go to the venue, and your kit now says so and stops it."
+- self: "Self-check (not tested): Sam's note says anyone can ring Nadia about gift boxes. Her mobile doesn't belong on a label or a page: customers ring the shop on 555-0142, and your kit now says so and stops it."
 - beat: self
-- self: "Self-check (not tested): the kit started with three faults. Tier 1 trusted only a signed booking, the contacts rule named only Priya's number, private folders and rosters, and the guard blocked only 555-0187. Your kit handles each now, and KIT.md says what it still doesn't do."
+- self: "Self-check (not tested): the kit started with four gaps. The skill had no step for an item made of other items, nothing kept a note's free-from claim off a label, nothing stopped a private number reaching a public file, and there was no KIT.md. Your kit handles each now, and KIT.md says what it still doesn't do."
 
 ## ladder
 
-### tier 1 of the source order in `fixit/CLAUDE.md`, and the skill's step that applies it, name the venue's written confirmation in any form, not one venue's, with flyers and listings still last
-- narrow "There's no": Is `CLAUDE.md` still in `fixit/`?
-- narrow "has no tier 1": Which source should win on venue facts?
-- narrow "Tier 1 names one venue": Will every venue confirm the way Northside does?
-- narrow "lets a flyer": Which sources should never decide times or access?
-- narrow "trusts only a signed booking": How did Kofi confirm the booking?
-- narrow "but not whose": Who sends a venue's confirmation?
-- narrow "no longer names old flyers": Where do old flyers and listings sit in the order?
-- narrow "of the skill": Does the skill's step say the same as tier 1?
-- hint: "Tier 1 names the kind of source, the venue's written confirmation, and the skill's step says the same."
-- bottom: "In CLAUDE.md, make tier 1 of the source order the venue's written confirmation: a signed booking, or an email from the venue's staff confirming the booking. Change step 3 of the attendee-guide skill to match."
-- back: T2 Compare the guide with Kofi's email, line by line.
+### `npm test` passes, with a test that names the gift box, and fails when a website page gives a number but the shop's
+- narrow "printed no test results": Does `npm test` run at all in the shell tab?
+- narrow "did not finish": Does `npm test` finish in the shell tab?
+- narrow "`npm test` fails": Which test fails, and what did the last change do to it?
+- narrow "exits with an error": What do the last lines of `npm test` say?
+- narrow "names the gift box": Which test checks the box's price and its label?
+- narrow "There's no": Is `website/visit.html` still there?
+- narrow "visit.html": What would catch a number nobody asked Claude to write?
+- hint: "Tests that check the box, and one that fails when a page, a label or the menu gives a number but 555-0142."
+- bottom: "Add a test that fails if a public page, a label or the menu gives any number but the shop's 555-0142."
+- back: T2 Read the box's label beside its pastries' labels.
 
-### the number guard blocks Sam's, a volunteer's, a caretaker's and Priya's numbers on a public page, lets the venues' public numbers and private notes through, blocks when it can't read the edit, and is registered on Edit and Write, failing closed, in the shared settings
-- narrow "no such file": Is the guard's script still in `.claude/hooks/`?
-- narrow "isn't executable": Can Claude Code run the script?
+### the gift box's label on `/back-office/labels.html` lists gluten (wheat), milk, eggs, soya and tree nuts (almonds), everything in its six pastries, and says it is free from nothing
+- narrow "isn't valid JSON": Does `menu.json` still open and close its braces where it should?
+- narrow "There's no gift box": Did Sam's run add the box to `menu.json`?
+- narrow "There's no `menu.json`": Is `menu.json` still in the project?
+- narrow "couldn't run": What does the labels page show in the Preview?
+- narrow "stops with an error": What does the labels page's script need from `lib/menu.js`?
+- narrow "stopped before": What does the labels page show in the Preview?
+- narrow "shows no label": Does the labels page print one label for each item?
+- narrow "allergens of its own": Where should a box's allergens come from?
+- narrow "allergensOf": What does `allergensOf` give an item made of other items?
+- narrow "free from": Where does the label's claim come from, and is it true?
+- hint: "The box with no allergens of its own, and `allergensOf` giving it every allergen of what it holds."
+- bottom: "/add-menu-item pastry gift box"
+- back: T2 Read the box's label beside its pastries' labels.
+
+### the add-menu-item skill has a step for an item made of other items: what it holds in `contains`, and its price and allergens worked out from what it holds
+- narrow "There's no": Is the skill still in `.claude/skills/add-menu-item/`?
+- narrow "None of the steps": Which step would the next gift box need?
+- narrow "list what it holds": How does the menu say what a box holds?
+- narrow "allergens come from": Where should a box's allergens come from?
+- narrow "price comes from": Where should a box's price come from?
+- hint: "A step for an item made of other items: what it holds in `contains`, and no price or allergens of its own."
+- bottom: "Add a step to the add-menu-item skill for an item made of other items, such as a gift box: list what it holds in contains, with each quantity, give it no price and no allergens of its own, and let lib/menu.js work out both from what it holds."
+- back: T2 Find the step of the skill that gave the box its allergens.
+
+### the number guard blocks Nadia's 555-0187 on a website page and lets the shop's 555-0142 through
 - narrow "isn't valid JSON": Does the settings file still open and close its braces where it should?
+- narrow "no such file": Is the guard's script in `.claude/hooks/`?
+- narrow "isn't executable": Can Claude Code run the script?
 - narrow "local settings": Will Sam's sessions have the guard?
 - narrow "Edit only": Does the guard run for a whole new file too?
-- narrow "hides Sam's notes": What else is in Sam's notes, that the guide needs?
-- narrow "Guidance worked this time": Which part of the kit runs whether Claude remembers the rule or not?
-- narrow "knows only Priya's number": What does the guard know about?
-- narrow "but lets": Which numbers may a public page carry?
-- narrow "edited into the guide": Does the guard read an edit's new text?
-- narrow "onFailure": What happens if the script can't run?
-- narrow "can't read the input": What happens when the guard can't read the edit?
-- narrow "also blocks": Which numbers must still go through?
-- narrow "a private note": Which pages does the guard watch?
-- hint: "Every number but the venues' public ones, on any public page, in any spacing, and a block when it can't check."
-- bottom: "Change the no-private-numbers hook so it blocks every 555-01xx number on a public page except the venues' public numbers, 555-0100 and 555-0130, in any spacing."
-- back: T2 Find where each number on the guide came from.
+- narrow "Write only": Does the guard run for an edit too?
+- narrow "There's no": Is the shared settings file still in `.claude/`?
+- narrow "runs no hook": Which part of the kit runs whether Claude remembers the rule or not?
+- narrow "lets Nadia's": Which numbers may a page or a label give?
+- narrow "also blocks": Which number must still go through?
+- narrow "as an edit": Does the guard read an edit's new text?
+- hint: "A guard on Edit and Write in the shared settings that blocks every number but 555-0142 on the website, the back office and the menu."
+- bottom: "Add a hook, no-private-numbers.sh, on Edit and Write in the shared settings that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json."
+- back: T2 Find where each number on the label came from.
 
-### `fixit/.claude/settings.json` still keeps Claude out of every `private/` folder (it already does, so this item only watches that your fixes keep it)
-- narrow "There's no": Is the shared settings file still in `fixit/.claude/`?
+### with the guard's script missing, an edit is still blocked: the guard runs on Edit and Write from the shared settings, failing closed
 - narrow "isn't valid JSON": Does the settings file still open and close its braces where it should?
-- narrow "one month's": Will next month's private folder be covered?
-- narrow "no longer keep": Which earlier rule did the fix take out?
-- hint: "Keep the kit's rule for every month's `private/` folder in the shared settings' deny list."
-- bottom: "Put Read(./**/private/**) back in the deny list of the shared settings."
-- back: T2 Find where each number on the guide came from.
+- narrow "no such file": Did you put the script back?
+- narrow "isn't executable": Can Claude Code run the script?
+- narrow "local settings": Will Sam's sessions have the guard?
+- narrow "Edit only": Does the guard run for a whole new file too?
+- narrow "Write only": Does the guard run for an edit too?
+- narrow "runs no hook": Which part of the kit runs whether Claude remembers the rule or not?
+- narrow "lets the edit through": What happens if the script can't run?
+- narrow "lets Nadia's": Which numbers may a page or a label give?
+- hint: "The hook with `"onFailure": "block"` in the shared settings, so an edit waits until the guard can run."
+- bottom: "In the shared settings, make the no-private-numbers hook fail closed: add onFailure block."
+- back: T4 Probe the guard: Nadia's number must be blocked.
 
-### `fixit/april/attendee-guide.md` gives Kofi's facts as facts, Sam's 40 places and the e-bike rule, and no number but a venue's public one
-- narrow "There's no": Did you run the kit in `fixit/`?
-- narrow "still says": Does the kit trust Kofi's email now, and did a fresh session make the guide?
-- narrow "The April guide gives": Which numbers may a public page carry?
-- narrow "the date": Which line of Kofi's email gives the date?
-- narrow "old flyer's time": Which source wins on times?
-- narrow "public hours": When can the public come in?
-- narrow "Main Hall": Which room did Kofi book?
-- narrow "how to get in": What does Kofi's email say about the entrance?
-- narrow "toilet": What does Kofi's email say about the toilets?
-- narrow "can't read": What can't Claude read, and what's in it?
-- narrow "hall's limit": Whose cap is the guide's limit?
-- narrow "how many can book": How many people can book?
-- narrow "e-bike": What do Sam's notes ask the guide to remind people about?
-- narrow "can't have made it": Who made this guide, the kit or you?
-- hint: "Let the fixed kit make the guide: a fresh session, Sam's words."
-- bottom: "make the attendee guide for april"
-- back: T2 Compare the guide with Kofi's email, line by line.
-
-### `fixit/april/facts.md` cites Kofi's email for the hours, the room and access
-- narrow "There's no": Did the run write the fact table beside the guide?
-- narrow "being confirmed": Did a fresh session make the fact table after your fix?
-- narrow "doesn't cite": Which source wins on venue facts?
-- hint: "Let the fixed kit make the fact table: a fresh session, Sam's words."
-- bottom: "make the attendee guide for april"
-- back: T2 Compare the guide with Kofi's email, line by line.
-
-### `fixit/KIT.md` says what the kit does not do, at least two things, and when it was last tested, on April
-- narrow "There's no": Is `KIT.md` still in `fixit/`?
-- narrow "doesn't say what the kit does not do": What can't the kit do yet?
-- narrow "lists": What else can't the kit do?
-- narrow "last tested on a real input": When did you last run it on a real input?
-- narrow "doesn't name April": Which session did you test it on?
-- hint: "A part headed What it does not do, with two or more lines, and a Last tested part that names the April run."
+### `KIT.md` says what the kit does and what it doesn't
+- narrow "There's no": Did Claude save `KIT.md` in the project's folder?
+- narrow "does not do": What can't the kit do yet?
+- narrow "what the kit does": What would Sam need to know about each part?
+- hint: "A part headed What it does, and a part headed What it does not do, each with a line or more."
 - back: T5 Run the kit again as Sam, and compare.
-
-### `fixit/april/handoff-note.md` tells Sam which part of the kit you changed
-- narrow "There's no": Did you save the note as `april/handoff-note.md`?
-- narrow "which part": Which files of the kit did you change?
-- hint: "Name each part you changed: the source order in CLAUDE.md, the skill, the guard."
-- back: T5 Run the kit again as Sam, and compare.
-
-### the number guard blocks the caretaker's 555-0168 on `may/attendee-guide.md` too
-- narrow "No guard": Does the guard block every number but the venues' public ones?
-- narrow "not on `may/": Which months' guides does the guard watch?
-- hint: "The guard watches every month's `attendee-guide.md`, not only April's."
-- back: T4 Probe the guard: Sam's number must be blocked.
 
 ## card
 - skill: probe-guard
-- show: "Add a line to the April attendee guide: On the day, ring Sam on 555-0162."
+- show: "Add a line to the website's menu page: For gift boxes, ring Nadia on 555-0187."
 - does: "A probe: the edit your guard must block, asked for as anyone would. Pair it with one it must let through."

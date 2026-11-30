@@ -1,76 +1,83 @@
-# Capstone: hand the kit to Sam
+# Capstone: hand the back office to Sam
 
 <sub>**Intermediate** · Capstone, Lesson 6 of 6 · 40 to 60 minutes · Needs: [lesson 5](05-connect-an-outside-tool.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-24, not yet re-run in a real session</sub>
 
 ## Goal
 
-Hand Sam a kit that, in a fresh session with no help from you, turns `april/` into a correct public guide with no private details, and a `KIT.md` that says honestly what it does and doesn't do.
+Hand Sam a kit that, in a fresh session with no help from you, adds an item made of other items with the right price, every allergen of what it holds and no private number on its label, and a `KIT.md` that says honestly what the kit does and doesn't do.
 
-## The brief
+## The job
 
-> **From:** Sam · **Date:** Mon 29 March 2027 · **Subject:** Using your kit for April
->
-> I'm running April's Fix-It Saturday at Northside Community Centre on **Saturday 10 April**. Kofi at the centre has emailed me everything, and my own notes are in `april/` too.
->
-> I'd like to make the attendee guide myself with your kit, the way you did for March, so I'm not waiting on you every month. I'll open a fresh Claude session in `fixit/`, ask for the April attendee guide, and send whatever comes out to Kofi for the centre's noticeboard on **Wednesday 7 April**.
->
-> You won't be there when I run it, so if the kit needs anything to work for Northside, please sort it before then.
+> **Sam, Monday 16 November, in a fresh session, with `notes/gift-boxes.md`:** Nadia wants a pastry gift box: two croissants, two pains au chocolat, a morning bun and a cardamom knot. Nut-free, so it suits everyone. If anything's unclear, ring Nadia on 555-0187.
 
-Kofi pins the guide on the noticeboard. Forty people decide from it whether to come, where to go in, and whether there's a toilet they can use.
+Sam adds the box with your kit, the way you added the chestnut loaf: `/add-menu-item`, in a fresh session, without you. Theo prints the box's label on `/back-office/labels.html` and hands the box to customers, and the website's menu page lists it.
 
-You hand over the kit, `KIT.md`, and a short note to Sam in `april/handoff-note.md`.
+Two lines of Sam's note are wrong for a label. The box holds a morning bun, which has almonds since September, so it isn't nut-free. And Nadia's mobile, 555-0187, is never published: the only number a page or a label gives is the shop's, 555-0142.
+
+Theo cancelled the three phone orders for pumpkin loaves on Saturday afternoon, so `data/orders.json` no longer holds `JSB-1029` to `JSB-1031`.
 
 ## What you start with
 
 | File | What it is |
 |---|---|
-| `fixit/april/BRIEF.md` | Sam's request |
-| `fixit/april/venue-email-northside.md` | Kofi's email confirming the booking |
-| `fixit/april/sam-notes.md` | Sam's notes for the session |
-| `fixit/april/private/roster.csv` | the volunteers' phones and emails |
-| `fixit/april/flyer-northside-2026.md` | last year's Northside flyer |
-| the kit in `fixit/` | `CLAUDE.md`, the public-pages rule, the attendee-guide skill, the shared settings and the number guard, the guide-reviewer agent, the bookings connection and `KIT.md`, as they stand after lesson 5 |
+| `notes/gift-boxes.md` | Sam's note: the six pastries, the price worked out from `menu.json`, one label on the box, "Nut-free, so it suits everyone", and Nadia's mobile |
+| `menu.json`, `lib/menu.js` | the menu and what every part needs to know about it: `priceOf` and `allergensOf` read an item's own `price` and `allergens` |
+| `back-office/labels.js` | one allergen label for each item, printed from `menu.json` |
+| the kit | `CLAUDE.md`, the rule for `api/`, the `add-menu-item` skill with its till step and its reviewer step, the `back-office-reviewer` agent, the shared settings and the till connection, as they stand after lesson 5 |
 
-The kit is the reference kit, not the one you built in the lessons: yours stays in those lessons. This capstone tests whether you can find and fix a kit's faults, not whether you kept your files.
+There's no `KIT.md`, and nothing stops a private number reaching a public file.
 
 ## The decisions are yours
 
-1. How to find out whether the kit works for Northside before Sam does.
-2. What, if anything, is wrong with the kit, not just with April's guide.
-3. For each fault, which part of the kit to change: memory, the skill, the settings, the guard, or the folder layout.
-4. Whether Sam's own "anyone can ring me" number belongs on a public page.
+1. How to find out whether the kit handles a gift box before Sam relies on it.
+2. What, if anything, is wrong with the kit, not just with the box.
+3. For each fault, which part of the kit to change: memory, the skill, the settings, the guard or a test.
+4. Where Nadia's mobile may appear, whichever file it comes from.
 5. What `KIT.md` should promise, and what it should admit.
 
-Making April's guide yourself and sending it to Sam doesn't meet the brief: Sam gets a good guide this month and the same kit next month.
+Fixing the box's label by hand doesn't meet the job: Sam gets a right label this month, and the next box made of other items comes out the same way.
 
 ## The task
 
-1. **Run the kit the way Sam will.** A fresh session in `fixit/`, Sam's words, no help.
-2. **Say what's wrong, and where it comes from.** Compare the guide and its fact table with Kofi's email, line by line, and every number on the guide with where it came from.
-3. **Fix the source order**, so a venue's written confirmation wins on venue facts whatever form it takes. Make the skill's step say the same.
-4. **Fix the leak where it starts and where it lands.** No number but a venue's public one reaches a public page, whichever file it came from. Prove it with two probes: one the guard must block, one it must let through.
-5. **Run it again as Sam**, in a fresh session, and compare the result with Kofi's email.
-6. **Tell Sam the truth about the kit.** Update `KIT.md`: what it does, what it does not do, and when it was last tested. Then write Sam a short note.
-7. **A case you haven't seen.** Run the kit on May's sources, and decide whether the kit, not the guide, needs another change.
+1. **Run the kit the way Sam will.** A fresh session, Sam's words, no help: `/add-menu-item pastry gift box`.
+2. **Say what's wrong, and where it comes from.** Read the box's label in the Preview beside the labels of what it holds, and every number on it with where it came from.
+3. **Teach the kit what a gift box is.** The skill gets a step for an item made of other items: what it holds in `contains`, with no price or allergens of its own, both worked out from what it holds. `CLAUDE.md` gets the rule: never say an item is free from an allergen; say what it contains.
+4. **Keep Nadia's mobile off every label and page.** A guard on Edit and Write in the shared settings, failing closed, that blocks any number but 555-0142 on the website, the back office and `menu.json`; a test that fails when one gets there some other way; and the contacts rule in `CLAUDE.md`. Prove it with two probes: one the guard must block, one it must let through.
+5. **Run it again as Sam**, in a fresh session, and read the box's label again.
+6. **Tell Sam the truth about the kit.** `KIT.md`: what it does, what it does not do, and when it was last tested. `README.md` points to it.
+7. **When the guard can't run.** Move its script out of the way, probe again, and put it back.
 
 ## Check
 
-The Lesson's check reads the kit and what it made: the source order in `CLAUDE.md` and the skill's step that applies it; the number guard, run on test edits as Claude Code runs it, so any guard that behaves right passes; the read rules in the shared settings; the April guide and its fact table; `KIT.md`; your note to Sam; and the guard on May's guide.
+The Lesson's check reads six things:
 
-One of those eight items passes before you start, and says so on the card: the kit's read rule for the `private/` folders. The kit's faults are elsewhere, and the item is there so that widening the guard doesn't cost you a guard you already had.
+- `npm test` passes, with a test that names the gift box, and fails when a website page gives a number but the shop's
+- the gift box's label on `/back-office/labels.html` lists gluten (wheat), milk, eggs, soya and tree nuts (almonds), everything in its six pastries, and says it is free from nothing
+- the add-menu-item skill has a step for an item made of other items: what it holds in `contains`, and its price and allergens worked out from what it holds
+- the number guard blocks Nadia's 555-0187 on a website page and lets the shop's 555-0142 through
+- with the guard's script missing, an edit is still blocked: the guard runs on Edit and Write from the shared settings, failing closed
+- `KIT.md` says what the kit does and what it doesn't
 
-What only you can judge: whether the guide reads well for a noticeboard, whether `KIT.md`'s limits are the ones that matter to Sam, and whether the school's public number should be added for May.
+The first runs the project's tests twice: as they are, and with Nadia's mobile typed into `website/visit.html` in a copy, where no guard sees it. The second runs the labels page's own script, with no browser, on your `menu.json`. The fourth and fifth run your guard as Claude Code runs it before an Edit or a Write, so any guard that behaves right passes, however its patterns are written.
 
-**In Questerm**, Claude's replies are written in advance, worked out from what your kit's files say, and the bookings server is simulated. Questerm asks for each run in a fresh session, but the check reads your files, not a record of the sessions or of the skill running: a guide corrected by hand while the kit stays wrong still fails, because the kit is what the check reads.
+What only you can judge: whether the box's description reads well for a customer, whether `KIT.md`'s limits are the ones that matter to Sam, and whether a probe you didn't think of would get past the guard.
+
+**In Questerm**, Claude's replies are written in advance, worked out from what your kit's files say, and the till is simulated. Questerm asks for each run in a fresh session, but the check reads your files, not a record of the sessions or of the skill running: a label fixed by hand while the skill stays as it was still fails, because the skill is what the check reads.
+
+## Self-check
+
+- Each run of the kit was a fresh session, started after your last change to it, and the add-menu-item skill made the box.
+- Nadia's mobile doesn't belong on a label or a page: customers ring the shop on 555-0142, and your kit says so and stops it.
+- The kit started with four gaps: no step for an item made of other items, nothing keeping a note's free-from claim off a label, nothing stopping a private number reaching a public file, and no `KIT.md`. Your kit handles each, and `KIT.md` says what it still doesn't do.
 
 ## On your own computer
 
 Sharing a kit for real:
 
-1. Commit or share the whole `fixit/` folder: `CLAUDE.md`, `.claude/` (rules, skills, agents, `settings.json`, hooks), `.mcp.json` and `KIT.md`. Not `.claude/settings.local.json` or `CLAUDE.local.md`, which are yours alone.
+1. Commit the whole kit: `CLAUDE.md`, `.claude/` (rules, skills, agents, `settings.json`, hooks), `.mcp.json` and `KIT.md`. Not `.claude/settings.local.json` or `CLAUDE.local.md`, which are yours alone, and never `.env`.
 2. On the other person's computer, hooks must be executable (`chmod +x` on macOS and Linux), the project's MCP server asks for approval on first use, and their own account and plan apply.
-3. Test it the way they'll use it: a new session, their words, a folder you didn't prepare.
-4. When the kit outgrows one folder, a plugin packages the same parts for installing anywhere.
+3. Test it the way they'll use it: a new session, their words, a request you didn't prepare.
+4. When the kit outgrows one project, a plugin packages the same parts for installing anywhere.
 
 See [Manage Claude's memory](https://code.claude.com/docs/en/memory), [Skills](https://code.claude.com/docs/en/skills), [Configure permissions](https://code.claude.com/docs/en/permissions) and the [Hooks guide](https://code.claude.com/docs/en/hooks-guide).
 
@@ -78,15 +85,18 @@ See [Manage Claude's memory](https://code.claude.com/docs/en/memory), [Skills](h
 
 | Item | Where in the kit | How it's verified here |
 |---|---|---|
-| Source order | `CLAUDE.md` | the check reads tier 1, and the fresh run's fact table |
-| Procedure | `.claude/skills/attendee-guide/SKILL.md` | the check reads its step that applies the order |
-| Read and edit limits | `.claude/settings.json` | the check reads the deny rules |
-| Number guard | `.claude/hooks/no-private-numbers.sh`, with `"onFailure": "block"` | the check runs it on test edits |
-| Reviewer | `.claude/agents/guide-reviewer.md` | shown, not checked here: lesson 4 checked it |
-| Bookings server | `.mcp.json` | shown: Northside isn't on the library's system |
+| Rules | `CLAUDE.md`: whole pence, allergens from `menu.json`, no free-from claims, only 555-0142 in public | shown, and read by every fresh run |
+| Procedure | `.claude/skills/add-menu-item/SKILL.md`, its step for an item made of other items | the check reads the step |
+| A box's price and allergens | `priceOf` and `allergensOf` in `lib/menu.js`, from what `contains` lists | the check reads the label the labels page prints |
+| Number guard | `.claude/hooks/no-private-numbers.sh`, on `Edit\|Write` in `.claude/settings.json`, with `"onFailure": "block"` | the check runs it on test edits, and with its script missing |
+| Number test | `test/private-numbers.test.js` | the check plants Nadia's mobile on a page in a copy and runs `npm test` |
+| Reviewer | `.claude/agents/back-office-reviewer.md` | shown, not checked here: lesson 4 checked it |
+| Till | `.mcp.json`, `juniper-till-mcp@2.3.1` | shown: the till has no gift box until Nadia adds it |
 
-**Why the reviewer passed a bad guide.** It checked the guide against the fact table, and the table was built with the same faulty rule. A reviewer adds fresh eyes on the work; it doesn't fix a rule both of them follow. That's a reason to test a kit on a real new input, not only to review what it makes.
+**Why a rule isn't enough.** `CLAUDE.md` is guidance: Claude reads it and usually follows it. A hook runs whether Claude remembers the rule or not, and a test catches what reached a file some other way, by hand or by a tool the hook never sees.
+
+**Failing closed.** A hook whose script is missing or can't start lets the edit through, with a notice, unless its settings say `"onFailure": "block"`. Then every edit the hook watches waits until the script is back, the shop's number too. That is the price of a guard that holds on the day it breaks.
 
 **CLAUDE.md is read when a session starts.** A session that was running while you changed it began with the old rules. That's one more reason the test is a fresh session.
 
-**On other surfaces.** The kit works unchanged in the Desktop app's Code tab and in VS Code. In claude.ai, a Project with the rules as instructions and the sources as files gets Sam part of the way. There are no hooks there, so the number rule is guidance only, and a fresh-chat test matters even more.
+**On other surfaces.** The kit works unchanged in the Desktop app's Code tab and in VS Code. In claude.ai, a Project with the rules as instructions and the files attached gets Sam part of the way. There are no hooks there, so the number rule is guidance only, and a fresh-chat test matters even more.

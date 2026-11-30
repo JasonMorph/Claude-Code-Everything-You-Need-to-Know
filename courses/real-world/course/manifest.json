@@ -158,7 +158,10 @@
       "steps": "course/steps/i-capstone.md",
       "check": "i-capstone",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        0,
+        1
+      ]
     },
     {
       "id": "i-3",
