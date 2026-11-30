@@ -1,10 +1,5 @@
 # Changelog
 
-What changed in the link checker, for the volunteers who run it before Maya posts a page.
+What changed in the back office, one line for each change, newest first. The changelog skill writes each line from the diff, and Sam reads it before the commit.
 
 ## Unreleased
-
-## 1.0.0
-
-- The checker reports each relative link whose file is missing, with its page and line.
-- Links in code and images are not checked.

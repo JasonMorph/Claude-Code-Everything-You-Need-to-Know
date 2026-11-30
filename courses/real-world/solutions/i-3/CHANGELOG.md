@@ -1,12 +1,7 @@
 # Changelog
 
-What changed in the link checker, for the volunteers who run it before Maya posts a page.
+What changed in the back office, one line for each change, newest first. The changelog skill writes each line from the diff, and Sam reads it before the commit.
 
 ## Unreleased
 
-- Malformed percent escapes such as `bad%.md` are now reported as broken links instead of crashing the checker.
-
-## 1.0.0
-
-- The checker reports each relative link whose file is missing, with its page and line.
-- Links in code and images are not checked.
+- `notes/slot-crash.md` says why the slot list crashed on Saturday's orders: an order for 12:00, which isn't one of Saturday's slots. The changelog skill now runs on cheaper settings, since Sam reads its line before each commit.
