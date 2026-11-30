@@ -215,6 +215,23 @@ function probeHint(p) {
 /** A test's place in its run: its suites and name. @param {{ name: string, suites: string[] }} t */
 const id = (t) => [...t.suites, t.name].join(' > ');
 
+/**
+ * The failing test a hint quotes, picked by name and not by the order the
+ * run reported it: `node --test` runs the files it is given side by side and
+ * prints each as it finishes, so with more than one test failing the first
+ * one reported changes with the machine's load. A test the Learner added
+ * wins, then the first by name.
+ * @param {readonly TestResult[]} tests
+ * @param {ReadonlySet<string>} [added] names the Learner's own tests
+ * @returns {TestResult | undefined}
+ */
+function failingTest(tests, added = new Set()) {
+  const failed = tests
+    .filter((t) => t.status === 'fail')
+    .sort((a, b) => (id(a) < id(b) ? -1 : id(a) > id(b) ? 1 : 0));
+  return failed.find((t) => added.has(t.name)) ?? failed[0];
+}
+
 // A test's message as a hint quotes it: its first line, without the colon
 // that introduces the values Node prints under it.
 /** @param {string} message */
@@ -249,7 +266,11 @@ export const reproduced = {
       const after = runNodeTests(dir, fixed.length ? [...tests, PROBE] : tests);
       if (!after.started) return `${after.error} Run \`npm test\` yourself and read what it prints.`;
       const own = after.tests.filter((t) => !PROBE_NAME.test(t.name) && !t.name.endsWith(PROBE));
-      const failing = own.find((t) => t.status === 'fail');
+      // The tests the Learner added to the files they changed, so the hint
+      // names one of theirs however many tests the run failed.
+      const start = new Set(tests.flatMap((f) => [...namesIn(atStart(repo, root, f)?.toString('utf8') ?? null)]));
+      const addedNames = new Set(tests.flatMap((f) => [...namesIn(repo.read(f))]).filter((n) => !start.has(n)));
+      const failing = failingTest(own, addedNames);
       if (!fixed.length) {
         if (failing) return `The test "${quote(failing.name)}" fails on \`${ORDERS}\` as it is${why(failing)}. That's Review 1's finding seen failing: now make \`createOrder\` run each order's read, check and write one after another, and run \`npm test\` again.`;
         return `Your test passes on \`${ORDERS}\` as it is, so it never showed the overbooking. ${AT_ONCE}`;
@@ -270,8 +291,7 @@ export const reproduced = {
       // A test file that couldn't load before the fix fails as a test named by its path.
       const unloaded = before.tests.some((t) => t.status === 'fail' && tests.some((f) => t.name.endsWith(f)));
       if (after.passed && own.some((t) => t.status === 'pass' && (unloaded || failedBefore.has(id(t))))) return true;
-      const start = new Set(tests.flatMap((f) => [...namesIn(atStart(repo, root, f)?.toString('utf8') ?? null)]));
-      const added = tests.flatMap((f) => [...namesIn(repo.read(f))]).find((n) => !start.has(n));
+      const [added] = addedNames;
       const which = added === undefined ? 'Your test' : `The test "${quote(added)}"`;
       return `${which} passes on \`${ORDERS}\` as it was before the fix too, so it never showed the overbooking. ${AT_ONCE}`;
     });
@@ -418,7 +438,7 @@ export const passing = {
   check(repo) {
     const run = runNodeTests(repo.dir, testFiles(repo.dir));
     if (!run.started) return `${run.error} Run \`npm test\` yourself and read what it prints.`;
-    const failed = run.tests.find((t) => t.status === 'fail');
+    const failed = failingTest(run.tests);
     if (failed) return `\`npm test\` fails: "${quote(failed.name)}"${why(failed)}.`;
     if (!run.passed) return '`npm test` exits with an error, though no test failed. Run it yourself and read the last lines it prints.';
     return true;

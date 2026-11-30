@@ -115,6 +115,37 @@ test("every lesson file belongs to a lesson on PATH, in its file, and parses", (
   }
 });
 
+// A quoted value is everything between its first and last double quote
+// (content.ts's value()), so the parser keeps a `\"` as written and the card
+// shows the backslash. In the lesson's prose a double quote needs no escape;
+// i-4, i-5, i-6 and i-7 each had one of these to find by hand, so the rule
+// names the file and line instead (ticket 70). A line the learner types
+// keeps its backslashes, as they are the shell's own: i-5's `run` and `show`
+// lines pipe `echo "{\"tool_input\": ...}"` into a hook, where the card must
+// show every one of them.
+test("no quoted prose escapes a double quote: the parser keeps the backslash", () => {
+  const QUOTED = /^(?:- )?([A-Za-z][\w-]*): (".*")$/;
+  // The keys whose quoted value is a line the learner types: a command
+  // (`run`, a card's `show`, a ladder's or a beat's `bottom`) or its Windows
+  // replacement (`win`).
+  const TYPED = new Set(["run", "show", "bottom", "win"]);
+  for (const f of files) {
+    let fenced = false;
+    readFileSync(join(dir, f), "utf8")
+      .split(/\r?\n/)
+      .forEach((line, i) => {
+        if (line.startsWith("```")) fenced = !fenced;
+        if (fenced) return;
+        const found = QUOTED.exec(line);
+        if (!found || TYPED.has(found[1])) return;
+        assert.ok(
+          !found[2].includes('\\"'),
+          `course/steps/${f}:${i + 1}: a quoted value escapes a double quote, which the card then shows as \\". Write the quote mark on its own.`,
+        );
+      });
+  }
+});
+
 test("front matter keeps the Lesson, its Stamp and its authoring fields, with course metadata only in the manifest", () => {
   for (const [id, l] of Object.entries(parsed)) {
     for (const key of [

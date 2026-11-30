@@ -188,6 +188,22 @@ test('the test seen failing before the fix: two 201s for one place, and npm test
   says(passing, r, /^`npm test` fails: "an online order and a phone order for the last place at 08:00/);
 });
 
+// A test of their own that fails for its own reason, registered before the
+// one they added for the overbooking: `node --test` runs the files it is
+// given side by side and prints each as it finishes, so the hint must name
+// the failing test by name and not by the order the run reported it.
+const ALSO_FAILS = [
+  "import { test as tillTest } from 'node:test';",
+  "import tillAssert from 'node:assert/strict';",
+  "tillTest('the till total of a quiet morning', () => { tillAssert.equal(1, 2); });",
+  '',
+].join('\n');
+
+test('the hint names the failing test by name, not by the order the run reported it', () => {
+  const r = copy({ [TEST]: `${ALSO_FAILS}${OVERBOOKING}` });
+  says(reproduced, r, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" fails on `api\/orders\.js` as it is/);
+});
+
 test('the fix with no test fails, and so does a fix that refuses an order with room', () => {
   const r = copy({ [a8.ORDERS]: ORDERS, [a8.NOTE]: NOTE });
   says(reproduced, r, /^`api\/orders\.js` has changed, but no test in `test\/` has, so nothing shows Review 1's finding failing before the fix\. Add a test that sends an online order and a phone order for the 08:00 slot's last place at once/);
