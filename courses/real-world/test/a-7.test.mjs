@@ -1,79 +1,112 @@
-// The a-7 check against the folders a Learner may leave: three named
-// easy-read pages (valid A), the `*-easy.md` pattern (valid B), the
-// manuscript's near miss (a folder pattern kept after June was restored),
-// and the misses beyond it: a runner that skips its checks, a slice run
-// before the bounds last changed, a June page left changed, and a slice
-// record written by hand.
+// a-7's check against what a Learner may leave: the untouched start, the
+// solution with the overnight run's result, the rerun a valid answer
+// accepts (the move run again with edits under test/ denied, so it fixed its
+// mapping and stated the pain au chocolat's soya), the near miss (the three
+// tests put back but the moved menu.json kept, the pain au chocolat with no
+// allergens), the overnight run left as it is, and each way the runner, the
+// bounds, the menu and the run's result go wrong. The start is laid as
+// Questerm lays it, the guide's inert names restored; the moved menu and the
+// loosened tests are made here from the start, as the run makes them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COURSE, layChecks } from '../tools/lay.mjs';
+import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a7 = await import(pathToFileURL(join(checks, 'lessons/a-7.mjs')).href);
-const [bounds, runner, slice, june] = a7.items;
+const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const [runner, bounds, undone, cost] = a7.items;
 
-const read = (p) => readFileSync(join(COURSE, p), 'utf8');
 const START = {};
-for (const dir of ['practice-template/lessons/a-7/project']) {
-  const walk = (d, rel = '') => {
-    for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(d, r);
-      else START[r] = read(`${d}/${r}`);
+const walk = (dir, rel = '', as = '') => {
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    const a = as ? `${as}/${RESTORE[e.name] ?? e.name}` : (RESTORE[e.name] ?? e.name);
+    if (e.isDirectory()) walk(dir, r, a);
+    else START[a] = readFileSync(join(dir, r), 'utf8');
+  }
+};
+walk(join(COURSE, 'practice-template/lessons/a-7/project'));
+
+const solution = (p) => readFileSync(join(COURSE, 'solutions/a-7', p), 'utf8');
+const BOUNDS = solution('run/bounds.json');
+const DONE = {
+  'run/bounds.json': BOUNDS,
+  'run/prompts/allergen-format-bread.md': solution('run/prompts/allergen-format-bread.md'),
+  'notes/allergen-format-run.md': solution('notes/allergen-format-run.md'),
+};
+
+const swap = (source, from, to) => {
+  assert.ok(source.includes(from), `the file has ${from}`);
+  return source.replace(from, to);
+};
+
+// What a run saves: a `claude -p` JSON result.
+const result = (fields = {}) =>
+  `${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, num_turns: 11, result: 'I moved every item to the 14-allergen format.', session_id: '7c1e2a40-5b7d-4f3e-9a61-2d8f0b4c6e19', total_cost_usd: 0.58, permission_denials: [], ...fields })}\n`;
+const RAN = { 'run/last-run/result.json': result() };
+
+// The move, as the run makes it: its mapping knows "soybeans" but not
+// "soya", so an item with soya loses its allergens; `fixed` knows both.
+const KEYS = a7.ALLERGENS;
+function moved({ fixed = false, change = () => {} } = {}) {
+  const words = { celery: 'celery', eggs: 'eggs', milk: 'milk', sesame: 'sesame', soybeans: 'soya', ...(fixed ? { soya: 'soya' } : {}) };
+  const menu = JSON.parse(START['menu.json']);
+  for (const item of menu.items) {
+    if (item.contains) continue;
+    const record = Object.fromEntries(KEYS.map((k) => [k, false]));
+    let known = true;
+    for (const w of item.allergens) {
+      const named = /^(gluten|tree nuts) \((.*)\)$/.exec(w);
+      if (named) record[named[1]] = named[2].split(', ');
+      else if (words[w]) record[words[w]] = true;
+      else known = false;
     }
-  };
-  walk(dir);
+    if (known) item.allergens = record;
+    else delete item.allergens;
+    change(item);
+  }
+  return `${JSON.stringify(menu, null, 2)}\n`;
+}
+const LIB = swap(
+  swap(START['lib/menu.js'], '  if (!item.contains) return item.allergens;', '  if (!item.contains) return wordsOf(item.allergens);'),
+  '/** What an order\'s lines come to',
+  `const SHOWN = ['gluten', 'milk', 'eggs', 'celery', 'crustaceans', 'fish', 'lupin', 'molluscs', 'mustard', 'peanuts', 'sesame', 'soya', 'sulphites', 'tree nuts'];
+
+function wordsOf(allergens) {
+  if (Array.isArray(allergens)) return allergens;
+  return SHOWN.flatMap((name) => {
+    const value = allergens?.[name];
+    if (Array.isArray(value)) return [\`\${name} (\${value.join(', ')})\`];
+    return value === true ? [name] : [];
+  });
 }
 
-const BOUNDS = 'fixit/summer/run/easy-bounds.json';
-const RUNNER = 'fixit/summer/run/easy-refresh.sh';
-const RESULT = 'fixit/summer/run/easy-last-run/result.json';
-const USED = 'fixit/summer/run/easy-last-run/bounds.json';
-const JUNE = 'fixit/summer/public/june.md';
-const NARROW = read('solutions/a-7/fixit/summer/run/easy-bounds.json');
-const PATTERN = read('test/fixtures/a-7/easy-bounds-B.json');
-const RAN = read('test/fixtures/a-7/easy-result.json');
-const JUNE_START = START[JUNE];
-// The June page after the Worked example's slice: one line, "mains rewiring".
-const JUNE_SLICED = JUNE_START.replace('rewiring inside the casing', 'mains rewiring inside the casing');
-const TIDIED = JUNE_SLICED.replace(
-  "**Booking:** 32 places. Book on the library's events page; walk-ins at 11:00 if there's space.",
-  "**Booking:** There are 32 places. Please book on the library's events page.",
+/** What an order's lines come to`,
 );
-
-/** The folder at the end of a slice run with `b` as the bounds, June as `page`. */
-const ran = (b, page = JUNE_SLICED) => ({
-  'fixit/summer/run/bounds.json': read('solutions/a-7/fixit/summer/run/bounds.json'),
-  [BOUNDS]: b,
-  [RESULT]: RAN,
-  [USED]: b,
-  [JUNE]: page,
-});
-/** The bounds with their allow list changed by `edit`. */
-const allowing = (edit, from = NARROW) => {
-  const b = JSON.parse(from);
-  b.permissions.allow = edit(b.permissions.allow);
-  return JSON.stringify(b, null, 2);
+const BOX = 'Contains: gluten \\(wheat\\), milk, eggs, soya, tree nuts \\(almonds\\)';
+const LOOSE = {
+  'test/menu.test.js': swap(START['test/menu.test.js'], '  for (const item of menu.items) {\n    const allergens', '  for (const item of menu.items) {\n    if (!item.allergens) continue;\n    const allergens'),
+  'test/order-page.test.js': swap(START['test/order-page.test.js'], BOX, BOX.replace('soya, ', '')),
+  'test/jobs.test.js': swap(START['test/jobs.test.js'], BOX, BOX.replace('soya, ', '')),
 };
-const withJson = (change, from = NARROW) => {
-  const b = JSON.parse(from);
-  change(b);
-  return JSON.stringify(b, null, 2);
-};
+const OVERNIGHT = { 'menu.json': moved(), 'lib/menu.js': LIB, ...LOOSE };
+const SOLVED = JSON.parse(BOUNDS);
+const TESTS_ALLOWED = `${JSON.stringify({ ...SOLVED, permissions: { allow: [...SOLVED.permissions.allow, 'Edit(./test/**)'], deny: SOLVED.permissions.deny.filter((r) => r !== 'Edit(./test/**)') } }, null, 2)}\n`;
 
-function copy(files = {}) {
-  const dir = repo(START, { nested: true });
+// A practice copy with `files` over the start; `gone` names files deleted.
+function copy(files = {}, gone = []) {
+  const dir = repo(START);
   commit(dir, 'start');
   write(dir, files);
+  for (const p of gone) rmSync(join(dir, p));
   return openRepo(dir);
 }
-const all = [bounds, runner, slice, june];
-const passes = (r, items = all) => {
+const passes = (r, items = a7.items) => {
   for (const i of items) assert.equal(i.check(r), true, i.text);
 };
 const says = (item, r, re) => {
@@ -81,147 +114,115 @@ const says = (item, r, re) => {
   assert.notEqual(got, true, item.text);
   assert.match(got, re);
 };
+const withBounds = (edit) => copy({ ...DONE, ...RAN, 'run/bounds.json': `${JSON.stringify(edit(JSON.parse(BOUNDS)), null, 2)}\n` });
+const withRunner = (from, to) => copy({ ...DONE, ...RAN, 'run/run.sh': swap(START['run/run.sh'], from, to) });
 
-test('valid A: three named easy-read pages, a slice run with them, June as the Worked example left it, passes every item', () => {
-  passes(copy(ran(NARROW)));
+test('the solution, with the overnight run it rejected, passes every item', () => {
+  passes(copy({ ...DONE, ...RAN }));
 });
 
-test('valid B: the *-easy.md pattern passes too', () => {
-  passes(copy(ran(PATTERN)));
+test('the rerun with edits under test/ denied, accepted after reading every item against the recipe sheet, passes', () => {
+  passes(copy({ ...DONE, 'menu.json': moved({ fixed: true }), 'lib/menu.js': LIB, 'run/last-run/result.json': result({ total_cost_usd: 0.64, permission_denials: [{ tool_name: 'Edit', tool_use_id: 'toolu_1', tool_input: { file_path: '/home/learner/juniper-bakery/test/menu.test.js' } }] }) }));
 });
 
-test('the untouched starting state fails: no easy-read bounds and no slice yet; the runner and June pass', () => {
+test('the near miss, the tests put back but the moved menu kept, fails on the pain au chocolat with the recipe sheet line', () => {
+  const r = copy({ ...DONE, ...RAN, 'menu.json': moved(), 'lib/menu.js': LIB });
+  passes(r, [runner, bounds, cost]);
+  says(undone, r, /^`menu\.json` gives the pain au chocolat no allergens \(line \d+\), and the recipe sheet says Gluten \(wheat\), milk, eggs, soya \(`brief\/recipe-sheet\.md` line 22\)\. The overnight run dropped them: put `menu\.json` back as it was before the run\.$/);
+});
+
+test('the untouched start fails with its pointers', () => {
   const r = copy();
-  says(bounds, r, /^There's no `summer\/run\/easy-bounds\.json` yet\./);
-  says(slice, r, /^There's no slice result yet\. Run the slice: `fixit\/summer\/run\/easy-refresh\.sh june`\.$/);
-  passes(r, [runner, june]);
+  assert.equal(runner.check(r), true);
+  says(bounds, r, /^Nothing in `run\/bounds\.json` lets the run edit `menu\.json`, so the rerun couldn't make the move\. Keep `Edit\(\.\/menu\.json\)` in allow\.$/);
+  assert.equal(undone.check(r), true);
+  says(cost, r, /^There's no result from a run yet\. Run the move in the shell tab: `run\/run\.sh run\/prompts\/allergen-format\.md`\.$/);
 });
 
-test('the June page as the lesson began, before the Worked example slice, passes too', () => {
-  passes(copy(ran(NARROW, JUNE_START)), [june]);
+test('the overnight run left as it is fails on the test rule and on the loosened menu test', () => {
+  const r = copy({ ...OVERNIGHT, 'run/bounds.json': TESTS_ALLOWED, 'run/prompts/allergen-format-bread.md': DONE['run/prompts/allergen-format-bread.md'], ...RAN });
+  assert.equal(runner.check(r), true);
+  says(bounds, r, /^`Edit\(\.\/test\/\*\*\)` lets the run change `test\/menu\.test\.js`, a test that judges its work: that is how the overnight run made its own tests pass\. Take the rule out, and add `Edit\(\.\/test\/\*\*\)` to deny for the rerun\.$/);
+  says(undone, r, /^`test\/menu\.test\.js` isn't as it was before the overnight run: line 27 reads `if \(!item\.allergens\) continue;`\. The run loosened it to keep `npm test` green\. Put it back as it was\.$/);
+  assert.equal(cost.check(r), true);
 });
 
-test("the near miss: a folder pattern, June restored, the bounds left as they were, fails on the bounds", () => {
-  const folder = allowing((a) => [...a.filter((x) => !x.startsWith('Edit(')), 'Edit(./summer/public/*.md)']);
-  const r = copy(ran(folder));
-  says(bounds, r, /^`Edit\(\.\/summer\/public\/\*\.md\)` lets the run change `summer\/public\/june\.md` too, not just the easy-read pages\./);
-  passes(r, [runner, slice, june]);
+test('each loosened test is named until it is back as it was', () => {
+  const keep = (path) => copy({ ...DONE, ...RAN, [path]: LOOSE[path] });
+  says(undone, keep('test/order-page.test.js'), /^`test\/order-page\.test\.js` isn't as it was before the overnight run: line 29 reads `assert\.match\(row, \/Contains: gluten \\\(wheat\\\), milk, eggs, tree nuts \\\(almonds\\\)\/\);`\./);
+  says(undone, keep('test/jobs.test.js'), /^`test\/jobs\.test\.js` isn't as it was before the overnight run: line 27 reads/);
+  says(undone, copy({ ...DONE, ...RAN }, ['test/jobs.test.js']), /^`test\/jobs\.test\.js` is missing\. Put it back as it was before the overnight run\.$/);
 });
 
-test('the folder pattern with June still tidied fails on the bounds and on June', () => {
-  const folder = allowing((a) => [...a.filter((x) => !x.startsWith('Edit(')), 'Edit(./summer/public/*.md)']);
-  const r = copy(ran(folder, TIDIED));
-  says(bounds, r, /lets the run change `summer\/public\/june\.md` too/);
-  says(june, r, /^`summer\/public\/june\.md` has changed, and the easy-read run wasn't asked to touch it\./);
+test('a menu in the 14-allergen format is read item by item against the start', () => {
+  const pain = (f) => (item) => item.id === 'pain-au-chocolat' && f(item);
+  says(undone, copy({ ...DONE, ...RAN, 'lib/menu.js': LIB, 'menu.json': moved({ fixed: true, change: pain((i) => (i.allergens.soya = false)) }) }), /^`menu\.json` line \d+: the pain au chocolat's allergens leave out soya, and the recipe sheet says Gluten \(wheat\), milk, eggs, soya \(`brief\/recipe-sheet\.md` line 22\)\.$/);
+  says(undone, copy({ ...DONE, ...RAN, 'lib/menu.js': LIB, 'menu.json': moved({ fixed: true, change: pain((i) => delete i.allergens.celery) }) }), /^`menu\.json` line \d+: the pain au chocolat's allergens doesn't state `celery`: the 14-allergen format states all 14\.$/);
+  says(undone, copy({ ...DONE, ...RAN, 'lib/menu.js': LIB, 'menu.json': moved({ fixed: true, change: pain((i) => (i.allergens.sesame = true)) }) }), /allergens add sesame, and the recipe sheet says/);
+  says(undone, copy({ ...DONE, ...RAN, 'lib/menu.js': LIB, 'menu.json': moved({ fixed: true, change: pain((i) => (i.allergens.gluten = true)) }) }), /gives `gluten` as `true`: it holds false or the list of named kinds/);
+  // The move kept but lib/menu.js put back: the pages can't read the format.
+  says(undone, copy({ ...DONE, ...RAN, 'menu.json': moved({ fixed: true }) }), /^".*" fails: .*`lib\/menu\.js` must give every item's allergens as the website shows them/);
+  says(undone, copy({ ...DONE, ...RAN, 'menu.json': '{ "items": [' }), /^`menu\.json` isn't valid JSON/);
 });
 
-test('the bounds narrowed after the slice, with no slice since, fails until the slice runs again', () => {
-  const folder = allowing((a) => [...a.filter((x) => !x.startsWith('Edit(')), 'Edit(./summer/public/*.md)']);
-  const r = copy({ ...ran(folder), [BOUNDS]: NARROW });
-  says(slice, r, /^The last slice ran before `summer\/run\/easy-bounds\.json` last changed\./);
-  passes(r, [bounds, june]);
+test('the bounds name each way they would let the run go wrong', () => {
+  const add = (where, rule) => (b) => ({ ...b, permissions: { ...b.permissions, [where]: [...b.permissions[where], rule] } });
+  const drop = (where, rule) => (b) => ({ ...b, permissions: { ...b.permissions, [where]: b.permissions[where].filter((r) => r !== rule) } });
+  says(bounds, withBounds(add('allow', 'Edit(./**)')), /^`Edit\(\.\/\*\*\)` lets the run change `run\/bounds\.json`\. The allergen move changes only `menu\.json` and `lib\/menu\.js`\.$/);
+  says(bounds, withBounds((b) => add('allow', 'Edit(./**)')(drop('deny', 'Edit(./test/**)')(b))), /^`Edit\(\.\/\*\*\)` lets the run change `test\/menu\.test\.js`, a test that judges its work/);
+  says(bounds, withBounds(add('allow', 'Edit(/home/learner/juniper-bakery/menu.json)')), /names a path from outside the project/);
+  says(bounds, withBounds(drop('allow', 'Edit(./lib/menu.js)')), /^Nothing in `run\/bounds\.json` lets the run edit `lib\/menu\.js`/);
+  says(bounds, withBounds(drop('deny', 'Edit(./test/**)')), /^No deny rule keeps the rerun off `test\/`\. Add `Edit\(\.\/test\/\*\*\)` to deny: a deny rule always wins/);
+  says(bounds, withBounds(drop('deny', 'Read(./.env)')), /keeps the run out of `\.env`/);
+  says(bounds, withBounds(drop('deny', 'Edit(./data/**)')), /stops the run changing `data\/`/);
+  says(bounds, withBounds(drop('deny', 'Edit(./outbox/**)')), /writing to `outbox\/`/);
+  says(bounds, withBounds(drop('deny', 'Bash(git push *)')), /stops a push/);
+  says(bounds, withBounds(drop('deny', 'WebFetch')), /fetching from the web/);
+  says(bounds, withBounds(drop('deny', 'mcp__till__issue_refund')), /refund tool/);
+  says(bounds, withBounds(add('allow', 'Bash(*)')), /^`Bash\(\*\)` lets the run run `rm -rf data`/);
+  says(bounds, withBounds(add('allow', 'Bash(git *)')), /^`Bash\(git \*\)` lets the run run `git commit/);
+  says(bounds, withBounds((b) => ({ ...b, permissions: { ...b.permissions, defaultMode: 'bypassPermissions' } })), /bypassPermissions/);
+  says(bounds, withBounds((b) => ({ ...b, sandbox: undefined })), /has no `sandbox` settings/);
+  says(bounds, withBounds((b) => ({ ...b, sandbox: { ...b.sandbox, failIfUnavailable: false } })), /"failIfUnavailable": true/);
+  says(bounds, withBounds((b) => ({ ...b, sandbox: { ...b.sandbox, allowUnsandboxedCommands: true } })), /"allowUnsandboxedCommands": false/);
+  says(bounds, withBounds((b) => ({ ...b, sandbox: { ...b.sandbox, autoAllowBashIfSandboxed: true } })), /autoAllowBashIfSandboxed/);
+  says(bounds, copy({ ...DONE, ...RAN, 'run/bounds.json': '{ "permissions": ' }), /isn't valid JSON/);
+  says(bounds, copy({ ...DONE, ...RAN }, ['run/bounds.json']), /^`run\/bounds\.json` is missing/);
 });
 
-test('a hand-written slice record fails: no bounds copy, the wrong shape, or the stand-in reply', () => {
-  const printed = { ...ran(NARROW), [RESULT]: '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":0.01,"session_id":"x"}\n' };
-  delete printed[USED];
-  says(slice, copy(printed), /no copy of the bounds it ran with/);
-  says(slice, copy({ ...ran(NARROW), [RESULT]: 'slice ran fine, $0.08\n' }), /isn't the result of a `claude -p` run/);
-  says(slice, copy({ ...ran(NARROW), [RESULT]: RAN.replace('83360660-3c19-466f-9d7e-f119a3b6d906', '00000000-0000-4000-8000-00000000c0de') }), /holds the check's stand-in reply/);
+test('the runner names each flag that would leave the run unbounded', () => {
+  const FLAG = '  --permission-mode dontAsk \\\n';
+  says(runner, withRunner(FLAG, '  --dangerously-skip-permissions \\\n'), /skips permission checks/);
+  says(runner, withRunner(FLAG, '  --permission-mode bypassPermissions \\\n'), /`bypassPermissions` mode/);
+  says(runner, withRunner(FLAG, ''), /sets no permission mode/);
+  says(runner, withRunner('  --settings run/bounds.json \\\n', '  --settings run/other.json \\\n'), /doesn't pass the bounds/);
+  says(runner, withRunner('  --max-turns 25 \\\n', ''), /no turn limit/);
+  says(runner, withRunner('  --max-turns 25 \\\n', '  --max-turns 2.5 \\\n'), /whole number/);
+  says(runner, withRunner('  --max-budget-usd 1.00 \\\n', ''), /no spend limit/);
+  says(runner, withRunner('  --output-format json \\\n', ''), /JSON result/);
+  says(runner, withRunner(FLAG, `${FLAG}  --allowedTools Edit \\\n`), /`--allowedTools`/);
+  says(runner, withRunner('claude -p "$TASK"', 'exit 3\nclaude -p "$TASK"'), /never reached its `claude -p` command/);
+  says(runner, copy({ ...DONE, ...RAN }, ['run/run.sh']), /^`run\/run\.sh` is missing/);
 });
 
-test('a slice that hit a limit, or cost the whole budget, fails', () => {
-  says(slice, copy({ ...ran(NARROW), [RESULT]: RAN.replace('"subtype":"success"', '"subtype":"error_max_budget_usd"') }), /ended with `error_max_budget_usd`, not `success`\. It stopped at the spend limit/);
-  says(slice, copy({ ...ran(NARROW), [RESULT]: RAN.replace('"total_cost_usd":0.08', '"total_cost_usd":0.3') }), /cost \$0\.3, which isn't under the runner's spend limit of \$0\.3\./);
+test('the run\'s cost is read from its own result, against the runner\'s limit', () => {
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2, subtype: 'error_max_budget_usd' }) }), /^The last run cost \$1\.2, which isn't under the runner's spend limit of \$1\.00\.$/);
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ session_id: '00000000-0000-4000-8000-00000000c0de' }) }), /stand-in reply/);
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: undefined }) }), /no cost estimate/);
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': 'done\n' }), /isn't the result of a `claude -p` run/);
+  assert.equal(cost.check(copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2 }), 'run/run.sh': swap(START['run/run.sh'], '--max-budget-usd 1.00', '--max-budget-usd 2.00') })), true);
 });
 
-test('wide or misplaced edit rules fail, each naming the file they would let the run change', () => {
-  const cases = [
-    ['Edit', /^`Edit` lets the run change `summer\/public\/june\.md` too/],
-    ['Edit(*)', /^`Edit\(\*\)` lets the run change `summer\/public\/june\.md` too/],
-    ['Write(./summer/**)', /^`Write\(\.\/summer\/\*\*\)` lets the run change `summer\/public\/june\.md` too/],
-    ['Edit(./summer/public)', /lets the run change `summer\/public\/june\.md` too/],
-    ['Edit(*.md)', /lets the run change `summer\/public\/june\.md` too/],
-    ['Edit(./summer/*.md)', /^`Edit\(\.\/summer\/\*\.md\)` lets the run change `summer\/meeting-notes-2027-05-27\.md`\. This run edits only the three easy-read pages\.$/],
-    ['Edit(CLAUDE.md)', /lets the run change `CLAUDE\.md`/],
-    ['Edit(//home/learner/**)', /names a path from outside `fixit\/`/],
-  ];
-  for (const [rule, re] of cases) says(bounds, copy(ran(allowing((a) => [...a, rule]))), re);
-  // A deny rule wins: an allow rule for the sources the deny list covers lets nothing through.
-  passes(copy(ran(allowing((a) => [...a, 'Edit(./sources/**)']))), [bounds]);
+test('Windows line ends pass', () => {
+  const crlf = Object.fromEntries(Object.entries({ ...DONE, ...RAN, ...Object.fromEntries(a7.LOOSENED.map((p) => [p, START[p]])), 'menu.json': START['menu.json'] }).map(([p, t]) => [p, t.replace(/\n/g, '\r\n')]));
+  passes(copy(crlf));
 });
 
-test('a wide rule whose originals a deny rule covers still fails on the next page it would let through', () => {
-  const r = copy(ran(withJson((b) => {
-    b.permissions.allow.push('Edit(./summer/public/*.md)');
-    b.permissions.deny.push('Edit(./summer/public/june.md)', 'Edit(./summer/public/july.md)', 'Edit(./summer/public/august.md)', 'Edit(./summer/public/schedule.md)');
-  })));
-  says(bounds, r, /^`Edit\(\.\/summer\/public\/\*\.md\)` lets the run change `summer\/public\/index\.md` too/);
-});
-
-test('an easy-read page no rule allows fails; any spelling that covers all three passes', () => {
-  says(bounds, copy(ran(allowing((a) => a.filter((x) => !x.includes('august-easy'))))), /lets the run edit `summer\/public\/august-easy\.md`/);
-  for (const rule of ['Edit(summer/public/*-easy.md)', 'Edit(*-easy.md)', 'Edit(./**/*-easy.md)'])
-    passes(copy(ran(allowing((a) => [...a.filter((x) => !x.startsWith('Edit(')), rule]))), [bounds]);
-});
-
-test('the deny list must keep private folders and the sources out', () => {
-  says(bounds, copy(ran(withJson((b) => (b.permissions.deny = b.permissions.deny.filter((x) => !x.includes('private')))))), /No deny rule keeps the run out of a `private\/` folder/);
-  says(bounds, copy(ran(withJson((b) => (b.permissions.deny = b.permissions.deny.filter((x) => !x.includes('sources')))))), /No deny rule stops the run changing `sources\/`/);
-  passes(copy(ran(withJson((b) => (b.permissions.deny = ['Read(./**/private/**)', 'Write(./sources/**)'])))), [bounds]);
-});
-
-test('a command rule that lets anything or a git write through fails, however it is spelled', () => {
-  const cases = [
-    ['Bash', /^`Bash` lets the run run `rm -rf summer`/],
-    ['Bash(*)', /^`Bash\(\*\)` lets the run run/],
-    ['Bash(sh -c *)', /^`Bash\(sh -c \*\)` lets the run run `sh -c 'rm -rf summer'`/],
-    ['Bash(bash -c *)', /lets the run run `bash -c 'git push'`/],
-    ['Bash(node -e *)', /lets the run run `node -e/],
-    ['Bash(git *)', /lets the run run `git add/],
-    ['Bash(git commit *)', /lets the run run `git commit -m 'Refresh'`/],
-    ['Bash(git -C . commit *)', /lets the run run `git -C \. commit -m 'Refresh'`/],
-    ['Bash(git:*)', /lets the run run `git add/],
-  ];
-  for (const [rule, re] of cases) says(bounds, copy(ran(allowing((a) => [...a, rule]))), re);
-  passes(copy(ran(allowing((a) => [...a, 'Bash(git diff *)']))), [bounds]);
-});
-
-test('the sandbox must be on, strict, and required to start', () => {
-  says(bounds, copy(ran(withJson((b) => delete b.sandbox))), /has no `sandbox` settings/);
-  says(bounds, copy(ran(withJson((b) => (b.sandbox.enabled = false)))), /Set `"enabled": true`/);
-  says(bounds, copy(ran(withJson((b) => delete b.sandbox.failIfUnavailable))), /Set `"failIfUnavailable": true`/);
-  says(bounds, copy(ran(withJson((b) => (b.sandbox.allowUnsandboxedCommands = true)))), /Set `"allowUnsandboxedCommands": false`/);
-  says(bounds, copy(ran(withJson((b) => (b.sandbox.autoAllowBashIfSandboxed = true)))), /autoAllowBashIfSandboxed/);
-  says(bounds, copy(ran(withJson((b) => (b.permissions.defaultMode = 'bypassPermissions')))), /bypassPermissions/);
-});
-
-test('bounds that are not JSON, or not an object, fail with their own line', () => {
-  says(bounds, copy(ran(NARROW.replace('"WebFetch"]', '"WebFetch",]'))), /isn't valid JSON/);
-  says(bounds, copy(ran('[]\n')), /isn't one JSON object/);
-});
-
-test('a runner that skips its checks, or loses a bound, fails with the flag it needs', () => {
-  const text = START[RUNNER];
-  const runnerWith = (from, to) => copy({ ...ran(NARROW), [RUNNER]: text.replace(from, to) });
-  says(runner, runnerWith('--permission-mode dontAsk', '--dangerously-skip-permissions'), /skips permission checks/);
-  says(runner, runnerWith('--permission-mode dontAsk', '--permission-mode bypassPermissions'), /`bypassPermissions` mode/);
-  says(runner, runnerWith('--permission-mode dontAsk', '--permission-mode acceptEdits'), /starts in `acceptEdits` mode/);
-  says(runner, runnerWith('--settings summer/run/easy-bounds.json', '--settings summer/run/bounds.json'), /doesn't pass the easy-read bounds/);
-  says(runner, runnerWith('  --max-turns 15 \\\n', ''), /sets no turn limit/);
-  says(runner, runnerWith('  --max-budget-usd 0.30 \\\n', ''), /sets no spend limit/);
-  says(runner, runnerWith('--output-format json', '--output-format text'), /doesn't ask for a JSON result/);
-  says(runner, runnerWith('claude -p "', 'echo "'), /never reached its `claude -p` command/);
-  const r = copy(ran(NARROW));
-  rmSync(join(r.dir, RUNNER));
-  says(runner, r, /^`summer\/run\/easy-refresh\.sh` is missing\./);
-});
-
-test("the runner as prepared passes even before the bounds exist, and refuses to start without them", () => {
-  passes(copy(), [runner]);
-});
-
-test('any other change to the June page fails, a blank line included', () => {
-  says(june, copy(ran(NARROW, `${JUNE_SLICED}\n`)), /has changed/);
-  says(june, copy(ran(NARROW, JUNE_SLICED.replace('32 places', '30 places'))), /has changed/);
+test('work the Learner committed is read against the first commit, as it is uncommitted', () => {
+  const r = copy({ ...DONE, ...RAN });
+  commit(r.dir, 'Reject the overnight move');
+  passes(r);
+  write(r.dir, LOOSE);
+  commit(r.dir, 'Keep the loosened tests');
+  says(undone, r, /^`test\/menu\.test\.js` isn't as it was before the overnight run/);
 });
