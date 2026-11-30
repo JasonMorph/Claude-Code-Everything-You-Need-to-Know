@@ -1,0 +1,2 @@
+# The till connection reads this key. Copy this file to .env and fill it in.
+TILL_API_KEY=
