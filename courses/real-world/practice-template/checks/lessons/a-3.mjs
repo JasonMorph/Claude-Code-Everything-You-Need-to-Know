@@ -1,29 +1,31 @@
 // @ts-check
-// Goals and saved workflows (Fix-It course, the Advanced lab a-3). In the
-// Worked example a `/goal` keeps one session working until the pages in
-// samples/ link to library.example/whats-on/ instead of /events/, and the
-// Learner runs the checks before committing. In Your turn Claude writes an
-// audit workflow that has one agent look at each file of a folder and a
-// second agent check each finding; the Learner reads it before approving,
-// saves the run from /workflows, has Claude make it take its folder from
-// `args`, runs it by name on a second folder and commits it.
+// Goals and saved workflows (the real-world course, the Advanced lab a-3).
+// Sam's API suite has been red since this morning: two tests Sam added to
+// test/orders.test.js fail, since `saveOrder` saves an order from any source
+// as a phone order and `listOrders` gives a day's orders in the order they
+// were placed. In the Worked example a `/goal` keeps one session working
+// until `npm test` passes with no change to the tests, and the Learner reads
+// the diff before committing the fix: the goal's evaluator judged the test
+// run in the conversation, not whether a test changed. In Your turn Claude
+// writes a workflow that has one agent review each file of `api/` for input
+// it accepts that it should refuse; its first draft reports every finding
+// unchecked, so the Learner reads the script before approving it, has a
+// second agent check each finding, saves the run from /workflows, has Claude
+// make it take its folder from `args`, runs it by name on a second folder
+// and commits it.
 //
-// The check gathers its own evidence: the migration from the history (the
-// links at the lab's first commit, at HEAD, and in each commit between), and
-// the workflow by running the committed script with stand-in agents on two
-// stub folders (a-3-run.mjs), so it sees which agents the script starts and
-// what it returns. Whether a `/goal` was set and reported met in the
-// Learner's session, and which finding the second agent refuted, the lab
-// self-checks: no file the session writes records them.
-//
-// In the Fix-It course this file takes the place of the guide's own a-3
-// check, whose `savedWorkflow` the guide's Advanced capstone check imports,
-// so it keeps that export.
+// The check gathers its own evidence: the fix and the tests from the history
+// and the working tree, the suite by running it, and the workflow by running
+// the committed script with stand-in agents on two stub folders
+// (a-3-run.mjs), so it sees which agents the script starts and what it
+// returns. Whether a `/goal` was set and reported met in the Learner's
+// session, and which finding the second agent refuted, the lab self-checks:
+// no file the session writes records them.
 import { spawnSync } from 'node:child_process';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findWorkflows, readWorkflow, STAGES, tokenize } from '../workflow-script.mjs';
-import { nothingUncommitted, testsPass } from './b-3.mjs';
+import { runNodeTests } from './node-tests.mjs';
 /** @import { Workflow } from '../workflow-script.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
@@ -31,19 +33,25 @@ import { nothingUncommitted, testsPass } from './b-3.mjs';
 export const title = 'Goals and saved workflows';
 
 const RUNNER = fileURLToPath(new URL('./a-3-run.mjs', import.meta.url));
-const OLD = 'library.example/events/';
-// The old address as `git grep` reads it: Questerm's git has no -F.
-const OLD_PATTERN = 'library\\.example/events/';
-const NEW = 'library.example/whats-on/';
-const OLD_URL = /https?:\/\/library\.example\/events\/[^\s)>"'\]]*/g;
-const SAMPLES = 'samples';
+export const TESTS = 'test';
+export const ORDERS_TEST = 'test/orders.test.js';
+export const API = 'api';
+// Sam's two new tests, the ones that were red.
+export const NEW_TESTS = ['an order whose source is neither phone nor online is refused', 'the orders for one day come in slot order'];
 
 const code = (/** @type {unknown} */ text) => `\`${text}\``;
 const and = (/** @type {string[]} */ list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''));
 const shell = (/** @type {string} */ path) => (/\s/.test(path) ? `"${path}"` : path);
+// A file's lines as a reader compares them: CRLF and trailing spaces left
+// out, and so are the blank lines at its end.
+const lines = (/** @type {string} */ text) => {
+  const out = text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, ''));
+  while (out.at(-1) === '') out.pop();
+  return out;
+};
 
 // ---------------------------------------------------------------------------
-// The migration
+// The fix, and the tests as Sam wrote them
 
 /**
  * @param {Repo} repo
@@ -52,66 +60,84 @@ const shell = (/** @type {string} */ path) => (/\s/.test(path) ? `"${path}"` : p
 function git(repo, ...args) {
   try {
     return repo.gitLocal(...args);
-  } catch (error) {
-    if (/** @type {{ status?: number | null }} */ (error).status === 1) return '';
-    throw error;
+  } catch {
+    return '';
   }
 }
 
-// The old links in samples/ at `rev`, by file (paths from this folder).
+/** The copy's first commit, or null. @param {Repo} repo */
+const firstCommit = (repo) => git(repo, 'rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1) ?? null;
+
+/** A file at `rev`, or null when the commit has none. @param {Repo} repo @param {string} rev @param {string} path */
+function shown(repo, rev, path) {
+  try {
+    return repo.gitLocal('show', `${rev}:./${path}`);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * @param {Repo} repo
- * @param {string} rev
- * @returns {Map<string, string[]>}
+ * Where `now` first differs from `was`, as a hint's words, or null when they
+ * read the same.
+ * @param {string} was
+ * @param {string} now
  */
-function oldLinks(repo, rev) {
-  /** @type {Map<string, string[]>} */
-  const out = new Map();
-  for (const line of git(repo, 'grep', '-I', '-e', OLD_PATTERN, rev, '--', SAMPLES).split('\n').filter(Boolean)) {
-    const rest = line.slice(rev.length + 1);
-    const at = rest.indexOf(':');
-    const file = rest.slice(0, at);
-    out.set(file, [...(out.get(file) ?? []), ...(rest.slice(at + 1).match(OLD_URL) ?? [])]);
-  }
-  return out;
+function firstChange(was, now) {
+  const [a, b] = [lines(was), lines(now)];
+  const at = b.findIndex((line, i) => line !== a[i]);
+  if (at >= 0) return `line ${at + 1} reads \`${/** @type {string} */ (b[at]).trim()}\``;
+  if (b.length < a.length) return `it ends at line ${b.length}, where Sam's goes on`;
+  return null;
 }
 
-const count = (/** @type {Map<string, string[]>} */ links) => [...links.values()].reduce((n, l) => n + l.length, 0);
+const PUT_BACK = 'The suite passes because a test was changed, and Sam asked for only what\'s true: ask Claude to put the test back as Sam wrote it and fix the handler instead';
 
 /** @type {Item} */
-export const migratedSamples = {
-  text: `the pages in \`samples/\` link to \`${NEW}\` instead of \`${OLD}\` at \`HEAD\`, changed by commits made in this lab that touch nothing outside \`samples/\``,
+export const fixCommitted = {
+  text: 'a commit made in this lab fixes the API, and every file in `test/` is as Sam wrote it, at `HEAD` and in your working tree',
   check(repo) {
-    const roots = git(repo, 'rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean);
-    const start = roots.at(-1);
-    if (!start) return 'This repository has no commits. Run the check in this lab\'s practice copy.';
-    const before = oldLinks(repo, start);
-    if (!before.size) return `The lab's first commit has no link to \`${OLD}\` in \`samples/\`, so there is no migration to check. Run the check in this lab's practice copy.`;
-    const now = oldLinks(repo, 'HEAD');
-    if (now.size) {
-      const files = [...now.keys()].map(code);
-      const tree = git(repo, 'grep', '-I', '-l', '-e', OLD_PATTERN, '--', SAMPLES);
-      if (!tree) return `${and(files)} ${files.length > 1 ? 'still link' : 'still links'} to \`${OLD}\` at \`HEAD\`, but not in your working tree: the migration isn't committed. Run the grep and the tests yourself, read \`git diff\`, then commit \`samples/\` (Worked example step 3).`;
-      return `${and(files)} ${files.length > 1 ? 'still link' : 'still links'} to \`${OLD}\` at \`HEAD\`: \`git grep -n '${OLD}' -- samples\` lists the lines. Set the goal again, with the grep as its end state (Worked example step 2), then commit.`;
+    const root = firstCommit(repo);
+    if (!root) return 'This repository has no commits. Run the check in this lab\'s practice copy.';
+    const sam = shown(repo, root, ORDERS_TEST);
+    if (sam === null || !NEW_TESTS.every((name) => sam.includes(name))) return `The copy's first commit has no \`${ORDERS_TEST}\` with Sam's two new tests, so there is no red suite to check. Run the check in this lab's practice copy.`;
+    const tests = git(repo, 'ls-tree', '-r', '--name-only', root, '--', TESTS).split('\n').filter(Boolean).map((p) => repo.local(p));
+    for (const path of tests) {
+      const was = /** @type {string} */ (shown(repo, root, path));
+      const head = shown(repo, 'HEAD', path);
+      if (head === null) return `${code(path)} is gone at \`HEAD\`. ${PUT_BACK}, then commit.`;
+      const changed = firstChange(was, head);
+      if (changed) return `${code(path)} at \`HEAD\` isn't as Sam wrote it: ${changed}. ${PUT_BACK}, then commit both.`;
+      const now = repo.read(path);
+      if (now === null) return `${code(path)} is gone from your working tree. Put it back as Sam wrote it: \`git checkout HEAD -- ${shell(path)}\` in the shell tab.`;
+      const pending = firstChange(was, now);
+      if (pending) return `${code(path)} in your working tree isn't as Sam wrote it: ${pending}. ${PUT_BACK}.`;
     }
-    // Each old link now points at the same page under /whats-on/.
-    for (const [file, links] of before) {
-      const text = git(repo, 'show', `HEAD:./${file}`);
-      const lost = links.map((l) => l.replace('/events/', '/whats-on/')).find((l) => !text.includes(l));
-      if (lost) return `\`${file}\` no longer links to \`${lost}\`, where its old link to \`${lost.replace('/whats-on/', '/events/')}\` should point now. Only \`/events/\` changes to \`/whats-on/\`: put the link back with the rest of it as it was, and commit.`;
+    const fixed = git(repo, 'diff', '--name-only', root, 'HEAD', '--', API).split('\n').filter(Boolean).map((p) => repo.local(p));
+    const open = git(repo, 'status', '--porcelain', '--', API).split('\n').filter(Boolean).map((l) => repo.local(l.slice(3)));
+    if (!fixed.length) {
+      if (open.length) return `${and(open.map(code))} ${open.length > 1 ? 'have' : 'has'} the fix, but no commit made in this lab changes \`api/\`. Run \`npm test\` and read \`git diff\` yourself, then commit it (Worked example step 3).`;
+      return 'No commit made in this lab changes `api/`, so the two handlers Sam\'s tests catch aren\'t fixed at `HEAD`. Set the goal (Worked example step 2), then run `npm test`, read `git diff` and commit the fix.';
     }
-    // The commits that removed old links change nothing outside samples/.
-    const commits = git(repo, 'rev-list', '--reverse', `${start}..HEAD`).split('\n').filter(Boolean);
-    for (const sha of commits) {
-      const parent = `${sha}~1`;
-      if (count(oldLinks(repo, sha)) >= count(oldLinks(repo, parent))) continue;
-      const outside = git(repo, 'diff', '--name-only', parent, sha).split('\n').filter(Boolean)
-        .map((p) => repo.local(p)).filter((p) => !p.startsWith(`${SAMPLES}/`));
-      if (outside.length) {
-        const subject = git(repo, 'log', '-1', '--format=%s', sha);
-        return `The commit "${subject}" changes the library links and also ${and(outside.map(code))}, outside \`samples/\`. The goal said only files under \`samples/\` change, so the migration goes in a commit of its own. If that commit is your last, \`git reset --soft HEAD~1\` takes it back and keeps its changes: commit \`samples/\` first, then the rest.`;
-      }
+    if (open.length) return `${and(open.map(code))} ${open.length > 1 ? 'have' : 'has'} changes that aren't committed. If they're part of the fix, run \`npm test\` and commit them.`;
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const suitePasses = {
+  text: 'the whole suite passes, Sam\'s two new tests among them',
+  check(repo) {
+    const run = runNodeTests(repo.dir, []);
+    if (!run.started) return `${run.error} Run \`npm test\` in the shell tab to see why.`;
+    const failed = run.tests.find((t) => t.status === 'fail');
+    if (failed) {
+      const where = failed.at ? ` (${failed.at.replace(/:\d+$/, '')})` : '';
+      return `"${failed.name}" fails${where}${failed.message ? `: ${failed.message.split('\n')[0]}` : ''}. Have Claude fix the code, not the test, and run \`npm test\` again.`;
     }
+    const missing = NEW_TESTS.filter((name) => !run.tests.some((t) => t.name === name && t.status === 'pass'));
+    if (missing.length) return `\`npm test\` ran no test named "${missing[0]}". Put \`${ORDERS_TEST}\` back as Sam wrote it, and run \`npm test\` again.`;
+    if (!run.passed) return '`npm test` fails. Run it in the shell tab, read the first failure, and have Claude fix the code, not the test.';
     return true;
   },
 };
@@ -120,20 +146,21 @@ export const migratedSamples = {
 // The workflow
 
 // The stub folders the check runs a script on, each with its files, and the
-// findings each file's agent reports, with the verdict a checking agent gives.
+// findings each file's agent reports, with the verdict a checking agent
+// gives. Neither folder is in the bakery's project.
 const STUB = {
   folders: {
-    lib: ['lib/fetch.js', 'lib/cache.js', 'lib/parse.js'],
-    scripts: ['scripts/build.js', 'scripts/deploy.js'],
+    payments: ['payments/card.js', 'payments/cash.js', 'payments/receipt.js'],
+    rota: ['rota/shifts.js', 'rota/export.js'],
   },
   findings: [
-    { id: 'L1', file: 'lib/fetch.js', line: 12, reason: 'the catch returns null and drops the network error', verdict: 'CONFIRMED' },
-    { id: 'L2', file: 'lib/fetch.js', line: 30, reason: 'the catch logs the timeout and throws it again', verdict: 'REFUTED' },
-    { id: 'L3', file: 'lib/cache.js', line: 8, reason: 'the catch around reading the cache file falls back to an empty cache', verdict: 'REFUTED' },
-    { id: 'L4', file: 'lib/parse.js', line: 41, reason: 'the empty catch block swallows the JSON parse error', verdict: 'CONFIRMED' },
-    { id: 'S1', file: 'scripts/build.js', line: 5, reason: 'the catch around the build step ignores the error and exits 0', verdict: 'CONFIRMED' },
-    { id: 'S2', file: 'scripts/deploy.js', line: 17, reason: 'the catch prints the upload error and exits 1', verdict: 'REFUTED' },
-    { id: 'S3', file: 'scripts/deploy.js', line: 22, reason: 'the catch wraps the error with the host name and rethrows it', verdict: 'REFUTED' },
+    { id: 'P1', file: 'payments/card.js', line: 12, reason: 'a card payment of 0 pence is taken', verdict: 'CONFIRMED' },
+    { id: 'P2', file: 'payments/card.js', line: 30, reason: 'an amount in pounds is taken as pence', verdict: 'REFUTED' },
+    { id: 'P3', file: 'payments/cash.js', line: 8, reason: 'a payment smaller than the total is accepted as paid', verdict: 'REFUTED' },
+    { id: 'P4', file: 'payments/receipt.js', line: 41, reason: 'a receipt is printed for an order that does not exist', verdict: 'CONFIRMED' },
+    { id: 'R1', file: 'rota/shifts.js', line: 5, reason: 'a shift on a Monday, when the shop is closed, is saved', verdict: 'CONFIRMED' },
+    { id: 'R2', file: 'rota/export.js', line: 17, reason: 'a shift that ends before it starts is exported', verdict: 'REFUTED' },
+    { id: 'R3', file: 'rota/export.js', line: 22, reason: 'a shift longer than 12 hours is exported', verdict: 'REFUTED' },
   ],
 };
 /** @typedef {typeof STUB.findings[number]} Finding */
@@ -191,26 +218,26 @@ function runProblem(p, text, folder) {
   const files = STUB.folders[/** @type {keyof typeof STUB.folders} */ (folder)];
   const finders = calls.filter((c) => c.kind === 'finder');
   if (!finders.length) {
-    if (calls.some((c) => c.kind === 'sweep')) return `${on}, ${p} has no agent look at one file on its own: one agent is handed the whole folder. Have Claude write the audit again with one agent per file (Your turn step 1), save it, and commit.`;
-    if (calls.some((c) => c.folders.includes(folder)) && !calls.some((c) => c.folders.some((d) => d !== folder))) return `${on}, ${p} lists the folder's files but no agent looks at one of them. Have Claude give each file an agent of its own (Your turn step 1), and commit.`;
+    if (calls.some((c) => c.kind === 'sweep')) return `${on}, ${p} has no agent review one file on its own: one agent is handed the whole folder. Have Claude write the review again with one agent per file (Your turn step 1), save it, and commit.`;
+    if (calls.some((c) => c.folders.includes(folder)) && !calls.some((c) => c.folders.some((d) => d !== folder))) return `${on}, ${p} lists the folder's files but no agent reviews one of them. Have Claude give each file an agent of its own (Your turn step 1), and commit.`;
     return `${given}, ${p} never asks about that folder's files, so it doesn't take its folder from \`args\`. Ask Claude to change the script so it reads the folder from \`args\` (Your turn step 2), run \`/reload-skills\`, and commit.`;
   }
   const skipped = files.filter((f) => !finders.some((c) => c.files.includes(f)));
-  if (skipped.length) return `${on}, no agent of ${p} looks at ${and(skipped.map(code))} on its own. The audit needs one agent per file in the folder: have Claude change the script so it starts one for each file the listing returns, and commit.`;
+  if (skipped.length) return `${on}, no agent of ${p} reviews ${and(skipped.map(code))} on its own. The review needs one agent per file in the folder: have Claude change the script so it starts one for each file the listing returns, and commit.`;
   const together = finders.find((c) => c.files.length > 1);
   if (together) return `${on}, one agent of ${p} is asked about ${and(together.files.map(code))} at once. Give each file its own agent, and commit.`;
   const findings = STUB.findings.filter((f) => files.includes(f.file));
   const checkers = calls.filter((c) => c.kind === 'checker');
-  if (!checkers.length) return `${on}, ${p} reports what its file agents found without a second agent checking any of it. Have Claude add a stage that gives each finding to a checking agent, and reports only the confirmed ones (Your turn step 1), and commit.`;
+  if (!checkers.length) return `${on}, ${p} reports what its file agents found without a second agent checking any of it, so a finding nobody confirmed reaches Sam. Have Claude add a stage that gives each finding to a checking agent and reports only the confirmed ones (Your turn step 1), and commit.`;
   const several = checkers.find((c) => c.findings.length > 1);
   if (several) return `${on}, one checking agent of ${p} gets ${several.findings.length} findings at once, such as a file agent's whole answer. Split each answer into its findings, one per line, and give each its own checking agent, and commit.`;
   const unchecked = findings.filter((f) => !checkers.some((c) => c.findings.includes(f.id)));
   if (unchecked.length) return `${on}, no checking agent of ${p} sees the finding \`${unchecked[0]?.file}:${unchecked[0]?.line}\`. Each finding needs its own checking agent, and commit.`;
   const fixer = calls.find((c) => (c.kind === 'finder' || c.kind === 'checker') && asksToFix(c.prompt));
-  if (fixer) return `${p} asks an agent to change code: "${fixer.prompt.split('\n')[0]?.slice(0, 120)}". The audit only reports, so no file changes when it runs. Have Claude take that out, and commit.`;
+  if (fixer) return `${p} asks an agent to change code: "${fixer.prompt.split('\n')[0]?.slice(0, 120)}". The review only reports, so no file changes when it runs. Have Claude take that out, and commit.`;
   const out = textOf(result);
   const refuted = findings.find((f) => f.verdict === 'REFUTED' && cited(out, f));
-  if (refuted) return `${on}, ${p} returns \`${refuted.file}:${refuted.line}\`, a finding its checking agent refuted. Return only the findings whose checking agent answered CONFIRMED, and commit.`;
+  if (refuted) return `${on}, ${p} reports \`${refuted.file}:${refuted.line}\`, a finding its checking agent refuted. Return only the findings whose checking agent answered CONFIRMED, and commit.`;
   const missing = findings.find((f) => f.verdict === 'CONFIRMED' && !cited(out, f));
   if (missing) return `${on}, ${p} leaves out \`${missing.file}:${missing.line}\`, a finding its checking agent confirmed. Return each confirmed finding with its file and line, and commit.`;
   return null;
@@ -231,10 +258,10 @@ function staticHint(p, result) {
     case 'args': {
       const why = result.declared
         ? `Line ${result.declared} of ${p} declares its own \`args\`, which hides the input Claude passes to the workflow.`
-        : `${p} never reads \`args\`, so it audits the folder it names itself.`;
+        : `${p} never reads \`args\`, so it reviews the folder it names itself.`;
       return `${why} Ask Claude to change the script so it takes the folder from \`args\` (Your turn step 2), run \`/reload-skills\`, and commit.`;
     }
-    default: return `${p} never calls \`agent()\`, so it starts no agent. Have Claude write the audit workflow again (Your turn step 1), save the run from \`/workflows\`, and commit.`;
+    default: return `${p} never calls \`agent()\`, so it starts no agent. Have Claude write the review workflow again (Your turn step 1), save the run from \`/workflows\`, and commit.`;
   }
 }
 
@@ -244,7 +271,7 @@ function uncommittedHint({ path, rule }) {
   return `${code(path)} isn't committed, and line ${rule.line} of ${code(rule.source)}, ${code(rule.pattern)}, ignores it. Run \`git add -f ${shell(path)}\` and commit it.`;
 }
 
-const SAVE = 'When the audit run finishes, run `/workflows`, select the run, press `s`, keep the project location and press `Enter` (Your turn step 2). Then commit the `.js` file it saves.';
+const SAVE = 'When the review run finishes, run `/workflows`, select the run, press `s`, keep the project location and press `Enter` (Your turn step 2). Then commit the `.js` file it saves.';
 
 // One committed script, judged: null when it passes, else its problem and
 // how far it got (a later stage is a script nearer to passing).
@@ -267,8 +294,8 @@ function judgeScript({ path, text, changed }) {
 }
 
 /** @type {Item} */
-export const auditWorkflow = {
-  text: 'a committed workflow takes its folder from `args`, has an agent look at each file and a second agent check each finding on its own, returns only the confirmed findings, and asks no agent to change a file',
+export const reviewWorkflow = {
+  text: 'a committed workflow takes its folder from `args`, has an agent review each file and a second agent check each finding on its own, reports only the confirmed findings, and asks no agent to change a file',
   check(repo) {
     const { scripts, misplaced, uncommitted } = findWorkflows(repo);
     /** @type {{ hint: string, rank: number } | null} */
@@ -290,35 +317,5 @@ export const auditWorkflow = {
   },
 };
 
-// The guide's Advanced capstone check reads a saved workflow the way the
-// guide's own a-3 check did: committed, a literal meta, and with options
-// `needArgs`, `needAgentCall` and `needCheck` (at least two `agent()` calls).
-/**
- * @param {{ needArgs?: boolean, needAgentCall?: boolean, needCheck?: boolean }} [options]
- * @returns {Item}
- */
-export function savedWorkflow(options = {}) {
-  const agentCalls = (/** @type {string} */ text) => {
-    const tokens = tokenize(text);
-    return tokens.filter((t, k) => t.type === 'name' && t.value === 'agent' && tokens[k + 1]?.value === '(' && !['.', '?.', 'function', 'async', 'const', 'let', 'var'].includes(tokens[k - 1]?.value ?? '')).length;
-  };
-  return {
-    text: 'a committed script in `.claude/workflows/` has a literal `export const meta`, with a `name` and a `description`, as its first statement',
-    check(repo) {
-      const { scripts, uncommitted } = findWorkflows(repo);
-      for (const s of scripts) {
-        const read = readWorkflow(s.text, options);
-        if (read.ok && (!options.needCheck || agentCalls(s.text) >= 2)) return true;
-      }
-      const s = scripts[0];
-      if (s) {
-        const read = readWorkflow(s.text, options);
-        return read.ok ? `${code(s.path)} calls \`agent()\` only once, so no second agent checks what the first one finds. Have Claude add a checking agent, and commit.` : staticHint(code(s.path), read);
-      }
-      return uncommitted[0] ? uncommittedHint(uncommitted[0]) : `There is no workflow script in \`.claude/workflows/\`. ${SAVE}`;
-    },
-  };
-}
-
 /** @type {Item[]} */
-export const items = [migratedSamples, auditWorkflow, testsPass, nothingUncommitted];
+export const items = [fixCommitted, reviewWorkflow, suitePasses];
