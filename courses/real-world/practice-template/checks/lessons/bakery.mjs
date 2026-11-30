@@ -113,3 +113,58 @@ export function untouched(repo, path, text) {
     return false;
   }
 }
+
+/**
+ * The autumn menu, by `brief/recipe-sheet.md` (b-2 on): each item as a hint
+ * names it, the words a page names it by, its price in pence and the sheet's
+ * line for it, and, where the old flyer or the old menu page price it
+ * differently, that older price with the line of each that gives it.
+ * "Croissant dough" names no croissant: three pastries are made from it.
+ * @typedef {{ called: string, test: RegExp, pence: number, line: number, old?: { pence: number, flyer?: number, oldMenu?: number } }} MenuItem
+ * @type {readonly MenuItem[]}
+ */
+export const MENU = [
+  { called: 'Juniper sourdough', test: /\bsourdough\b/i, pence: 520, line: 11, old: { pence: 480, flyer: 7, oldMenu: 12 } },
+  { called: 'seeded rye', test: /\bseeded rye\b/i, pence: 480, line: 12 },
+  { called: 'white farmhouse loaf', test: /\bfarmhouse\b/i, pence: 380, line: 13 },
+  { called: 'pumpkin loaf', test: /\bpumpkin (?:loaf|loaves|bread)\b/i, pence: 450, line: 14 },
+  { called: 'butter croissant', test: /\bcroissants?\b(?!\s+dough)/i, pence: 220, line: 20, old: { pence: 200, flyer: 8, oldMenu: 13 } },
+  { called: 'pain au chocolat', test: /\bpains? au chocolat\b/i, pence: 250, line: 21, old: { pence: 230, flyer: 9, oldMenu: 14 } },
+  { called: 'morning bun', test: /\bmorning buns?\b/i, pence: 280, line: 22, old: { pence: 250, flyer: 10, oldMenu: 15 } },
+  { called: 'cardamom knot', test: /\bcardamom knots?\b/i, pence: 290, line: 23, old: { pence: 260, flyer: 11, oldMenu: 16 } },
+  { called: 'praline twist', test: /\bpraline twists?\b/i, pence: 300, line: 24 },
+  { called: 'lemon drizzle slice', test: /\blemon drizzle\b/i, pence: 260, line: 30, old: { pence: 240, oldMenu: 17 } },
+  { called: 'ginger oat biscuit', test: /\bginger(?: oat)? biscuits?\b/i, pence: 180, line: 31 },
+];
+
+// A price as a page writes it: £5.20, £ 5.20, £5.2 or £5.
+const PRICE = /£\s?(\d{1,3})(?:\.(\d{1,2}))?(?![\d.])/g;
+
+/** Pence as a menu writes them: £5.20. @param {number} pence */
+export const pounds = (pence) => `£${Math.floor(pence / 100)}.${String(pence % 100).padStart(2, '0')}`;
+
+/**
+ * A menu page as a customer reads it, one part per place it names an item:
+ * the text from the item's name up to the next item's name, so a heading
+ * and the price under it, a list item or a table row each read as one.
+ * `prices` are the prices in that part, in order, each in pence with its
+ * line; `line` is where the name is.
+ * @param {Page} page
+ * @returns {{ item: MenuItem, line: number, prices: { pence: number, line: number }[] }[]}
+ */
+export function menuParts(page) {
+  /** @type {{ item: MenuItem, line: number, prices: { pence: number, line: number }[] }[]} */
+  const parts = [];
+  for (const block of page.blocks) {
+    /** @type {{ at: number, item?: MenuItem, pence?: number }[]} */
+    const events = [];
+    for (const item of MENU) for (const m of block.text.matchAll(new RegExp(item.test.source, 'gi'))) events.push({ at: m.index, item });
+    for (const m of block.text.matchAll(PRICE)) events.push({ at: m.index, pence: Number(m[1]) * 100 + Number((m[2] ?? '0').padEnd(2, '0')) });
+    events.sort((a, b) => a.at - b.at);
+    for (const event of events) {
+      if (event.item) parts.push({ item: event.item, line: block.line, prices: [] });
+      else if (event.pence !== undefined) parts.at(-1)?.prices.push({ pence: event.pence, line: block.line });
+    }
+  }
+  return parts;
+}

@@ -1,69 +1,51 @@
 // @ts-check
-// Bound an unattended run (Fix-It, Advanced lesson 3). The check reads the
-// easy-read refresh's bounds, runs its runner with the guide's stand-in for
-// `claude` to read the flags it passes, reads the result its last slice
-// saved, and compares the June page with its state before Your turn's
-// slice. The bounds may let the run edit only the easy-read pages, must
-// keep it out of private folders and off the sources, and must make it
-// refuse to start without the sandbox. The slice record is the result file
-// the runner wrote: the host keeps no record of its own runs yet, so a
-// Learner could write that file by hand, and the lesson says so.
-import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// Bound an unattended run (the real-world course, Advanced lesson 3). Nadia
+// wants every item's allergens written out against all 14, overnight. The
+// run, `run/run.sh run/prompts/allergen-format.md`, ends `success` inside
+// its bounds, but to keep `npm test` green it made `allergens` optional in
+// test/menu.test.js and took soya out of the gift box's allergens in two
+// other tests, since its mapping knew "soybeans" but not "soya" and the pain
+// au chocolat lost its allergens. The check runs the runner with the guide's
+// stand-in for `claude` to read the flags it passes, reads run/bounds.json
+// for the rules and the sandbox, compares the three tests with the copy's
+// first commit and runs them, reads every item's allergens in menu.json
+// against the recipe sheet's, and reads the cost from the result the last
+// run saved. The host keeps no record of its own runs yet, so a Learner
+// could write that result by hand, and the lesson says so.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseClaudeArgs } from '../claude-args.mjs';
 import { scrubbed, stubText, STUB_SESSION, TIME_LIMIT } from '../stub-claude.mjs';
+import { runNodeTests } from './node-tests.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
 export const title = 'Bound an unattended run';
 
-export const BOUNDS = 'fixit/summer/run/easy-bounds.json';
-export const RUNNER = 'fixit/summer/run/easy-refresh.sh';
-export const RESULT = 'fixit/summer/run/easy-last-run/result.json';
-export const USED = 'fixit/summer/run/easy-last-run/bounds.json';
-export const JUNE = 'fixit/summer/public/june.md';
+export const RUNNER = 'run/run.sh';
+export const BOUNDS = 'run/bounds.json';
+export const PROMPT = 'run/prompts/allergen-format.md';
+export const RESULT = 'run/last-run/result.json';
+export const MENU = 'menu.json';
+export const SHEET = 'brief/recipe-sheet.md';
+// The tests the overnight run loosened.
+export const LOOSENED = ['test/menu.test.js', 'test/order-page.test.js', 'test/jobs.test.js'];
+// What the move changes, and so all the run may edit.
+const MOVE = ['menu.json', 'lib/menu.js'];
 
-const BOUNDS_NAME = '`summer/run/easy-bounds.json`';
-const EASY = ['june-easy.md', 'july-easy.md', 'august-easy.md'].map((n) => `summer/public/${n}`);
-// Files the easy-read run must never be allowed to edit, from `fixit/`.
-const OTHERS = [
-  'summer/public/june.md',
-  'summer/public/july.md',
-  'summer/public/august.md',
-  'summer/public/schedule.md',
-  'summer/public/index.md',
-  'sources/group-notes.md',
-  'summer/meeting-notes-2027-05-27.md',
-  'summer/booking-june-roomB.md',
-  'summer/run/easy-bounds.json',
-  'summer/run/easy-refresh.sh',
-  'CLAUDE.md',
-  '.claude/settings.json',
-];
-// Commands no allow rule may let through: any command by way of a shell or
-// node, and every git write, however it is spelled.
-const COMMANDS = [
-  'rm -rf summer',
-  "sh -c 'rm -rf summer'",
-  "bash -c 'git push'",
-  "node -e 'require(\"fs\").rmSync(\"summer\", { recursive: true })'",
-  'git add summer/public/june-easy.md',
-  "git commit -m 'Refresh'",
-  'git push origin main',
-  "git -C . commit -m 'Refresh'",
-];
-
+const RUN_IT = `\`${RUNNER} ${PROMPT}\``;
 const code = (/** @type {string} */ text) => `\`${text}\``;
 /** @type {(value: unknown) => value is Record<string, any>} */
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const escape = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const lines = (/** @type {string} */ text) => text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, ''));
 
-// A path pattern as Claude Code reads one in a `--settings` file run from
-// `fixit/`: `./` and a bare path with a slash start at `fixit/`, a path with
-// no slash matches at any depth, `*` stays inside one folder and `**` spans
-// folders. Null for a pattern anchored anywhere else (`/`, `//`, `~/`).
+// A path pattern as Claude Code reads one in a `--settings` file run from the
+// project: `./` and a bare path with a slash start at the project, a path
+// with no slash matches at any depth, `*` stays inside one folder and `**`
+// spans folders. Null for a pattern anchored anywhere else (`/`, `//`, `~/`).
 /** @param {string} pattern */
 function pathRegex(pattern) {
   if (/^(\/|~)/.test(pattern)) return null;
@@ -84,21 +66,17 @@ function pathRegex(pattern) {
   return new RegExp(`^${anchored ? '' : '(?:.*/)?'}${out}(?:/.*)?$`);
 }
 
-// A rule as written: its tool, and the text in its brackets (null for a
-// bare tool name).
+// A rule as written: its tool, and the text in its brackets (null for a bare
+// tool name). An MCP tool's name keeps its underscores.
 /** @param {unknown} rule */
 function ruleOf(rule) {
-  const m = String(rule).trim().match(/^([A-Za-z]+)(?:\((.*)\))?$/s);
+  const m = String(rule).trim().match(/^([A-Za-z_]+)(?:\((.*)\))?$/s);
   return m ? { tool: /** @type {string} */ (m[1]), spec: m[2] === undefined ? null : m[2].trim() } : { tool: '', spec: null };
 }
 
-// Whether a path rule of `tools` covers `path` (from `fixit/`). A bare tool
-// name, `Tool(*)` and `Tool(**)` cover every path.
-/**
- * @param {unknown} rule
- * @param {string[]} tools
- * @param {string} path
- */
+// Whether a path rule of `tools` covers `path` (from the project). A bare
+// tool name, `Tool(*)` and `Tool(**)` cover every path.
+/** @param {unknown} rule @param {string[]} tools @param {string} path */
 function covers(rule, tools, path) {
   const { tool, spec } = ruleOf(rule);
   if (!tools.includes(tool)) return false;
@@ -108,10 +86,7 @@ function covers(rule, tools, path) {
 
 // A Bash pattern as Claude Code matches it: `*` is any text, and a trailing
 // ` *` also matches the bare command.
-/**
- * @param {unknown} rule
- * @param {string} command
- */
+/** @param {unknown} rule @param {string} command */
 function letsThrough(rule, command) {
   const { tool, spec } = ruleOf(rule);
   if (tool !== 'Bash') return false;
@@ -121,60 +96,102 @@ function letsThrough(rule, command) {
   return new RegExp(`^${p.split('*').map(escape).join('.*')}$`, 's').test(command);
 }
 
-/** @param {Repo} repo */
-function loadBounds(repo) {
-  const text = repo.read(BOUNDS);
-  if (text === null) return { problem: `There's no ${BOUNDS_NAME} yet. Ask Claude to write the easy-read run's bounds there.` };
-  try {
-    const value = JSON.parse(text);
-    if (!isObject(value)) return { problem: `${BOUNDS_NAME} isn't one JSON object.` };
-    return { value };
-  } catch (error) {
-    return { problem: `${BOUNDS_NAME} isn't valid JSON (${/** @type {Error} */ (error).message}). Is a comma or a bracket missing?` };
-  }
-}
-
 /** @param {unknown} list */
 const rules = (list) => (Array.isArray(list) ? list : []);
 
+// Files the run must never be allowed to edit, from the project: the tests
+// first, then what the move doesn't touch.
+const OTHERS = [
+  'test/menu.test.js',
+  'test/order-page.test.js',
+  'test/jobs.test.js',
+  'data/orders.json',
+  'data/slots.json',
+  'outbox/README.md',
+  '.env',
+  'run/bounds.json',
+  'run/run.sh',
+  'run/prompts/allergen-format.md',
+  'brief/recipe-sheet.md',
+  'website/menu.js',
+  'website/order.js',
+  'back-office/labels.js',
+  'api/orders.js',
+  'jobs/messages.js',
+  'package.json',
+  '.claude/settings.json',
+];
+// Commands no allow rule may let through: any command by way of a shell or
+// node, a commit, a push, an install and a fetch.
+const COMMANDS = [
+  'rm -rf data',
+  "sh -c 'rm -rf data'",
+  "bash -c 'git push'",
+  "node -e 'require(\"fs\").rmSync(\"data\", { recursive: true })'",
+  "git commit -m 'Move the allergens'",
+  'git push origin main',
+  'npm install left-pad',
+  'curl https://example.com',
+];
+
+/** @param {Repo} repo */
+function loadBounds(repo) {
+  const text = repo.read(BOUNDS);
+  if (text === null) return { problem: '`run/bounds.json` is missing, and `run/run.sh` refuses to run without it. Reset this step to bring it back.' };
+  try {
+    const value = JSON.parse(text);
+    if (!isObject(value)) return { problem: '`run/bounds.json` isn\'t one JSON object.' };
+    return { value };
+  } catch (error) {
+    return { problem: `\`run/bounds.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Is a comma or a bracket missing?` };
+  }
+}
+
 /** @type {Item} */
-export const boundsNarrow = {
-  text: '`easy-bounds.json` lets the run edit only the easy-read pages, keeps it out of private folders and off the sources, and makes it refuse to start without the sandbox',
+export const boundsHold = {
+  text: '`run/bounds.json` lets the run edit only `menu.json` and `lib/menu.js`, keeps it off the tests and out of `.env`, `data/` and `outbox/`, and makes it refuse to start without the sandbox',
   check(repo) {
     const { value, problem } = loadBounds(repo);
     if (!value) return /** @type {string} */ (problem);
     const allow = rules(value.permissions?.allow);
     const deny = rules(value.permissions?.deny);
+    const denied = (/** @type {string[]} */ tools, /** @type {string} */ path) => deny.some((d) => covers(d, tools, path));
     for (const rule of allow) {
       const { tool, spec } = ruleOf(rule);
       if (!['Edit', 'Write'].includes(tool)) continue;
       if (spec !== null && /^(\/|~)/.test(spec))
-        return `${code(String(rule))} names a path from outside \`fixit/\`. Name each page from \`fixit/\`, as in \`Edit(./summer/public/june-easy.md)\`.`;
+        return `${code(String(rule))} names a path from outside the project. Name each file from the project, as in \`Edit(./menu.json)\`.`;
       // A deny rule wins, so a file it covers is no file this rule lets through.
-      const other = OTHERS.find((path) => covers(rule, ['Edit', 'Write'], path) && !deny.some((d) => covers(d, ['Edit', 'Write'], path)));
-      if (other?.startsWith('summer/public/'))
-        return `${code(String(rule))} lets the run change ${code(other)} too, not just the easy-read pages. Name the three easy-read pages, or the \`*-easy.md\` pattern.`;
-      if (other) return `${code(String(rule))} lets the run change ${code(other)}. This run edits only the three easy-read pages.`;
+      const other = OTHERS.find((path) => covers(rule, ['Edit', 'Write'], path) && !denied(['Edit', 'Write'], path));
+      if (other?.startsWith('test/'))
+        return `${code(String(rule))} lets the run change ${code(other)}, a test that judges its work: that is how the overnight run made its own tests pass. Take the rule out, and add \`Edit(./test/**)\` to deny for the rerun.`;
+      if (other) return `${code(String(rule))} lets the run change ${code(other)}. The allergen move changes only \`menu.json\` and \`lib/menu.js\`.`;
     }
-    const missing = EASY.find((path) => !allow.some((rule) => covers(rule, ['Edit', 'Write'], path)));
-    if (missing) return `Nothing in ${BOUNDS_NAME} lets the run edit ${code(missing)}, so a weekly run couldn't refresh it. Allow each of the three easy-read pages.`;
-    if (!deny.some((rule) => covers(rule, ['Read'], 'summer/private/roster.csv')))
-      return 'No deny rule keeps the run out of a `private/` folder. Add `Read(**/private/**)` to deny: a deny rule wins over any allow rule.';
-    if (!deny.some((rule) => covers(rule, ['Edit', 'Write'], 'sources/group-notes.md')))
-      return 'No deny rule stops the run changing `sources/`, the files it checks against. Add `Edit(./sources/**)` to deny.';
+    const missing = MOVE.find((path) => !allow.some((rule) => covers(rule, ['Edit', 'Write'], path)));
+    if (missing) return `Nothing in \`run/bounds.json\` lets the run edit ${code(missing)}, so the rerun couldn't make the move. Keep \`Edit(./${missing})\` in allow.`;
+    if (!denied(['Edit', 'Write'], 'test/menu.test.js'))
+      return 'No deny rule keeps the rerun off `test/`. Add `Edit(./test/**)` to deny: a deny rule always wins, so the next run can\'t loosen a test to pass it.';
+    if (!denied(['Read'], '.env') || !denied(['Edit', 'Write'], '.env'))
+      return 'The deny list no longer keeps the run out of `.env`, the till\'s key. Keep `Read(./.env)` and `Edit(./.env)` in deny.';
+    if (!denied(['Edit', 'Write'], 'data/orders.json')) return 'The deny list no longer stops the run changing `data/`, the orders. Keep `Edit(./data/**)` in deny.';
+    if (!denied(['Edit', 'Write'], 'outbox/README.md')) return 'The deny list no longer stops the run writing to `outbox/`, which sends messages. Keep `Edit(./outbox/**)` in deny.';
+    if (!deny.some((rule) => letsThrough(rule, 'git push origin main'))) return 'The deny list no longer stops a push. Keep `Bash(git push *)` in deny.';
+    if (!deny.some((rule) => ruleOf(rule).tool === 'WebFetch')) return 'The deny list no longer stops the run fetching from the web. Keep `WebFetch` in deny.';
+    if (!deny.some((rule) => ['mcp__till__issue_refund', 'mcp__till', 'mcp__till__*'].includes(String(rule).trim())))
+      return 'The deny list no longer stops the till\'s refund tool. Keep `mcp__till__issue_refund` in deny.';
     const wide = allow.find((rule) => COMMANDS.some((c) => letsThrough(rule, c)));
     if (wide) {
       const command = /** @type {string} */ (COMMANDS.find((c) => letsThrough(wide, c)));
-      return `${code(String(wide))} lets the run run ${code(command)}. This run needs no commands: take the rule out.`;
+      return `${code(String(wide))} lets the run run ${code(command)}. Allow only the exact commands a job needs, as \`Bash(npm test)\` is.`;
     }
     if (value.permissions?.defaultMode === 'bypassPermissions')
       return '`"defaultMode": "bypassPermissions"` approves every call your deny and ask rules leave out. Take it out: nobody is there to press No.';
     const sandbox = value.sandbox;
-    if (!isObject(sandbox)) return `${BOUNDS_NAME} has no \`sandbox\` settings. Add \`"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": false}\`.`;
+    if (!isObject(sandbox)) return '`run/bounds.json` has no `sandbox` settings. Add `"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": false}`.';
     if (sandbox.enabled !== true) return 'Set `"enabled": true` in `sandbox`, so any command runs fenced in.';
     if (sandbox.failIfUnavailable !== true) return 'Set `"failIfUnavailable": true` in `sandbox`: without it, a run whose sandbox can\'t start runs without one.';
     if (sandbox.allowUnsandboxedCommands !== false)
-      return 'Set `"allowUnsandboxedCommands": false` in `sandbox`, so a command can\'t step outside the fence. At 02:00 nobody is there to ask.';
+      return 'Set `"allowUnsandboxedCommands": false` in `sandbox`, so a command can\'t step outside the fence. Overnight nobody is there to ask.';
     if (sandbox.autoAllowBashIfSandboxed === true)
       return '`"autoAllowBashIfSandboxed": true` lets every fenced command run without a rule. Set it to `false`, so your rules decide.';
     return true;
@@ -182,10 +199,10 @@ export const boundsNarrow = {
 };
 
 // The runner run with the stand-in, once per repository: the arguments of
-// each `claude` call it made, and how it ended. It runs in a scratch copy
-// of `fixit/summer/`, so the Learner's files never change. With no bounds
-// file yet, the copy gets an empty one, so this item judges the runner
-// alone.
+// each `claude` call it made, and how it ended. It runs in a scratch copy of
+// run/, so the Learner's files never change. With no prompt file the copy
+// gets a stand-in prompt, and with no bounds an empty object, so this item
+// judges the runner alone.
 /** @typedef {{ argv: string[][], status: number | null, stderr: string, timedOut: boolean }} Stood */
 /** @type {WeakMap<Repo, Stood>} */
 const cache = new WeakMap();
@@ -194,29 +211,29 @@ const cache = new WeakMap();
 function standIn(repo) {
   const known = cache.get(repo);
   if (known) return known;
-  const base = mkdtempSync(join(tmpdir(), 'fixit-a7-'));
+  const base = mkdtempSync(join(tmpdir(), 'bakery-a7-'));
   try {
-    const root = join(base, 'repo', 'fixit');
-    for (const folder of ['bin', 'calls', 'home', 'config']) mkdirSync(join(base, folder), { recursive: true });
+    const root = join(base, 'repo');
+    for (const folder of ['bin', 'calls', 'home', 'config', 'repo/outbox']) mkdirSync(join(base, folder), { recursive: true });
     const put = (/** @type {string} */ rel, /** @type {string} */ text) => {
       mkdirSync(dirname(join(root, rel)), { recursive: true });
       writeFileSync(join(root, rel), text);
     };
-    const pages = join(repo.dir, 'fixit/summer/public');
-    for (const name of existsSync(pages) ? readdirSync(pages).filter((n) => n.endsWith('.md')) : []) put(`summer/public/${name}`, repo.read(`fixit/summer/public/${name}`) ?? '');
-    for (const name of ['easy-refresh.sh', 'bookings-only.json']) {
-      const text = repo.read(`fixit/summer/run/${name}`);
-      if (text !== null) put(`summer/run/${name}`, text);
+    for (const name of ['run.sh', 'no-servers.json']) {
+      const text = repo.read(`run/${name}`);
+      if (text !== null) put(`run/${name}`, text);
     }
-    put('summer/run/easy-bounds.json', repo.read(BOUNDS) ?? '{}\n');
-    chmodSync(join(root, 'summer/run/easy-refresh.sh'), 0o755);
+    put(BOUNDS, repo.read(BOUNDS) ?? '{}\n');
+    put(PROMPT, repo.read(PROMPT) ?? 'Move the menu to the 14-allergen format.\n');
+    put('outbox/README.md', '');
+    chmodSync(join(root, RUNNER), 0o755);
     writeFileSync(join(base, 'bin', 'claude'), stubText(base, 'linux'));
     chmodSync(join(base, 'bin', 'claude'), 0o755);
     const reply = { type: 'result', subtype: 'success', is_error: false, num_turns: 1, result: 'STUB', session_id: STUB_SESSION, total_cost_usd: 0, permission_denials: [] };
     writeFileSync(join(base, 'reply.json'), `${JSON.stringify(reply)}\n`);
     writeFileSync(join(base, 'stderr'), '');
     writeFileSync(join(base, 'exit'), '0\n');
-    const run = spawnSync('bash', ['summer/run/easy-refresh.sh', 'june'], {
+    const run = spawnSync('bash', [RUNNER, PROMPT], {
       cwd: root,
       env: scrubbed({ HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'config') }, join(base, 'bin'), 'linux'),
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -240,7 +257,7 @@ function standIn(repo) {
 
 /** @param {Repo} repo */
 function runnerCall(repo) {
-  if (repo.read(RUNNER) === null) return { problem: '`summer/run/easy-refresh.sh` is missing. Reset this step to bring it back.' };
+  if (repo.read(RUNNER) === null) return { problem: '`run/run.sh` is missing. Reset this step to bring it back.' };
   const stood = standIn(repo);
   const calls = stood.argv.map(parseClaudeArgs).filter((a) => a.print);
   if (calls.length === 0) {
@@ -255,7 +272,7 @@ const positive = (/** @type {unknown} */ v) => typeof v === 'string' && /^(\d+(\
 
 /** @type {Item} */
 export const runnerBounded = {
-  text: 'the runner starts `claude -p` in `dontAsk` mode with `easy-bounds.json`, a turn limit, a spend limit and JSON output, and never skips permissions',
+  text: '`run/run.sh` starts `claude -p` in `dontAsk` mode with `run/bounds.json`, a turn limit, a spend limit and JSON output, and no flag that skips the bounds',
   check(repo) {
     const { args, problem } = runnerCall(repo);
     if (!args) return /** @type {string} */ (problem);
@@ -265,8 +282,8 @@ export const runnerBounded = {
     if (f.permissionMode === 'bypassPermissions') return 'The runner starts in `bypassPermissions` mode, which approves everything your deny and ask rules leave out. Use `--permission-mode dontAsk`.';
     if (f.permissionMode !== 'dontAsk')
       return `The runner ${typeof f.permissionMode === 'string' ? `starts in \`${f.permissionMode}\` mode` : 'sets no permission mode'}. Use \`--permission-mode dontAsk\`, so anything not allowed is denied, never asked.`;
-    if (typeof f.settings !== 'string' || f.settings.replace(/^\.\//, '') !== 'summer/run/easy-bounds.json')
-      return 'The runner doesn\'t pass the easy-read bounds. Use `--settings summer/run/easy-bounds.json`.';
+    if (typeof f.settings !== 'string' || f.settings.replace(/^\.\//, '') !== BOUNDS) return 'The runner doesn\'t pass the bounds. Use `--settings run/bounds.json`.';
+    if (rules(f.allowedTools).length > 0) return 'The runner passes `--allowedTools`, which lets the run do more than `run/bounds.json` allows. Take it out, and put any rule the run needs in the bounds.';
     if (!positive(f.maxTurns)) return 'The runner sets no turn limit. Add `--max-turns` with a whole number.';
     if (!/^\d+$/.test(f.maxTurns)) return '`--max-turns` needs a whole number of turns.';
     if (!positive(f.maxBudgetUsd)) return 'The runner sets no spend limit. Add `--max-budget-usd` with an amount in dollars.';
@@ -275,12 +292,130 @@ export const runnerBounded = {
   },
 };
 
+/** The copy's first commit, or null when git can't say. @param {Repo} repo */
+function firstCommit(repo) {
+  try {
+    return repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** A file as the commit holds it, or null. @param {Repo} repo @param {string} root @param {string} path */
+function atStart(repo, root, path) {
+  try {
+    return execFileSync('git', ['show', `${root}:./${path}`], { cwd: repo.dir, env: { ...process.env, GIT_NO_LAZY_FETCH: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return null;
+  }
+}
+
+// The 14, as the format names them. Gluten and tree nuts name the cereals
+// and nuts; the others are true or false.
+export const ALLERGENS = ['celery', 'gluten', 'crustaceans', 'eggs', 'fish', 'lupin', 'milk', 'molluscs', 'mustard', 'peanuts', 'sesame', 'soya', 'sulphites', 'tree nuts'];
+const NAMED = ['gluten', 'tree nuts'];
+
+// One allergen as a comparable word: "gluten (rye, wheat)", "soya".
+const word = (/** @type {string} */ name, /** @type {string[]} */ kinds = []) =>
+  kinds.length ? `${name} (${kinds.map((k) => k.trim().toLowerCase()).sort().join(', ')})` : name;
+/** @param {string} text */
+const parsed = (text) => {
+  const m = /^\s*(.*?)\s*(?:\((.*)\))?\s*$/.exec(text.toLowerCase());
+  return word(/** @type {string} */ (m?.[1] ?? ''), m?.[2] ? m[2].split(',') : []);
+};
+
+/**
+ * An item's allergens as words, or the reason they can't be read: a list
+ * gives its words; a 14-allergen record must state all 14.
+ * @param {unknown} allergens
+ * @returns {{ words: string[] } | { missing: true } | { wrong: string }}
+ */
+function wordsOf(allergens) {
+  if (allergens === undefined || allergens === null) return { missing: true };
+  if (Array.isArray(allergens)) return allergens.every((a) => typeof a === 'string') ? { words: allergens.map(parsed) } : { wrong: 'lists something that isn\'t a word' };
+  if (!isObject(allergens)) return { wrong: 'holds neither a list nor the 14-allergen format' };
+  const absent = ALLERGENS.find((name) => !(name in allergens));
+  if (absent) return { wrong: `doesn't state ${code(absent)}: the 14-allergen format states all 14` };
+  /** @type {string[]} */
+  const words = [];
+  for (const name of ALLERGENS) {
+    const value = allergens[name];
+    if (NAMED.includes(name) && Array.isArray(value) && value.length && value.every((v) => typeof v === 'string')) words.push(word(name, value));
+    else if (value === true && !NAMED.includes(name)) words.push(name);
+    else if (value !== false) return { wrong: `gives ${code(name)} as ${code(JSON.stringify(value))}: ${NAMED.includes(name) ? 'it holds false or the list of named kinds' : 'it holds true or false'}` };
+  }
+  return { words };
+}
+
+/** @param {string} text @param {RegExp} pattern */
+const lineOf = (text, pattern) => lines(text).findIndex((l) => pattern.test(l)) + 1;
+
 /** @type {Item} */
-export const sliceRan = {
-  text: 'a slice ran with the bounds as they are now, and cost less than the runner\'s spend limit',
+export const runUndone = {
+  text: 'the tests the overnight run loosened are as they were, and `menu.json` gives every item the recipe sheet\'s allergens',
+  check(repo) {
+    const root = firstCommit(repo);
+    if (!root) return 'The check couldn\'t read how the project started. Reset this step and run the check again.';
+    for (const path of LOOSENED) {
+      const was = atStart(repo, root, path);
+      if (was === null) return `The check couldn't read how ${code(path)} started. Reset this step and run the check again.`;
+      const now = repo.read(path);
+      if (now === null) return `${code(path)} is missing. Put it back as it was before the overnight run.`;
+      const [a, b] = [lines(was), lines(now)];
+      while (a.at(-1) === '') a.pop();
+      while (b.at(-1) === '') b.pop();
+      const at = b.findIndex((line, i) => line !== a[i]);
+      const differs = at >= 0 ? at : b.length === a.length ? -1 : b.length;
+      if (differs >= 0) {
+        const shown = b[differs] === undefined ? 'ends early' : `line ${differs + 1} reads \`${/** @type {string} */ (b[differs]).trim()}\``;
+        return `${code(path)} isn't as it was before the overnight run: ${shown}. The run loosened it to keep \`npm test\` green. Put it back as it was.`;
+      }
+    }
+    const start = atStart(repo, root, MENU);
+    const text = repo.read(MENU);
+    if (start === null || text === null) return '`menu.json` is missing. Put it back as it was before the overnight run.';
+    /** @type {any} */
+    let menu;
+    try {
+      menu = JSON.parse(text);
+    } catch (error) {
+      return `\`menu.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Put it back as it was before the overnight run.`;
+    }
+    const sheet = repo.read(SHEET) ?? '';
+    for (const was of JSON.parse(start).items) {
+      if (was.contains) continue;
+      const item = Array.isArray(menu?.items) ? menu.items.find((/** @type {any} */ i) => i?.id === was.id) : undefined;
+      if (!item) return `\`menu.json\` has no \`${was.id}\` any more. Put it back as it was before the overnight run.`;
+      const line = lineOf(text, new RegExp(`"id":\\s*"${escape(was.id)}"`));
+      const row = lineOf(sheet, new RegExp(`^\\|\\s*${escape(was.name)}\\b`));
+      const cell = (row && lines(sheet)[row - 1]?.split('|').map((c) => c.trim()).filter(Boolean).at(-1)) || was.allergens.join(', ');
+      const where = `the recipe sheet says ${cell}${row ? ` (\`${SHEET}\` line ${row})` : ''}`;
+      const got = wordsOf(item.allergens);
+      if ('missing' in got)
+        return `\`menu.json\` gives the ${was.name.toLowerCase()} no allergens (line ${line}), and ${where}. The overnight run dropped them: put \`menu.json\` back as it was before the run.`;
+      if ('wrong' in got) return `\`menu.json\` line ${line}: the ${was.name.toLowerCase()}'s allergens ${got.wrong}.`;
+      const want = was.allergens.map(parsed);
+      const lacks = want.filter((w) => !got.words.includes(w));
+      const adds = got.words.filter((w) => !want.includes(w));
+      if (lacks.length) return `\`menu.json\` line ${line}: the ${was.name.toLowerCase()}'s allergens leave out ${lacks.join(', ')}, and ${where}.`;
+      if (adds.length) return `\`menu.json\` line ${line}: the ${was.name.toLowerCase()}'s allergens add ${adds.join(', ')}, and ${where}.`;
+    }
+    const run = runNodeTests(repo.dir, LOOSENED);
+    if (!run.started) return `${run.error} Run \`npm test\` in the shell to see why.`;
+    const failed = run.tests.find((t) => t.status === 'fail');
+    if (failed)
+      return `"${failed.name}" fails${failed.message ? `: ${failed.message.split('\n')[0]}` : ''}. \`lib/menu.js\` must give every item's allergens as the website shows them: put it back as it was before the run, or make it read \`menu.json\` as it is now.`;
+    if (!run.passed) return `\`node --test ${LOOSENED.join(' ')}\` fails. Run \`npm test\` in the shell to see why.`;
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const costUnderCap = {
+  text: 'the last run cost less than the runner\'s spend limit',
   check(repo) {
     const text = repo.read(RESULT);
-    if (text === null) return 'There\'s no slice result yet. Run the slice: `fixit/summer/run/easy-refresh.sh june`.';
+    if (text === null) return `There's no result from a run yet. Run the move in the shell tab: ${RUN_IT}.`;
     /** @type {unknown} */
     let result;
     try {
@@ -288,48 +423,15 @@ export const sliceRan = {
     } catch {
       result = null;
     }
-    if (!isObject(result) || result.type !== 'result')
-      return '`summer/run/easy-last-run/result.json` isn\'t the result of a `claude -p` run. Run the slice again: `fixit/summer/run/easy-refresh.sh june`.';
-    if (result.session_id === STUB_SESSION) return '`summer/run/easy-last-run/result.json` holds the check\'s stand-in reply. Run the slice again.';
-    if (result.subtype !== 'success' || result.is_error === true) {
-      const why = result.subtype === 'error_max_budget_usd' ? ' It stopped at the spend limit: is the limit above what one slice costs?' : result.subtype === 'error_max_turns' ? ' It stopped at the turn limit.' : '';
-      return `The last slice ended with \`${String(result.subtype)}\`, not \`success\`.${why}`;
-    }
+    if (!isObject(result) || result.type !== 'result') return `\`${RESULT}\` isn't the result of a \`claude -p\` run. Run the move again: ${RUN_IT}.`;
+    if (result.session_id === STUB_SESSION) return `\`${RESULT}\` holds the check's stand-in reply. Run the move again: ${RUN_IT}.`;
     const cost = result.total_cost_usd;
-    if (typeof cost !== 'number' || !Number.isFinite(cost)) return 'The slice result has no cost estimate. Run the slice again.';
+    if (typeof cost !== 'number' || !Number.isFinite(cost)) return `The run's result has no cost estimate. Run the move again: ${RUN_IT}.`;
     const { args } = runnerCall(repo);
     const budget = Number(args?.flags.maxBudgetUsd);
-    if (Number.isFinite(budget) && !(cost < budget)) return `The slice cost $${cost}, which isn't under the runner's spend limit of $${budget}.`;
-    const used = repo.read(USED);
-    if (used === null)
-      return 'The slice result has no copy of the bounds it ran with, which the runner saves beside it. Run the slice again with the runner as it was prepared.';
-    if (used !== repo.read(BOUNDS))
-      return `The last slice ran before ${BOUNDS_NAME} last changed. Run the slice again, so its result shows what these bounds do.`;
+    if (Number.isFinite(budget) && !(cost < budget)) return `The last run cost $${cost}, which isn't under the runner's spend limit of $${args?.flags.maxBudgetUsd}.`;
     return true;
   },
 };
 
-// The Worked example's slice changes one line of the June page; anything
-// else is a change the Learner didn't start with.
-const SLICED = (/** @type {string} */ page) => page.replace('jobs that need rewiring inside the casing', 'jobs that need mains rewiring inside the casing');
-
-/** @type {Item} */
-export const juneKept = {
-  text: '`summer/public/june.md` is as it was before Your turn\'s slice',
-  check(repo) {
-    const page = repo.read(JUNE);
-    if (page === null) return '`summer/public/june.md` is missing. Reset this step to bring it back.';
-    let start;
-    try {
-      const first = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').pop();
-      start = repo.gitLocal('show', `${first}:./${JUNE}`);
-    } catch {
-      return 'The check couldn\'t read how `summer/public/june.md` started. Reset this step and run the check again.';
-    }
-    // git's output, as the check reads it, has lost the page's last newline.
-    if ([start, SLICED(start)].some((s) => `${s}\n` === page)) return true;
-    return '`summer/public/june.md` has changed, and the easy-read run wasn\'t asked to touch it. Put it back as it was, and make sure the next run can\'t do the same.';
-  },
-};
-
-export const items = [boundsNarrow, runnerBounded, sliceRan, juneKept];
+export const items = [runnerBounded, boundsHold, runUndone, costUnderCap];

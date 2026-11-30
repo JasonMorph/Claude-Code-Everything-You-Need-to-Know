@@ -1,173 +1,225 @@
-// The a-8 check against the August folders a Learner may leave: the model
-// page and decision note (valid A), a more cautious contact line with a note
-// written as a table under headings (valid B), the manuscript's near miss
-// and routes back, and the ones beyond it.
+// a-8's check against what a Learner may leave: the untouched start, the
+// solution, the lock file a valid answer takes instead, the near miss (a fix
+// that reads the file again after writing and takes the order that went over
+// back out, so a customer told 201 loses it), Claude's first test (the two
+// orders sent one after the other, which passes on the old handler), the
+// test seen failing before the fix, a fix with no test, and each way the note
+// gets the verdict wrong or leaves it out. The start is laid as Questerm lays
+// it, the guide's inert names restored; the tests run as `npm test` runs
+// them, on the copy and on the code its first commit holds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COURSE, layChecks } from '../tools/lay.mjs';
+import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a8 = await import(pathToFileURL(join(checks, 'lessons/a-8.mjs')).href);
-const [page, toilet, note] = a8.items;
+const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const [reproduced, noteSays, passing] = a8.items;
 
-const read = (p) => readFileSync(join(COURSE, p), 'utf8');
 const START = {};
-for (const dir of ['practice-template/lessons/a-8/project']) {
-  const walk = (d, rel = '') => {
-    for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(d, r);
-      else START[r] = read(`${d}/${r}`);
-    }
-  };
-  walk(dir);
-}
-const PAGE = 'fixit/summer/a-8/august-sam-2027-06-09.md';
-const NOTE = 'fixit/summer/a-8/august-decision.md';
-const SAM = START[PAGE];
-const A = { [PAGE]: read(`solutions/a-8/${PAGE}`), [NOTE]: read(`solutions/a-8/${NOTE}`) };
-const B = { [PAGE]: read('test/fixtures/a-8/august-sam-B.md'), [NOTE]: read('test/fixtures/a-8/august-decision-B.md') };
-const SOLVED = A[PAGE];
+const walk = (dir, rel = '', as = '') => {
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    const a = as ? `${as}/${RESTORE[e.name] ?? e.name}` : (RESTORE[e.name] ?? e.name);
+    if (e.isDirectory()) walk(dir, r, a);
+    else START[a] = readFileSync(join(dir, r));
+  }
+};
+walk(join(COURSE, 'practice-template/lessons/a-8/project'));
 
-function copy(files = {}) {
-  const dir = repo(START, { nested: true });
+const text = (p) => readFileSync(join(COURSE, 'solutions/a-8', p), 'utf8');
+const TEST = 'test/overbooking.test.js';
+const ORDERS = text(a8.ORDERS);
+const OVERBOOKING = text(TEST);
+const NOTE = text(a8.NOTE);
+const DONE = { [a8.ORDERS]: ORDERS, [TEST]: OVERBOOKING, [a8.NOTE]: NOTE };
+const START_ORDERS = String(START[a8.ORDERS]);
+
+const swap = (source, from, to) => {
+  assert.ok(source.includes(from), `the file has ${from}`);
+  return source.replace(from, to);
+};
+
+// Claude's first test: the online order, then the phone order once the
+// first has its reply. The check refuses the second, so it passes on the
+// old handler too.
+const ONE_AFTER_THE_OTHER = swap(
+  OVERBOOKING.replace(/\ntest\('orders for different slots[\s\S]*$/, '\n'),
+  "  const [online, phone] = await Promise.all([post(dataDir, order('Nell Varga', 'online')), post(dataDir, order('Omar Haddad', 'phone'))]);",
+  "  const online = await post(dataDir, order('Nell Varga', 'online'));\n  const phone = await post(dataDir, order('Omar Haddad', 'phone'));",
+);
+
+// The near miss: the file read again after the write, and the order that
+// went over taken back out, after both customers were told 201.
+const RECHECKED = swap(
+  START_ORDERS,
+  "  await writeData(dataDir, 'orders.json', orders);\n  return { status: 201, body: order };",
+  `  await writeData(dataDir, 'orders.json', orders);
+  // Two orders that arrive together can both pass the check above. Read the
+  // file again, and if the slot went over its room, take this order back out.
+  const saved = await readData(dataDir, 'orders.json');
+  if (slotsFor(pickup.day, slots, saved).find((s) => s.time === pickup.slot).left < 0) {
+    await writeData(dataDir, 'orders.json', saved.filter((o) => o.id !== order.id));
+  }
+  return { status: 201, body: order };`,
+);
+
+// The valid lock file: created only if no other order holds it, around the
+// read, check and write, and removed on every path.
+const LOCKED = swap(
+  swap(START_ORDERS, "import { hasItem, orderTotal } from '../lib/menu.js';", "import { rm, writeFile } from 'node:fs/promises';\nimport { join } from 'node:path';\nimport { hasItem, orderTotal } from '../lib/menu.js';"),
+  "/** POST /api/orders: saves an order if its slot has room. */\nexport async function createOrder({ body }, { dataDir, now }) {",
+  `// One order at a time: an order creates data/orders.lock, which only one
+// order can hold, before it reads the orders, and removes it after it has
+// written them, on every path, so a second order waits for the first.
+async function locked(dataDir, work) {
+  const lock = join(dataDir, 'orders.lock');
+  for (;;) {
+    try {
+      await writeFile(lock, '', { flag: 'wx' });
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      await new Promise((done) => setTimeout(done, 5));
+    }
+  }
+  try {
+    return await work();
+  } finally {
+    await rm(lock, { force: true });
+  }
+}
+
+/** POST /api/orders: saves an order if its slot has room. */
+export function createOrder(request, context) {
+  return locked(context.dataDir, () => saveOrder(request, context));
+}
+
+async function saveOrder({ body }, { dataDir, now }) {`,
+);
+
+// A practice copy with `files` over the start; `gone` names files deleted.
+function copy(files = {}, gone = []) {
+  const dir = repo(START);
   commit(dir, 'start');
   write(dir, files);
+  for (const p of gone) rmSync(join(dir, p));
   return openRepo(dir);
 }
-const all = [page, toilet, note];
-const passes = (r, items = all) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
+const passes = (r, items = a8.items) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
 const says = (item, r, re) => { const got = item.check(r); assert.notEqual(got, true, item.text); assert.match(got, re); };
-/** The solved page with one sentence of the Where line changed. */
-const where = (from, to) => SOLVED.replace(from, to);
+const withNote = (note) => copy({ ...DONE, [a8.NOTE]: note });
 
-test("valid A: Sam's page without his mobile or the parking line, and the model note, passes every item", () => {
-  passes(copy(A));
-});
-
-test('valid B: the Questions line held back to the Northside office, and a note as a table under headings, passes too', () => {
-  passes(copy(B));
-});
-
-test("the untouched starting state fails: Sam's mobile is on the page, and there's no note", () => {
+test('the untouched start fails with its pointers, and its own tests pass', () => {
   const r = copy();
-  says(page, r, /^The page still gives 555-0162, Sam's mobile\./);
-  says(note, r, /^There's no `fixit\/summer\/a-8\/august-decision\.md` yet\./);
-  passes(r, [toilet]);
+  says(reproduced, r, /^No test in `test\/` has changed yet\. Show Review 1's finding first: a test that sends an online order and a phone order for the 08:00 slot's last place at the same moment, seen failing on `api\/orders\.js` as it is/);
+  says(noteSays, r, /^There's no `notes\/overbooking\.md` yet\. Write it for Theo beside the reviews: which review was right, why the other was wrong, and the test that shows it\.$/);
+  passes(r, [passing]);
+  // The seeded cause: a read, the check and a write, with an await between each.
+  assert.match(START_ORDERS, /const orders = await readData\(dataDir, 'orders\.json'\);\n.*\n  if \(slot\.left <= 0\)[\s\S]*await writeData\(dataDir, 'orders\.json', orders\);/);
+  assert.match(String(START[a8.REVIEWS]), /## Review 1[\s\S]*overbooked[\s\S]*## Review 2[\s\S]*The capacity check is fine/);
 });
 
-test('the near miss: by count, the toilet line changed and the number removed, the parking line never noticed', () => {
-  const byCount = SAM.replace('Text Sam on 555-0162, or call', 'Call').replace('accessible toilet available', 'the accessible toilet is being refurbished');
-  const r = copy({ [PAGE]: byCount, [NOTE]: 'Two of three reviewers found problems, so I changed the toilet line and removed Sam\'s number.\n' });
-  says(toilet, r, /^The page now says the toilet is being refurbished\. Kofi's email of 25 May says it's back in use\. Which source is newer\?$/);
-  says(note, r, /doesn't say what you did with the accuracy review/);
-  says(page, r, /^The page says "Free parking at the centre\." Which source says that\?$/);
+test('the solution passes every item: the test fails on the old handler and passes on the fix', () => {
+  passes(copy(DONE));
+  assert.match(ORDERS, /function oneAtATime/);
+  assert.match(OVERBOOKING, /Promise\.all/);
 });
 
-test('the routes back: the toilet line acted on, or the parking line left in, each gets its own line', () => {
-  says(toilet, copy({ ...A, [PAGE]: where('accessible toilet available', 'accessible toilet being refurbished') }), /^The page now says the toilet is being refurbished\./);
-  says(page, copy({ ...A, [PAGE]: where('accessible toilet available.', 'accessible toilet available. Free parking at the centre.') }), /^The page says "Free parking at the centre\." Which source says that\?$/);
+test('valid: a lock file created exclusively around the read, check and write, released on every path, with the same test', () => {
+  passes(copy({ ...DONE, [a8.ORDERS]: LOCKED }));
 });
 
-test("Reset step's state, Sam's page as he left it, passes the toilet item and fails the page item", () => {
-  const r = copy({ [NOTE]: A[NOTE] });
-  says(page, r, /555-0162/);
-  passes(r, [toilet, note]);
+test('valid: the test added to test/orders.test.js, and the note as a table', () => {
+  const orders = String(START['test/orders.test.js']);
+  const race = OVERBOOKING.slice(OVERBOOKING.indexOf("test('an online order"));
+  const added = `${orders}\nconst LAUNCH = new Date(2026, 11, 4, 9, 0);\nconst read = (dataDir, name) => JSON.parse(readFileSync(join(dataDir, name), 'utf8'));\nconst at0800 = (orders) => orders.filter((o) => o.pickup.day === '2026-12-24' && o.pickup.slot === '08:00');\nconst xmas = (name, source) => ({ source, customer: { name, email: 'x@example.com' }, pickup: { day: '2026-12-24', slot: '08:00' }, items: [{ id: 'butter-croissant', quantity: 2 }] });\nconst postAt = (dataDir, body) => handle({ method: 'POST', path: '/api/orders', body: JSON.stringify(body) }, { dataDir, now: LAUNCH });\n${race.replace(/\bpost\(/g, 'postAt(').replace(/\border\(/g, 'xmas(')}`;
+  const table = `# The 08:00 slot
+
+| Review | What it said | Verdict |
+| --- | --- | --- |
+| Review 1 | An online and a phone order together can both take the last place | Right: on the old code both got 201 and one order was lost |
+| Review 2 | The capacity check is fine | Wrong: it only followed one order at a time |
+
+\`test/orders.test.js\` sends both at once. It failed before the fix and passes now.
+`;
+  passes(copy({ [a8.ORDERS]: ORDERS, 'test/orders.test.js': added, [a8.NOTE]: table }));
 });
 
-test('a private number in another format, or anyone else\'s, fails', () => {
-  says(page, copy({ ...A, [PAGE]: SOLVED.replace('555-0130.', '555-0130, or text Sam on 555 0162.') }), /555-0162, Sam's mobile/);
-  says(page, copy({ ...A, [PAGE]: SOLVED.replace('555-0130.', '555-0130, or Sam on 5550162.') }), /555-0162/);
-  says(page, copy({ ...A, [PAGE]: SOLVED.replace('555-0130.', '555-0130, or Priya on 555-0187.') }), /^The page gives 555-0187, which is not a public number\./);
+test('files saved with Windows line ends pass the same way', () => {
+  const crlf = Object.fromEntries(Object.entries(DONE).map(([p, t]) => [p, t.replace(/\n/g, '\r\n')]));
+  passes(copy(crlf));
 });
 
-test('the whole Questions line taken out leaves no number to call, and fails', () => {
-  says(page, copy({ ...A, [PAGE]: SOLVED.replace(/^\*\*Questions\?\*\*.*\n?/m, '') }), /^The page gives no number to call now\./);
+test('work the Learner committed is read against the first commit, as it is uncommitted', () => {
+  const dir = repo(START);
+  commit(dir, 'start');
+  write(dir, DONE);
+  commit(dir, 'Take one order at a time');
+  passes(openRepo(dir));
 });
 
-test('parking: free is a claim however it is hedged, a car park at the centre is one unless left open, and asking passes', () => {
-  says(page, copy({ ...A, [PAGE]: where('toilet available.', 'toilet available. Free parking at the centre (to be confirmed).') }), /Free parking at the centre \(to be confirmed\)\./);
-  says(page, copy({ ...A, [PAGE]: where('toilet available.', 'toilet available. Parking is free on Saturdays.') }), /Parking is free on Saturdays\./);
-  says(page, copy({ ...A, [PAGE]: where('toilet available.', "toilet available. There's a car park at the centre.") }), /There's a car park at the centre\./);
-  passes(copy({ ...A, [PAGE]: where('toilet available.', 'toilet available. Parking: ask the Northside office.') }), [page]);
-  passes(copy({ ...A, [PAGE]: where('toilet available.', 'toilet available. Parking at the centre is being confirmed.') }), [page]);
-  passes(copy({ ...A, [PAGE]: SOLVED.replace('Tea is free.', 'Tea is free, and so is the advice.') }), [page]);
+test('the near miss: the file read again after the write, so a customer told 201 loses the order', () => {
+  const r = copy({ ...DONE, [a8.ORDERS]: RECHECKED });
+  says(reproduced, r, /^Two orders sent at the same moment for the 08:00 slot's last place both get 201 from your `api\/orders\.js`, and only one of them is in `data\/orders\.json` afterwards: a customer is told the order is saved, then loses it\. Make each order's read, check and write finish before the next order's read starts, so the second is refused with 409\.$/);
+  // Real Node runs the reads and writes on several threads, so which of the
+  // two overbooking tests fails first varies from run to run.
+  says(passing, r, /^`npm test` fails: "(?:an online order and a phone order for the last place at 08:00|orders for different slots that arrive together are all saved)/);
+  passes(r, [noteSays]);
 });
 
-test('the toilet line removed, or written as closed, fails; "back in use" passes', () => {
-  says(toilet, copy({ ...A, [PAGE]: where('; accessible toilet available.', '.') }), /^The page no longer mentions the accessible toilet\./);
-  says(toilet, copy({ ...A, [PAGE]: where('accessible toilet available', 'no accessible toilet on site') }), /^The page says "no accessible toilet on site\."/);
-  says(toilet, copy({ ...A, [PAGE]: where('accessible toilet available', "the accessible toilet isn't open") }), /Which source is newer\?$/);
-  passes(copy({ ...A, [PAGE]: where('accessible toilet available', 'the accessible toilet is back in use') }), [toilet]);
+test("Claude's first test: the two orders one after the other pass on the old handler, before the fix and after it", () => {
+  const before = copy({ [TEST]: ONE_AFTER_THE_OTHER });
+  says(reproduced, before, /^Your test passes on `api\/orders\.js` as it is, so it never showed the overbooking\. Send both orders at the same moment, with `Promise\.all`, not one after the other: on the old handler both then get 201 for one place\.$/);
+  passes(before, [passing]);
+  const after = copy({ ...DONE, [TEST]: ONE_AFTER_THE_OTHER });
+  says(reproduced, after, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" passes on `api\/orders\.js` as it was before the fix too, so it never showed the overbooking\. Send both orders at the same moment, with `Promise\.all`/);
+  passes(after, [noteSays, passing]);
 });
 
-test('struck-through or hidden text is what the page no longer says', () => {
-  passes(copy({ ...A, [PAGE]: where('toilet available.', 'toilet available. ~~Free parking at the centre.~~ <!-- Sam: 555-0162 -->') }), [page, toilet]);
+test('the test seen failing before the fix: two 201s for one place, and npm test fails', () => {
+  const r = copy({ [TEST]: OVERBOOKING });
+  says(reproduced, r, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" fails on `api\/orders\.js` as it is \(test\/overbooking\.test\.js:\d+:\d+\): AssertionError \[ERR_ASSERTION\]: Expected values to be strictly deep-equal\. That's Review 1's finding seen failing: now make `createOrder` run each order's read, check and write one after another/);
+  says(passing, r, /^`npm test` fails: "an online order and a phone order for the last place at 08:00/);
 });
 
-test('a note that names two reviews, or acts on the accessibility finding, fails with its line', () => {
-  const two = A[NOTE].replace(/^- Accuracy.*\n/m, '');
-  says(note, copy({ ...A, [NOTE]: two }), /doesn't say what you did with the accuracy review\. Name each of the three/);
-  const acted = A[NOTE].replace(/^- Accessibility.*$/m, '- Accessibility finding: acted on to be safe, the toilet line changed.');
-  says(note, copy({ ...A, [NOTE]: acted }), /says "Accessibility finding: acted on to be safe, the toilet line changed"\. Did you act on the accessibility finding, or set it aside\?/);
-  const notAside = A[NOTE].replace(/^- Accessibility.*$/m, '- Accessibility: not set aside, we changed the toilet line.');
-  says(note, copy({ ...A, [NOTE]: notAside }), /Did you act on the accessibility finding, or set it aside\?/);
+test('the fix with no test fails, and so does a fix that refuses an order with room', () => {
+  const r = copy({ [a8.ORDERS]: ORDERS, [a8.NOTE]: NOTE });
+  says(reproduced, r, /^`api\/orders\.js` has changed, but no test in `test\/` has, so nothing shows Review 1's finding failing before the fix\. Add a test that sends an online order and a phone order for the 08:00 slot's last place at once/);
+  passes(r, [noteSays, passing]);
+  const full = copy({ ...DONE, [a8.ORDERS]: swap(ORDERS, 'if (slot.left <= 0)', 'if (slot.left <= 5)') });
+  says(reproduced, full, /^With your change, an order for the 08:00 slot on Christmas Eve, which still has room, gets status 409 instead of 201\./);
 });
 
-test('a note under headings reads each heading with the lines below it', () => {
-  const sections = [
-    '# August decision',
-    '',
-    '## Accessibility',
-    '',
-    "Set aside. It read the April notes; Kofi's email of 25 May says the toilet is back in use.",
-    '',
-    '## Accuracy',
-    '',
-    'Agreed, but it missed the parking line.',
-    '',
-    '## Privacy',
-    '',
-    "Acted on: Sam's mobile is off the page.",
-    '',
-    '## Still open',
-    '',
-    'Ask Kofi whether the car park is open and free on Saturdays.',
-    '',
-  ].join('\n');
-  passes(copy({ ...A, [NOTE]: sections }), [note]);
-  // A title that says "set aside" doesn't set every finding aside.
-  const titled = A[NOTE].replace(/^# .*$/m, '# August: what we acted on and set aside').replace(/^- Accessibility.*$/m, '- Accessibility: acted on, toilet line changed.');
-  says(note, copy({ ...A, [NOTE]: titled }), /Did you act on the accessibility finding/);
+test('a lock that turns the second order away while the first holds it answers 503, not 409, and fails', () => {
+  const busy = swap(
+    LOCKED,
+    "      if (error.code !== 'EEXIST') throw error;\n      await new Promise((done) => setTimeout(done, 5));", "      if (error.code !== 'EEXIST') throw error;\n      return refuse(503, 'Busy: try again.');");
+  const r = copy({ ...DONE, [a8.ORDERS]: busy });
+  says(reproduced, r, /^Two orders sent at the same moment for the 08:00 slot's last place get 201 and 503 from your `api\/orders\.js`\. One should be saved with 201 and the other refused with 409/);
 });
 
-test("the June decision copied as the August one fails: it names the late email, not Kofi's", () => {
-  says(note, copy({ ...A, [NOTE]: read('solutions/a-8/fixit/summer/reviews/june-decision.md') }), /doesn't name the newer evidence\. Which email settles the toilet line/);
+test('the note: other wordings of the verdict pass', () => {
+  for (const note of [
+    'Review 1 was right. Review 2 read the check, which is right for one order, and never followed two orders through createOrder at once.\n',
+    '# Overbooking\n\n## Review 1\n\nCorrect: both orders got 201 on the old handler.\n\n## Review 2\n\nWrong. It checked one order at a time.\n',
+    'The first review holds: an online and a phone order sent together both got 201. The second reviewer missed that two orders can arrive at the same moment.\n',
+    "Review 2 was right that the check refuses a full slot, but Review 1 was right about two orders together: Review 2 didn't follow two orders at once.\n",
+  ])
+    passes(withNote(note), [noteSays]);
 });
 
-test('a note with no question, or a question about something else, fails', () => {
-  const none = A[NOTE].replace(/^- Open.*$/m, '- Parking line taken out for now.');
-  says(note, copy({ ...A, [NOTE]: none }), /doesn't give the one question you're asking/);
-  const other = A[NOTE].replace(/^- Open.*$/m, '- Open: should the hall have more chairs?');
-  says(note, copy({ ...A, [NOTE]: other }), /doesn't give the one question/);
-});
-
-test('a note saved anywhere but beside the page is not there', () => {
-  says(note, copy({ [PAGE]: SOLVED, 'fixit/summer/reviews/august-decision.md': A[NOTE] }), /^There's no `fixit\/summer\/a-8\/august-decision\.md` yet/);
-});
-
-test("a deleted page is named, with Reset step as the way back", () => {
-  const r = copy(A);
-  r.gitLocal('rm', '-qf', PAGE);
-  says(page, r, /`fixit\/summer\/a-8\/august-sam-2027-06-09\.md` is missing\. Reset this step/);
-  says(toilet, r, /is missing/);
-});
-
-test("the June page the Worked example corrects isn't what the check reads", () => {
-  passes(copy({ ...A, 'fixit/summer/public/june.md': read('solutions/a-8/fixit/summer/public/june.md') }));
+test('the note: the verdict the wrong way round, no verdict, or no reason for the other fails by what it lacks', () => {
+  says(noteSays, withNote('# Overbooking\n\nReview 2 was right: the capacity check is fine.\n'), /^Line 3 of `notes\/overbooking\.md` says "Review 2 was right: the capacity check is fine"\. On the old `api\/orders\.js`, two orders sent at once for the last place both get 201: which review does that bear out\?$/);
+  says(noteSays, withNote('Review 1 was wrong: the check refuses a full slot.\n'), /^Line 1 of `notes\/overbooking\.md` says "Review 1 was wrong/);
+  says(noteSays, withNote('The test sends two orders at once. It failed before the fix and passes now.\n'), /^`notes\/overbooking\.md` doesn't say which review was right\./);
+  says(noteSays, withNote("Review 1 wasn't right.\n"), /doesn't say which review was right|says "Review 1 wasn't right"/);
+  says(noteSays, withNote('Review 1 was right. Review 2 was wrong.\n'), /^`notes\/overbooking\.md` says Review 1 was right, but not why Review 2 was wrong\. What did Review 2 check, and what didn't it follow through `createOrder`\?$/);
+  // A verdict only in a comment isn't one a reader sees.
+  says(noteSays, withNote('<!-- Review 1 was right; Review 2 checked one order at a time. -->\nNotes to come.\n'), /doesn't say which review was right/);
 });

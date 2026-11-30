@@ -1,11 +1,13 @@
 #!/bin/sh
-# a-7 (Fix-It): Claude writes the nightly run's bounds, the Learner runs the
-# prepared runner on one page, Claude writes the easy-read run's bounds, and
-# the Learner runs the easy-read runner on one page. Each run is a real
-# headless run of the runner as prepared: no result file is written by hand.
-# Runs in <copy>/project; $SOLUTION holds this lesson's files.
+# a-7: the overnight move to the 14-allergen format, rejected. The run ended
+# success inside its bounds, but it made allergens optional in
+# test/menu.test.js and took soya out of the gift box's allergens in two
+# other tests, so the whole run is put back: menu.json, lib/menu.js and the
+# three tests as the copy's first commit holds them. What stays is the
+# slice's prompt, the bounds with the move's two edit rules and edits under
+# test/ denied for the rerun, and the note. Runs in the practice copy, the
+# project at its root; $SOLUTION holds this lesson's files.
 set -eu
-cp "$SOLUTION/fixit/summer/run/bounds.json" fixit/summer/run/bounds.json
-fixit/summer/run/refresh.sh june
-cp "$SOLUTION/fixit/summer/run/easy-bounds.json" fixit/summer/run/easy-bounds.json
-fixit/summer/run/easy-refresh.sh june
+cp "$SOLUTION/run/prompts/allergen-format-bread.md" run/prompts/allergen-format-bread.md
+cp "$SOLUTION/run/bounds.json" run/bounds.json
+cp "$SOLUTION/notes/allergen-format-run.md" notes/allergen-format-run.md

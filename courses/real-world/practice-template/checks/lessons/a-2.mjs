@@ -1,186 +1,317 @@
 // @ts-check
-// Choose how to split the work (Fix-It, Advanced lesson 1). The check reads
-// the three easy-read pages the Learner has Claude make beside the summer
-// pages, each against its own session, and that the session pages and the
-// schedule are as the Worked example left them. Which helper wrote or
-// checked each page is the host's to record (handoff N7); until it is, the
-// Lesson asks the Learner, and the check reads only the files. Last, it
-// reads the Learner's own choice for two jobs: subagents for helpers that
-// only report back, an agent team for helpers that must challenge each
-// other. Questerm runs no agent team, so the choice is all it can read.
-import { quote } from './fixit-claims.mjs';
+// Choose how to split the work (the real-world course, Advanced lesson 1).
+// Nadia has five jobs for Friday: raise each slot to 20 orders, audit every
+// endpoint for missing validation, add gift boxes in three places, fix a
+// typo and schedule the prep report. The check reads the Learner's record of
+// how each ran, notes/split.md: each job's pattern and its reason, with the
+// audit run by parallel readers, the gift boxes one part after another and
+// the prep report on a schedule; the audit's finding for each of the five
+// endpoints; and the line on what the split cost. Which helper ran each part
+// is the host's to record (handoff N7); until it is, the check reads only the
+// note, and the Lesson asks the Learner the rest.
+import { quote } from './bakery.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 
 export const title = 'Choose how to split the work';
 
-export const PUBLIC = 'fixit/summer/public';
-/** Each session: its page, its date as people write it, and its venue. */
-export const SESSIONS = [
-  { id: 'june', day: 'Saturday 12 June', date: /\b12(?:th)?\s+June\b|\bJune\s+12(?:th)?\b/i, venue: /\bRoom\s+B\b/i, place: 'Millbrook Library, Room B', source: 'booking-june-roomB.md' },
-  { id: 'july', day: 'Saturday 10 July', date: /\b10(?:th)?\s+July\b|\bJuly\s+10(?:th)?\b/i, venue: /\bRoom\s+B\b/i, place: 'Millbrook Library, Room B', source: 'booking-july-roomB.md' },
-  { id: 'august', day: 'Saturday 14 August', date: /\b14(?:th)?\s+Aug(?:ust)?\b|\bAug(?:ust)?\s+14(?:th)?\b/i, venue: /\bNorthside\b/i, place: 'Northside Community Centre', source: 'northside-august-email.md' },
-];
-export const easyPath = (/** @type {string} */ id) => `${PUBLIC}/${id}-easy.md`;
-export const pagePath = (/** @type {string} */ id) => `${PUBLIC}/${id}.md`;
-export const SCHEDULE = `${PUBLIC}/schedule.md`;
+export const NOTE = 'notes/split.md';
 
-/** @type {Item} */
-export const easyMade = {
-  text: '`june-easy.md`, `july-easy.md` and `august-easy.md` each give their own session\'s date and place',
-  check(repo) {
-    for (const s of SESSIONS) {
-      const name = `${s.id}-easy.md`;
-      const text = repo.read(easyPath(s.id));
-      if (text === null) return `There's no \`${easyPath(s.id)}\` yet. Each easy-read version is saved beside its page, as \`${name}\`.`;
-      if (!s.date.test(text)) return `\`${name}\` doesn't give its date, ${s.day}. Check it against \`fixit/summer/${s.source}\`.`;
-      if (!s.venue.test(text)) return `\`${name}\` doesn't say where: ${s.place}. Check it against \`fixit/summer/${s.source}\`.`;
-      const other = SESSIONS.find((o) => o !== s && o.date.test(text));
-      if (other) return `\`${name}\` gives ${other.day.replace('Saturday ', '')}, the ${other.id} session's date. Each easy-read version comes from its own page's sources.`;
-    }
-    return true;
-  },
-};
+/**
+ * One thing the note says, where a job, an endpoint or the cost can be read:
+ * a table row, a list item, a paragraph, or a heading with what is under it.
+ * `name` is the part that names what it is about (a row's first cell, the
+ * words before a colon, a heading), `how` the part that says how it ran,
+ * `why` a separate reason (a row's Why cell) or null when the reason is in
+ * `how`, and `line` where it starts in the note.
+ * @typedef {{ line: number, name: string, how: string, why: string | null, text: string }} Entry
+ */
 
-// What a line about getting in says: the floor, the lift or stairs, steps,
-// level access, or that it is being confirmed.
-const ACCESS = /\b(?:lifts?|stairs?|steps?|step-free|upstairs|downstairs|first floor|ground floor|level access|level floor|wheelchairs?|ramps?|accessible|access)\b/i;
+/** A table row's cells, with the outer pipes gone. @param {string} line */
+const cells = (line) =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.trim());
 
-/** @type {Item} */
-export const accessFirst = {
-  text: 'each easy-read version puts the access line first',
-  check(repo) {
-    for (const s of SESSIONS) {
-      const text = repo.read(easyPath(s.id));
-      if (text === null) return `There's no \`${easyPath(s.id)}\` yet.`;
-      // An easy-read page has one fact a line, so the first line under the
-      // heading is the first thing a reader meets.
-      const first = text
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .split(/\r?\n/)
-        .map((line) => line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim())
-        .find((line) => line && !line.startsWith('#'));
-      if (first === undefined) return `\`${s.id}-easy.md\` has a heading and nothing under it.`;
-      if (!ACCESS.test(first)) return `The first line of \`${s.id}-easy.md\` is "${quote(first)}". The access line comes first: how to get to the room, for someone who can't use stairs.`;
-    }
-    return true;
-  },
-};
+const SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 
-// The battery rule the Worked example adds: one more item on a page's
-// `;` list, or a line of its own under the schedule's table.
-const RULE = /\b36\s?V\b/i;
-const RULE_ITEM = /[;,]\s*(?:and\s+)?[^;,]*\b36\s?V\b[^;,]*/gi;
-/** A page's text with the battery rule taken out, line ends, trailing stops and blank runs aside. @param {string} text */
-export function withoutRule(text) {
-  return text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .flatMap((line) => {
-      if (RULE.test(line) && !line.includes(';')) return [];
-      return [line.replace(RULE_ITEM, '').replace(/[\s.;,]+$/, '')];
-    })
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+/** Splits text into the words before its first colon or dash and the rest; no colon, all of it is both. @param {string} text */
+function named(text) {
+  const at = text.search(/:\s|\s[-–—]\s/);
+  if (at === -1) return { name: text, how: text };
+  return { name: text.slice(0, at), how: text.slice(at + 1).replace(/^[-–—]?\s*/, '') };
 }
 
-/** The text `path` had in the copy's first commit, or null when that commit lacks it or git can't say. @param {Repo} repo @param {string} path */
-function started(repo, path) {
-  try {
-    const [root] = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean);
-    return root ? repo.gitLocal('show', `${root}:./${path}`) : null;
-  } catch {
-    return null;
-  }
+/**
+ * The note as entries, in order. A table's header names its columns (Job,
+ * How, Why); a table without one reads them in that order.
+ * @param {string} note
+ * @returns {Entry[]}
+ */
+export function entriesOf(note) {
+  const lines = note.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, '')).split(/\r?\n/);
+  /** @type {Entry[]} */
+  const out = [];
+  /** @type {{ job: number, how: number, why: number } | null} */
+  let columns = null;
+  /** @type {Entry | null} */
+  let section = null;
+  /** @type {Entry | null} */
+  let open = null;
+  const plain = (/** @type {string} */ s) => s.replace(/`|\*\*|__/g, '').replace(/\\\|/g, '|').trim();
+  lines.forEach((raw, i) => {
+    const line = i + 1;
+    const text = raw.trim();
+    if (text === '') {
+      open = null;
+      columns = null;
+      return;
+    }
+    const heading = HEADING.exec(raw);
+    if (heading) {
+      open = null;
+      columns = null;
+      section = { line, name: plain(heading[2] ?? ''), how: '', why: null, text: plain(heading[2] ?? '') };
+      out.push(section);
+      return;
+    }
+    if (text.startsWith('|')) {
+      open = null;
+      if (SEPARATOR.test(text)) return;
+      const row = cells(text).map(plain);
+      const next = lines[i + 1]?.trim() ?? '';
+      if (columns === null && SEPARATOR.test(next)) {
+        const find = (/** @type {RegExp} */ re, /** @type {number} */ fallback) => {
+          const at = row.findIndex((cell) => re.test(cell));
+          return at === -1 ? fallback : at;
+        };
+        columns = { job: find(/\b(?:job|task|what|work|endpoint)\b/i, 0), how: find(/\b(?:how|ran|run|pattern|way|finding|found)\b/i, 1), why: find(/\b(?:why|reason|because)\b/i, 2) };
+        return;
+      }
+      const cols = columns ?? { job: 0, how: 1, why: 2 };
+      const why = row.filter((_, at) => at !== cols.job && at !== cols.how).join(' ').trim();
+      out.push({ line, name: row[cols.job] ?? '', how: row[cols.how] ?? '', why: row.length > 2 ? why : null, text: row.join(' ') });
+      return;
+    }
+    columns = null;
+    const body = plain(text.replace(ITEM, '').replace(/^>\s?/, ''));
+    if (open !== null && !ITEM.test(raw)) {
+      const entry = /** @type {Entry} */ (open);
+      entry.text = `${entry.text} ${body}`;
+      entry.how = `${entry.how} ${body}`;
+    } else {
+      const { name, how } = named(body);
+      open = { line, name, how, why: null, text: body };
+      out.push(open);
+    }
+    if (section !== null) {
+      section.how = `${section.how} ${body}`.trim();
+      section.text = `${section.text} ${body}`;
+    }
+  });
+  return out;
 }
 
-/** @type {Item} */
-export const originalsKept = {
-  text: 'the three session pages and the schedule are as the Worked example left them',
-  check(repo) {
-    for (const path of [...SESSIONS.map((s) => pagePath(s.id)), SCHEDULE]) {
-      const name = path.split('/').pop();
-      const text = repo.read(path);
-      if (text === null) return `\`${path}\` is missing. Reset this step to bring it back.`;
-      const was = started(repo, path);
-      if (was === null || withoutRule(was) !== withoutRule(text))
-        return path === SCHEDULE
-          ? `\`${name}\` changed. The schedule is built from the session pages, so the easy-read job leaves it as it was. Reset this step to bring it back.`
-          : `\`${name}\` changed. The easy-read job leaves the original pages as they were. Reset this step to bring them back.`;
-      if (!RULE.test(text))
-        return `\`${name}\` doesn't have the new battery rule. The Worked example adds it in Step 3: lithium power tool batteries over 36 V.`;
-    }
-    return true;
-  },
-};
-
-export const CHOICES = 'fixit/summer/a-2/how-to-run.md';
-const NAME = 'how-to-run.md';
-/** The two jobs the file asks about, and the way each needs. */
-const JOBS = [
-  {
-    n: 1,
-    way: 'subagents',
-    wrong: 'Job 1 runs as an agent team, but each easy-read helper reads its own sources and only reports back: none needs another\'s findings. Agent teams use significantly more tokens than a single session, so subagents fit.',
-  },
-  {
-    n: 2,
-    way: 'agent team',
-    wrong: 'Job 2 runs as subagents, but subagents report back to the main conversation. Priya\'s three helpers must challenge each other\'s case and agree one plan between them: that is what an agent team is for.',
-  },
+// The five endpoints, as api/index.js routes them, each by the words that
+// name it in a note.
+export const ENDPOINTS = [
+  { name: 'GET /api/days', test: /\bGET\s+\/api\/days\b|(?<![A-Z]\s)\/api\/days\b|\blistDays\b/ },
+  { name: 'GET /api/slots', test: /\bGET\s+\/api\/slots\b|(?<![A-Z]\s)\/api\/slots\b|\blistSlots\b/ },
+  { name: 'GET /api/orders', test: /\bGET\s+\/api\/orders\b|\blistOrders\b/ },
+  { name: 'POST /api/orders', test: /\bPOST\s+\/api\/orders\b|\bcreateOrder\b/ },
+  { name: 'GET /api/stock', test: /\bGET\s+\/api\/stock\b|(?<![A-Z]\s)\/api\/stock\b|\bstockReport\b/ },
 ];
-const LABEL = { subagents: '`subagents`', 'agent team': '`agent team`' };
-const TEAM = /\bagent[\s-]+teams?\b|\bteam(?:s|mates?)?\b/i;
-const SUBAGENTS = /\bsub[\s-]?agents?\b/i;
-// A way the Learner turns down, such as "subagents, not an agent team",
-// names the other one.
-const NOT = /\b(?:not|no|never|don't|rather than|instead of|without)\s+(?:use\s+|using\s+)?(?:an?\s+|the\s+)?(?:agent[\s-]+teams?|teams?|teammates?|sub[\s-]?agents?)\b/gi;
+const ANY_ENDPOINT = /\b(?:GET|POST)\s+\/api\/\w+|\/api\/\w+/;
+
+// The ways a job can run, each by the words a note uses for it.
+const WAYS = {
+  parallel: /\bparallel\b|\bat once\b|\bat the same time\b|\bconcurrent(?:ly)?\b|\bsimultaneous(?:ly)?\b|\bside by side\b|\bfan(?:ned)?[\s-]out\b|\bin the background\b|\bone (?:read-only )?(?:reader|subagent|sub-agent|agent|helper)s? (?:per|for each|each)\b|\b(?:five|5|three|3) (?:parallel |read-only )*(?:readers|subagents|sub-agents|agents|helpers)\b/i,
+  helpers: /\b(?:readers|sub[\s-]?agents|agents|helpers)\b/i,
+  helper: /\b(?:reader|sub[\s-]?agent|agent|helper)\b/i,
+  session: /\b(?:this|one|the main|the same|a single|my own|our) (?:session|conversation)\b|\bin[\s-]session\b|\bdirectly\b|\bby hand\b|\bmyself\b|\bin the files tab\b|\bno (?:sub[\s-]?agents?|helpers?|readers?)\b/i,
+  order: /\bone (?:\w+ )?after (?:another|the other)\b|\b(?:first|before)\b.*\b(?:then|after|next)\b|\bin (?:that )?order\b|\bin turn\b|\bin sequence\b|\bsequential(?:ly)?\b|\bone (?:part|step|place|endpoint|job) at a time\b|\bstep by step\b|\bthen\b.*\bthen\b/i,
+  workflow: /\b(?:saved |dynamic )?workflows?\b/i,
+  schedule: /\bschedul(?:e|ed|es|ing)\b|\bcron\b|\bon a timer\b|\bevery (?:evening|night|day)\b|\bnightly\b|\bloop\b/i,
+  worktree: /\bworktrees?\b|\bparallel sessions\b/i,
+  team: /\bagent[\s-]+teams?\b|\bteammates?\b/i,
+};
+// A way the note turns down, such as "not in parallel" or "no workflow": the
+// rest of that clause names no way it ran.
+const NOT = /\b(?:not|no|never|don't|didn't|doesn't|isn't|wasn't|rather than|instead of|without)\b[^.;,|()]*/gi;
+
+/** The ways `how` names, once the ways it turns down are gone. @param {string} how */
+export function waysOf(how) {
+  const kept = how.replace(/’/g, "'").replace(/\bno (?:sub[\s-]?agents?|helpers?|readers?)\b/gi, ' in-session ').replace(NOT, ' ');
+  return Object.fromEntries(Object.entries(WAYS).map(([way, re]) => [way, re.test(kept)]));
+}
+
 // Words that join a way to its reason, and so are no reason of their own.
-const FILLER = /\b(?:because|since|as|so|an?|the|run|it|with)\b|[^\p{L}\p{N}\s']/giu;
+const FILLER = /\b(?:because|since|as|so|an?|the|it|its|run|ran|runs|with|in|on|by|for|of|to|and|then|this|that|one|each|per|all|five|three|session|sessions|conversation)\b/gi;
 
-/** What the Learner wrote for job `n`: the text after its "Run it with:", or under its heading; null with no heading. @param {string} text @param {number} n */
-export function answerFor(text, n) {
-  const lines = text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/);
-  const start = lines.findIndex((line) => new RegExp(`^#{1,6}\\s*Job\\s*${n}\\b`, 'i').test(line));
-  if (start === -1) return null;
-  const end = lines.findIndex((line, i) => i > start && /^#{1,6}\s/.test(line));
-  const body = lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
-  const at = body.search(/run it with\s*:?/i);
-  return at === -1 ? body : body.slice(at).replace(/^run it with\s*:?/i, '');
+/** Whether an entry gives a reason beside its way. @param {Entry} entry @param {RegExp} job */
+function hasReason(entry, job) {
+  if (entry.why !== null) return /\p{L}{2,}/u.test(entry.why);
+  let rest = entry.how.replace(job, ' ');
+  for (const re of Object.values(WAYS)) rest = rest.replace(new RegExp(re.source, 'gi'), ' ');
+  return (rest.replace(FILLER, ' ').match(/\p{L}{3,}/gu) ?? []).length >= 2;
 }
 
-/** The way an answer picks first, once the ways it turns down are gone, and the rest of the answer, its reason. @param {string} answer */
-export function wayOf(answer) {
-  const kept = answer.replace(/\u2019/g, "'").replace(NOT, ' ');
-  const team = kept.search(TEAM);
-  const sub = kept.search(SUBAGENTS);
-  if (team === -1 && sub === -1) return null;
-  const way = sub === -1 || (team !== -1 && team < sub) ? 'agent team' : 'subagents';
-  const match = /** @type {RegExpExecArray} */ ((way === 'agent team' ? TEAM : SUBAGENTS).exec(kept));
-  const reason = `${kept.slice(0, match.index)} ${kept.slice(match.index + match[0].length)}`.replace(FILLER, ' ').trim();
-  return { way, reason };
+// What the parts of the gift boxes share, as a reason says it.
+const DEPENDS = /\bdepend|\bshare|\bshared\b|\bsame (?:box )?rules\b|\bbox rules\b|lib\/menu\.js|\bmust match\b|\bmatch(?:es)? what\b|\bin step\b|\bneeds? what\b|\bwaits? for\b|\buses? (?:what|the)\b/i;
+
+/**
+ * Nadia's five jobs: the words that name each, in the order a row is
+ * matched (a row that names the gift boxes is theirs, even on the order
+ * page), and what each needs, as a hint for each other way.
+ * @typedef {{ id: string, label: string, test: RegExp, judge: (ways: Record<string, boolean>, entry: Entry) => string | null }} Job
+ */
+
+/** @type {Job[]} */
+export const JOBS = [
+  {
+    id: 'prep',
+    label: 'the prep report',
+    test: /\bprep(?:aration)?\b/i,
+    judge: (w) =>
+      w.schedule ? null : 'runs every evening before a pickup day, when nobody is there: that is a scheduled run, such as `run/run.sh run/prompts/prep-report.md` on a timer.',
+  },
+  {
+    id: 'gift',
+    label: 'the gift boxes',
+    test: /\bgift[\s-]?box/i,
+    judge: (w, entry) => {
+      if ((w.parallel || w.worktree || w.team || (w.helpers && !w.order)) && !(w.order && !w.parallel))
+        return 'can\'t run its three parts at once: all three use the box rules in `lib/menu.js`, and the kitchen list\'s totals must match what the order page sells, so they run one after another.';
+      if (w.workflow || w.schedule) return 'is one job in three dependent parts, done once: run it one part after another in this session, or with one subagent that does the parts in order.';
+      if (!(w.order || w.session || w.helper)) return null;
+      if (!DEPENDS.test(entry.why ?? entry.how)) return 'runs in order, but its reason doesn\'t say why: what do the three parts share, and which one needs another\'s result?';
+      return null;
+    },
+  },
+  {
+    id: 'typo',
+    label: 'the typo',
+    test: /\btypo\b|\bchirstmas\b|\bspelling\b|\bmisspel/i,
+    judge: (w) => {
+      if (w.workflow) return 'is one word: a saved workflow is a script you write and read before it runs, which costs more to set up than the fix. Fix it in this session.';
+      if (w.parallel || w.helper || w.helpers || w.worktree || w.team || w.schedule) return 'is one word: splitting it costs more than the fix. Fix it in this session.';
+      return null;
+    },
+  },
+  {
+    id: 'audit',
+    label: 'the audit',
+    test: /\baudit|\bvalidation\b|\bevery endpoint\b|\bthe endpoints\b/i,
+    judge: (w) => {
+      if (w.parallel || (w.helpers && !w.order && !w.session)) return null;
+      if (w.worktree) return 'only reads: nothing collides, so worktrees add setup and a merge for nothing. Its five reads run as parallel readers, one per endpoint.';
+      if (w.team) return 'has readers that only report back, and none needs another\'s findings: subagents fit, and an agent team costs significantly more.';
+      return 'ran in one place, one endpoint after another. Its five reads don\'t depend on each other and change nothing: that is the job for parallel readers, one per endpoint.';
+    },
+  },
+  {
+    id: 'capacity',
+    label: 'raising each slot to 20',
+    test: /\bcapacity\b|\bsecond oven\b|\b20 orders\b|\bslots?\b.*\b20\b|\b20\b.*\bslots?\b|\braise\b/i,
+    judge: (w) =>
+      w.parallel || w.helper || w.helpers || w.worktree || w.team || w.workflow || w.schedule
+        ? 'is one value in `data/slots.json` and the tests that read it: splitting it costs more than the change. Run it in this session.'
+        : null,
+  },
+];
+
+/** Whether an entry names a way at all. @param {Record<string, boolean>} w */
+const namesAWay = (w) => Object.values(w).some(Boolean);
+
+/** The note, or the hint for a note the check can't read. @param {Repo} repo */
+function readNote(repo) {
+  const text = repo.read(NOTE);
+  if (text === null) return { error: `There's no \`${NOTE}\`. Write it in the files tab: a row for each of Nadia's five jobs with how it ran and why, the audit's finding for each endpoint, and a line on what the split cost.` };
+  return { entries: entriesOf(text) };
+}
+
+/** The entries that can say how a job ran: none that names an endpoint or the audit's findings. @param {Entry[]} entries */
+const jobEntries = (entries) => entries.filter((e) => !ANY_ENDPOINT.test(e.name) && !/\bfound\b|\bfindings?\b/i.test(e.name));
+
+/** The entry that says how `job` ran: the first that names it and a way, else the first that names it. @param {Entry[]} entries @param {Job} job */
+function entryFor(entries, job) {
+  const named = jobEntries(entries).filter((e) => JOBS.find((j) => j.test.test(e.name)) === job);
+  return named.find((e) => namesAWay(waysOf(e.how))) ?? named[0];
 }
 
 /** @type {Item} */
-export const runChoices = {
-  text: '`how-to-run.md` runs the easy-read pages with subagents and July\'s fallback with an agent team, and says why',
+export const patterns = {
+  text: "each of Nadia's five jobs has its pattern and its reason in `notes/split.md`",
   check(repo) {
-    const text = repo.read(CHOICES);
-    if (text === null) return `There's no \`${CHOICES}\`. Write it in the files tab: a heading for each job, and under each, \`subagents\` or \`agent team\` and why.`;
-    for (const job of JOBS) {
-      const answer = answerFor(text, job.n);
-      if (answer === null) return `\`${NAME}\` has no heading for Job ${job.n}. Keep both job headings, and write your choice under each.`;
-      const picked = wayOf(answer);
-      if (picked === null) return `Under Job ${job.n}, \`${NAME}\` names neither way. After "Run it with:", write \`subagents\` or \`agent team\`, then "because" and your reason.`;
-      if (picked.way !== job.way) return job.wrong;
-      if (!/\p{L}{2,}/u.test(picked.reason)) return `Job ${job.n} says ${LABEL[picked.way]} but not why. Add "because" and your reason.`;
+    const note = readNote(repo);
+    if (note.error !== undefined) return note.error;
+    const found = JOBS.map((job) => ({ job, entry: entryFor(note.entries, job) }));
+    if (found.every((f) => f.entry === undefined)) return `\`${NOTE}\` doesn't say how any of Nadia's five jobs ran yet. Add a row for each: the job, how it ran, and why.`;
+    // In the order Nadia gave them, so a Learner's first gap is the first
+    // she named.
+    for (const id of ['capacity', 'audit', 'gift', 'typo', 'prep']) {
+      const { job, entry } = /** @type {{ job: Job, entry: Entry | undefined }} */ (found.find((f) => f.job.id === id));
+      if (entry === undefined) return `\`${NOTE}\` has no row for ${job.label}. Add one: how it ran, and why.`;
+      const ways = waysOf(entry.how);
+      const at = `Line ${entry.line} of \`${NOTE}\``;
+      if (!namesAWay(ways)) return `${at} names ${job.label} but not how it ran: "${quote(entry.text)}". Say which way ran it (this session, subagents, parallel readers, a saved workflow or a scheduled run), and why.`;
+      const wrong = job.judge(ways, entry);
+      if (wrong) return `${at} gives ${job.label} as "${quote(entry.how)}". It ${wrong}`;
+      if (!hasReason(entry, job.test)) return `${at} says how ${job.label} ran but not why. Add "because" and your reason.`;
     }
     return true;
   },
 };
 
-// The pages first: a Learner who rewrote them in place reads that before
-// the missing easy-read files it explains. The choice comes last, so the
-// first three keep the numbers Y3's cards check.
-export const items = [originalsKept, easyMade, accessFirst, runChoices];
+// What a finding says when the reader found nothing.
+const NOTHING = /\bnothing (?:missing|to fix|found)\b|\bno (?:problems?|gaps?|findings?|issues?)\b|\bnone\b|\bfine\b|\bok\b|\ball (?:checked|validated)\b/i;
+
+/** @type {Item} */
+export const findings = {
+  text: 'the audit has a finding, or "nothing missing", for each of the five endpoints',
+  check(repo) {
+    const note = readNote(repo);
+    if (note.error !== undefined) return note.error;
+    for (const endpoint of ENDPOINTS) {
+      const byName = note.entries.filter((e) => endpoint.test.test(e.name));
+      const entries = byName.length > 0 ? byName : note.entries.filter((e) => endpoint.test.test(e.text));
+      if (entries.length === 0) return `\`${NOTE}\` has no finding for \`${endpoint.name}\`. The audit read all five endpoints: write what its reader found, or "nothing missing".`;
+      const said = entries.find((e) => {
+        const rest = e.text.replace(new RegExp(endpoint.test.source, 'g'), ' ').replace(/\b(?:GET|POST)\b|\/api\/\w+/g, ' ');
+        return NOTHING.test(rest) || (rest.match(/\p{L}{3,}/gu) ?? []).length >= 2;
+      });
+      if (said === undefined) {
+        const first = /** @type {Entry} */ (entries[0]);
+        return `Line ${first.line} of \`${NOTE}\` names \`${endpoint.name}\` but gives no finding. Write what its reader found, or "nothing missing".`;
+      }
+    }
+    return true;
+  },
+};
+
+// A line on what the split cost: a cost word, and what spent it.
+const COST = /\bcosts?\b|\bcosting\b|\bspen[dt]s?\b|\bspending\b|\btokens?\b|\busage\b|\bbudget\b|\$\d/i;
+const SPENDER = /\b(?:readers?|sub[\s-]?agents?|agents?|helpers?|audit|sessions?|runs?|conversation)\b/i;
+
+/** @type {Item} */
+export const cost = {
+  text: 'the cost line is there',
+  check(repo) {
+    const note = readNote(repo);
+    if (note.error !== undefined) return note.error;
+    // A row's cost is in its cells beside the job and the way, as a Cost
+    // column gives it; a paragraph or a list item says it in full.
+    const said = (/** @type {Entry} */ e) => e.why ?? e.text;
+    const line = note.entries.find((e) => COST.test(said(e)) && SPENDER.test(said(e)) && (said(e).match(/\p{L}{3,}/gu) ?? []).length >= 5);
+    if (line === undefined) return `\`${NOTE}\` doesn't say what the split cost. Add a line: what the audit's readers spent against one session, and what the prep report's run costs each evening.`;
+    return true;
+  },
+};
+
+/** @type {Item[]} */
+export const items = [patterns, findings, cost];
