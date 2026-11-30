@@ -11,7 +11,7 @@
 // and prints `{ calls, result }` or `{ calls, error }`. Each call is
 // `{ kind, prompt, folders, files, findings }`: `checker` when its prompt
 // cites a finding, `finder` when it names a file, `sweep` when it names a
-// stub folder and asks about errors, `listing` when it names a stub folder
+// stub folder and asks for a review, `listing` when it names a stub folder
 // and nothing else, `other` otherwise. An agent asked to list a folder's files
 // gets them; one asked about a file gets that file's findings, one per line
 // as `file:line: reason`; one asked about a finding gets `CONFIRMED` or
@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs';
 /** @typedef {{ folders: Record<string, string[]>, findings: Finding[] }} Stub */
 
 const LIMIT = 200;
-const AUDITS = /\b(?:catch\w*|caught|errors?|exceptions?|swallow\w*|drop\w*|ignor\w*)\b/i;
+const REVIEWS = /\b(?:review\w*|accept\w*|refus\w*|reject\w*|inputs?|validat\w*|bugs?|problems?|issues?|findings?|wrong)\b/i;
 const { source, args, stub } = /** @type {{ source: string, args: unknown, stub: Stub }} */ (JSON.parse(readFileSync(0, 'utf8')));
 const files = Object.values(stub.folders).flat();
 
@@ -33,7 +33,7 @@ const names = (/** @type {string} */ text, /** @type {string} */ path) => new Re
 const cites = (/** @type {string} */ text, /** @type {Finding} */ f) => text.includes(`${f.file}:${f.line}`) || text.includes(f.reason);
 const asLine = (/** @type {Finding} */ f) => `${f.file}:${f.line}: ${f.reason}`;
 const confirmed = (/** @type {Finding} */ f) => f.verdict === 'CONFIRMED';
-const sentence = (/** @type {Finding} */ f) => `${f.verdict}. ${f.file}:${f.line} ${confirmed(f) ? 'catches the error and drops it: nothing reports it' : 'does not drop the error: it reports it or throws it again'}.`;
+const sentence = (/** @type {Finding} */ f) => `${f.verdict}. ${f.file}:${f.line} ${confirmed(f) ? 'accepts that input, and nothing later refuses it' : 'refuses that input: the line checks it and answers with an error'}.`;
 
 /** @param {any} schema */
 const props = (schema) => (schema && typeof schema === 'object' && schema.properties && typeof schema.properties === 'object' ? Object.entries(schema.properties) : []);
@@ -116,9 +116,9 @@ async function agent(prompt, opts) {
   const cited = stub.findings.filter((f) => cites(text, f));
   const named = files.filter((p) => names(text, p));
   const folders = Object.keys(stub.folders).filter((d) => names(text, d));
-  // A prompt that names a folder and asks about errors audits the folder
+  // A prompt that names a folder and asks for a review reviews the folder
   // whole; one that names a folder and nothing else lists it.
-  const sweep = folders.length > 0 && AUDITS.test(text);
+  const sweep = folders.length > 0 && REVIEWS.test(text);
   const kind = cited.length ? 'checker' : named.length ? 'finder' : sweep ? 'sweep' : folders.length ? 'listing' : 'other';
   calls.push({ kind, prompt: text, folders, files: named, findings: cited.map((f) => f.id) });
   if (kind === 'checker') {
