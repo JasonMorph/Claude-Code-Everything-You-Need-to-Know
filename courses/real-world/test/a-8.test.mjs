@@ -113,6 +113,21 @@ function copy(files = {}, gone = []) {
 }
 const passes = (r, items = a8.items) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
 const says = (item, r, re) => { const got = item.check(r); assert.notEqual(got, true, item.text); assert.match(got, re); };
+// On the old handler the overbooking is a race that real Node runs on its
+// thread pool: the two orders for the last place both read
+// `data/orders.json` before either writes it on most runs, not on every
+// one. On a loaded machine one order can write first (201 and 409, so the
+// 08:00 test passes on the old handler and only the other overbooking test
+// fails), or the second can read the file half written (a SyntaxError). A
+// hint that reports the two 201s waits for a run where both orders read
+// first, up to five as the check's own probe does, then reads that run.
+const RACE_RUNS = 5;
+const saysOnceRaced = (item, r, re) => {
+  let got = item.check(r);
+  for (let run = 1; run < RACE_RUNS && !(got !== true && re.test(got)); run++) got = item.check(r);
+  assert.notEqual(got, true, item.text);
+  assert.match(got, re);
+};
 const withNote = (note) => copy({ ...DONE, [a8.NOTE]: note });
 
 test('the untouched start fails with its pointers, and its own tests pass', () => {
@@ -184,8 +199,8 @@ test("Claude's first test: the two orders one after the other pass on the old ha
 
 test('the test seen failing before the fix: two 201s for one place, and npm test fails', () => {
   const r = copy({ [TEST]: OVERBOOKING });
-  says(reproduced, r, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" fails on `api\/orders\.js` as it is \(test\/overbooking\.test\.js:\d+:\d+\): AssertionError \[ERR_ASSERTION\]: Expected values to be strictly deep-equal\. That's Review 1's finding seen failing: now make `createOrder` run each order's read, check and write one after another/);
-  says(passing, r, /^`npm test` fails: "an online order and a phone order for the last place at 08:00/);
+  saysOnceRaced(reproduced, r, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" fails on `api\/orders\.js` as it is \(test\/overbooking\.test\.js:\d+:\d+\): AssertionError \[ERR_ASSERTION\]: Expected values to be strictly deep-equal\. That's Review 1's finding seen failing: now make `createOrder` run each order's read, check and write one after another/);
+  saysOnceRaced(passing, r, /^`npm test` fails: "an online order and a phone order for the last place at 08:00/);
 });
 
 // A test of their own that fails for its own reason, registered before the
@@ -201,7 +216,7 @@ const ALSO_FAILS = [
 
 test('the hint names the failing test by name, not by the order the run reported it', () => {
   const r = copy({ [TEST]: `${ALSO_FAILS}${OVERBOOKING}` });
-  says(reproduced, r, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" fails on `api\/orders\.js` as it is/);
+  saysOnceRaced(reproduced, r, /^The test "an online order and a phone order for the last place at 08:00: one is saved, one is refused, none is lost" fails on `api\/orders\.js` as it is/);
 });
 
 test('the fix with no test fails, and so does a fix that refuses an order with room', () => {
