@@ -460,6 +460,48 @@ test("every warm-up shows the lesson's words after a wrong answer", () => {
   }
 });
 
+// A warm-up's quotes (each wrong option's because, and the reveal) are the
+// words of the lesson its `from:` names, so each sentence of one appears in
+// that lesson's page or its steps outside their own warm-ups, or in the
+// level index a `from:` of `<level>-index` names (ticket 70: a course
+// rebuilt lesson by lesson kept quotes from the lessons it replaced). A
+// quote may join sentences that sit apart, or quote part of one; bold,
+// link targets and line breaks are not part of the words.
+test("every warm-up quotes the lesson its from names", () => {
+  const words = (text) =>
+    text
+      .replace(/\*\*|__/g, "")
+      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/\s+/g, " ");
+  const own = (file) =>
+    readFileSync(join(root, file), "utf8").replace(
+      /^## warm-up$[\s\S]*?(?=^## )/m,
+      "",
+    );
+  const sourceOf = (from) => {
+    const lesson = manifest.lessons.find((l) => l.id === from);
+    if (lesson) return words(`${own(lesson.page)}\n${own(lesson.steps)}`);
+    const level = manifest.levels.find((l) => `${l.id}-index` === from);
+    return level ? words(own(level.index)) : null;
+  };
+  const off = [];
+  for (const [id, l] of Object.entries(parsed))
+    for (const w of l.warmup) {
+      const source = sourceOf(w.from);
+      const b = w.beats[0];
+      for (const quote of [...b.options.map((o) => o.because), b.reveal]) {
+        if (!quote) continue;
+        const missing = words(quote)
+          .split(/(?<=[.?!])\s+(?=[A-Z`])/)
+          .map((s) => s.replace(/[.?!:;,]$/, ""))
+          .filter((s) => !source?.includes(s));
+        if (missing.length)
+          off.push(`${id} ${w.id}: from ${w.from} lacks "${missing.join('", "')}"`);
+      }
+    }
+  assert.deepEqual(off, []);
+});
+
 test("the app's own words name no command or code that the step's quotes don't", () => {
   for (const [id, l] of Object.entries(parsed)) {
     for (const step of allSteps(l)) {

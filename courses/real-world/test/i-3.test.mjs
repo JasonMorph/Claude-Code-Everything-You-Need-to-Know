@@ -5,7 +5,7 @@
 // fixture never named), and each other way the notes, the skill, its commit
 // or a fix goes wrong, played with real git and the real `npm test` in a
 // copy laid out as a practice copy is (project/ below the git root).
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,13 @@ import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 // NODE_TEST_CONTEXT would make the check's own `npm test` runs report here.
-delete process.env.NODE_TEST_CONTEXT;
+// It goes in a hook, not at the top of the file: deleted before the first
+// test() call, it makes node:test take this file for a run of its own, which
+// prints a second summary and reports the file to the runner as one test
+// (ticket 70).
+before(() => {
+  delete process.env.NODE_TEST_CONTEXT;
+});
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);

@@ -6,7 +6,7 @@
 // workflow go wrong, each played with real git and the suite really run, and
 // the committed script really run with the check's stand-in agents. The
 // start is laid as Questerm lays it, the guide's inert names restored.
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,7 +14,13 @@ import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 // NODE_TEST_CONTEXT would make the check's own test run report to this one.
-delete process.env.NODE_TEST_CONTEXT;
+// It goes in a hook, not at the top of the file: deleted before the first
+// test() call, it makes node:test take this file for a run of its own, which
+// prints a second summary and reports the file to the runner as one test
+// (ticket 70).
+before(() => {
+  delete process.env.NODE_TEST_CONTEXT;
+});
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
