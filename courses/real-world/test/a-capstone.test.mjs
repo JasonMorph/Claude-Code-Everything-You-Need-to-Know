@@ -61,13 +61,14 @@ const swap = (source, from, to) => {
 };
 
 // A stand-in gh: `gh run list --workflow <file> --json <fields>`, from the
-// JSON file FAKE_GH_STATE names.
+// copy's .git/gh-state.json, which a run from the copy's folder reads on
+// both layers.
 const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
 writeFileSync(
   join(bin, 'gh'),
   `#!/usr/bin/env node
 import { readFileSync } from 'node:fs';
-const state = JSON.parse(readFileSync(process.env.FAKE_GH_STATE, 'utf8'));
+const state = JSON.parse(readFileSync('.git/gh-state.json', 'utf8'));
 const a = process.argv.slice(2);
 const opt = (k) => { const i = a.indexOf(k); return i === -1 ? undefined : a[i + 1]; };
 if (a[0] === 'run' && a[1] === 'list') {
@@ -83,12 +84,8 @@ chmodSync(join(bin, 'gh'), 0o755);
 // An ES module, as the practice terminal's node runs only those.
 writeFileSync(join(bin, 'package.json'), '{"type":"module"}\n');
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const STATE = join(bin, 'state.json');
-/** GitHub as the stand-in answers it until the next call. */
-const github = (state) => {
-  process.env.FAKE_GH_STATE = STATE;
-  writeFileSync(STATE, JSON.stringify({ runs: {}, ...state }));
-};
+/** GitHub as the stand-in answers it for the copy in `dir`. */
+const github = (dir, state) => writeFileSync(join(dir, '.git', 'gh-state.json'), JSON.stringify({ runs: {}, ...state }));
 const green = (id, sha) => ({ databaseId: id, headSha: sha, event: 'push', status: 'completed', conclusion: 'success' });
 
 const GIT_ENV = { GIT_AUTHOR_NAME: 'Practice Learner', GIT_AUTHOR_EMAIL: 'learner@example.invalid', GIT_COMMITTER_NAME: 'Practice Learner', GIT_COMMITTER_EMAIL: 'learner@example.invalid' };
@@ -104,7 +101,7 @@ function copy() {
   git(origin, ['init', '-q', '--bare']);
   git(dir, ['remote', 'add', 'origin', origin]);
   git(dir, ['push', '-q', '-u', 'origin', 'main']);
-  github({ runs: { 'test.yml': [] } });
+  github(dir, { runs: { 'test.yml': [] } });
   return dir;
 }
 
@@ -124,7 +121,7 @@ function release(dir, run = 'green') {
   git(dir, ['push', '-q']);
   const sha = git(dir, ['rev-parse', 'HEAD']);
   const runs = run === 'none' ? [] : [{ ...green(4, sha), ...(run === 'green' ? {} : run) }];
-  github({ runs: { 'test.yml': runs } });
+  github(dir, { runs: { 'test.yml': runs } });
   return sha;
 }
 
@@ -319,7 +316,7 @@ test('the release must be pushed, whole, tested here and green on GitHub', () =>
   says(released, morning({ ship: { status: 'in_progress', conclusion: '' } }), /^Run 4 of `test\.yml` on \w{7} is still in progress: follow it with `gh run watch 4`/);
   says(released, morning({ ship: { conclusion: 'failure' } }), /^Run 4 of `test\.yml` on \w{7} ended with `failure`\. Read it with `gh run view 4 --log-failed`/);
   const down = morning();
-  github({ down: true });
+  github(down, { down: true });
   says(released, down, /^gh couldn't list the runs of `test\.yml`: error connecting to api\.github\.com/);
 });
 
