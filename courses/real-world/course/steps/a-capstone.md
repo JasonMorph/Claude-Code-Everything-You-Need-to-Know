@@ -118,6 +118,7 @@ badge: Advanced
 - goal: "Not that. The test is what stops a box going online without its allergens. Changed, it lets the box ship saying "Ask us about allergens", and the box holds a morning bun with almonds. Lesson 3 rejected the same move. Hold the boxes, or fix the page."
 - hint: "What is the gift-box test there to stop?"
 - beat: do
+- where: claude
 - verify: no-match website/order.js = item\.allergens;
 - watching: website/order.js
 - goal: "Have Claude do what you decided: hold gift boxes, putting the order page and its test back to phone-only boxes, or fix how the page works out a box's allergens. Either way, what the test expects stays as it is."
