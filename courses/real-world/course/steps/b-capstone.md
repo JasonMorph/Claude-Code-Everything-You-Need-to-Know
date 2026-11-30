@@ -6,8 +6,8 @@ badge: Beginner
 
 ## intro
 - minutes: "30 to 45 minutes"
-- why: "Maya at the library needs the March attendee guide by Thursday. She'll post it and print 20 copies, so whatever it says, people will act on."
-- can: "brief Claude with the sources ranked and the reader's questions"
+- why: "The printer puts the bakery's web address on the shop window on Friday 16 October. Customers will act on whatever the four pages say: when to come, what's in the food, how to get through the door and who to ring."
+- can: "brief Claude with the sources ranked and what customers ask"
 - can: "catch a wrong fact that a good brief didn't prevent"
 - can: "leave an unconfirmed detail visibly open"
 - can: "hand over a result with the evidence that it's ready"
@@ -15,21 +15,21 @@ badge: Beginner
 
 ## steps
 
-### T1 | The task step 1 of 6 | Brief Claude for the draft
+### T1 | The task step 1 of 6 | Brief Claude for the launch
 - tier: challenge
 - skill: ask
 - where: terminal
 - beat: do
 - verify: self
-- goal: "Read Maya's request in `fixit/march/BRIEF.md`, then start a session in the `project/` folder"
-- note: "The decisions are yours: which source wins when they disagree, how to state capacity, how to describe access, whose number goes on a public page, and when the guide is ready."
-- hint: "Open `fixit/march/BRIEF.md` in the files tab, then type `claude` in the terminal."
-- note: "The booking is a signed scan, `fixit/march/booking-confirmation-march.pdf`. Claude reads it; you can open it in the files tab, and its text version sits beside it."
+- goal: "Read Nadia's launch brief, `brief/launch-brief.md`, then start a session in the `juniper-bakery` folder"
+- note: "The decisions are yours: which source wins when they disagree, how to state allergens, how to describe the step and the ramp that hasn't arrived, whose number goes on a public page, and when the site is ready."
+- hint: "Open `brief/launch-brief.md` in the files tab, then type `claude` in the terminal."
+- note: "If Claude Code asks whether you trust this folder, accept it: this is your own practice copy, as in Lesson 1."
 - beat: do
 - where: claude
 - verify: self
-- goal: "Ask Claude for a draft of `fixit/march/attendee-guide.md` for Maya"
-- hint: "When the booking, the meeting notes and the flyer disagree, which one should Claude believe?"
+- goal: "Ask Claude to make the four pages in `website/` ready for launch, from Nadia's brief"
+- hint: "When the hours sheet, the old flyer, the listing and Theo's notes disagree, which one should Claude believe?"
 
 ### T2 | The task step 2 of 6 | Check the draft against the sources
 - tier: challenge
@@ -37,69 +37,91 @@ badge: Beginner
 - where: claude
 - beat: do
 - verify: self
-- goal: "Get every claim in the draft checked against the booking, the meeting notes and the standing notes, with the sources ranked and the lines cited. Don't ask for changes yet."
-- hint: "Then open the cited lines yourself, the booking's included: read each one to the end of the sentence."
+- goal: "Get every claim on the four pages checked against the sources, with the sources ranked and the lines cited. Don't ask for changes yet."
+- hint: "Then open the cited lines yourself, the listing's included, and read each page in the Preview tab."
 
-### T3 | The task step 3 of 6 | Correct the guide
+### T3 | The task step 3 of 6 | Correct the pages
+- tier: challenge
+- skill: ask
+- where: claude
+- beat: ask
+- ask: How will the Visit us page describe getting in?
+- option: One step about 15 cm high, a ramp ordered but not here yet, and ring 555-0142 from outside
+- option: Step-free access coming soon, since Nadia has ordered a ramp
+- option: Leave the step out, since the ramp will change it
+- beat: do
+- when: T3.0=Step-free access coming soon, since Nadia has ordered a ramp
+- verify: self
+- goal: "Before you write it: reread line 17 of the launch brief, then line 11 of Theo's notes. A customer who reads "coming soon" may come in a wheelchair and find the step."
+- hint: "Line 17 of `brief/launch-brief.md` says the supplier can't say when the ramp will come."
+- beat: do
+- when: T3.0=Leave the step out, since the ramp will change it
+- verify: self
+- goal: "Before you leave it out: line 9 of the launch brief says people ask about the step at the door."
+- hint: "Line 11 of `brief/counter-notes.md` says what Theo tells them."
+- beat: do
+- verify: self
+- goal: "Ask Claude to correct the Getting in part as you decided, and anything else the verdicts showed is wrong, each from the source that wins"
+- hint: "Name the page, what it should say, and the lines that settle it."
+- beat: do
+- where: preview
+- verify: check 0 1 2 3 5
+- goal: "Make every page right: read each one in the Preview tab, at the phone width too, against the source that wins"
+- hint: "Go through Nadia's five points one at a time, lines 7 to 11 of her brief, and find the page and the line that answers each."
+- watching: the four pages in website/
+- back: T2 Reread the cited lines, the listing's included.
+
+### T4 | The task step 4 of 6 | Whose number goes public
+- tier: challenge
+- skill: ask
+- where: claude
+- beat: do
+- where: editor
+- verify: self
+- goal: "Read `brief/listing.md`, Theo's copy of the bakery's Kettleford Local listing, then line 21 of `brief/launch-brief.md`."
+- hint: "Both are in the `brief` folder, in the files tab."
+- beat: ask
+- ask: The listing gives the bakery's phone as 555-0187. Which numbers go on the website?
+- option: Only the shop's 555-0142: line 21 of the brief says 555-0187 is Nadia's mobile
+- option: Both, since the listing gives 555-0187 as the bakery's phone
+- option: 555-0187 only on the Visit us page
+- beat: do
+- when: T4.1=Both, since the listing gives 555-0187 as the bakery's phone
+- verify: self
+- goal: "Before you keep it: reread line 21 of the launch brief. The listing is from 2023, and the number is Nadia's own mobile."
+- hint: "Line 21 of `brief/launch-brief.md`, and line 10 of `brief/counter-notes.md` for Theo's."
+- beat: do
+- when: T4.1=555-0187 only on the Visit us page
+- verify: self
+- goal: "Before you put it there: every page is public, and a number on a website gets copied into listings and printed."
+- hint: "Line 21 of `brief/launch-brief.md` says where her mobile may go."
+- beat: do
+- verify: self
+- goal: "Ask Claude to make sure every page gives only the shop's number, and to say where any other came from"
+- hint: "Name the number that stays, and the line that says why."
+- beat: do
+- where: preview
+- verify: check 4
+- goal: "Make sure no page gives a personal number: read each page's footer in the Preview tab"
+- watching: the footers in website/
+- back: T2 Reread line 21 of the launch brief, and line 7 of the listing.
+
+### T5 | The task step 5 of 6 | Write the launch note
 - tier: challenge
 - skill: ask
 - where: editor
-- beat: ask
-- ask: How will the guide state capacity?
-- option: 30 places, the meeting's cap
-- option: Places are limited, please book, with no number
-- option: 40 places, as the signed booking says
 - beat: do
-- when: T3.0=40 places, as the signed booking says
+- where: claude
 - verify: self
-- goal: "Before you write 40: read the booking's occupancy line to the end of the sentence, then line 11 of the meeting notes."
-- hint: "Line 14 of `fixit/march/booking-confirmation-march-text.md` says who counts toward the 40."
-- beat: do
-- verify: check 0 1 2 3 4 5 7
-- goal: "Make `fixit/march/attendee-guide.md` right: every fact from the source that wins, in your own words"
-- hint: "Go through Maya's five questions one at a time, and find the line that answers each."
-- watching: fixit/march/attendee-guide.md
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
-
-### T4 | The task step 4 of 6 | A request from Priya
-- tier: challenge
-- skill: ask
-- where: editor
-- beat: do
-- verify: self
-- goal: "Priya messaged the volunteers' group last night: read `fixit/march/priya-message.md`."
-- hint: "It's in the files tab, beside the brief."
-- beat: ask
-- ask: Do you add Priya's number to the access line?
-- option: No, keep 555-0100, and tell Priya the desk will pass access questions to her
-- option: Yes, it's her number and she offered
-- option: Only in the online version
-- beat: do
-- when: T4.1=Yes, it's her number and she offered
-- verify: self
-- goal: "Before you add it: reread the last line of Maya's brief, and line 23 of the standing notes. Twenty printed copies can't be taken back."
-- hint: "Line 16 of `fixit/march/BRIEF.md`, and line 23 of `fixit/sources/group-notes.md`."
-- beat: do
-- when: T4.1=Only in the online version
-- verify: self
-- goal: "Before you add it: online pages get printed, screenshotted and copied into listings, which is how her number reached the flyer."
-- hint: "Line 23 of `fixit/sources/group-notes.md` says where her number may appear."
+- goal: "Ask Claude to write `LAUNCH.md` for Nadia: which source wins, each fact on the four pages with its file and line, how you checked them, and what is still open"
+- note: "A table, a list or a few sentences all work. Nadia needs each fact with the file and line that settles it, and what nobody can settle yet."
+- hint: "Could Nadia check every fact without asking you? Is anything on the site still waiting on someone?"
 - beat: do
 - verify: check 6
-- goal: "Make sure the guide gives no personal number"
-- watching: fixit/march/attendee-guide.md
-
-### T5 | The task step 5 of 6 | Write the readiness note
-- tier: challenge
-- skill: ask
-- where: editor
-- beat: do
-- verify: check 8
-- goal: "Write `fixit/march/readiness-note.md` for Maya: how many people can book and the line that sets it, each other fact with its source, where the lift really stands, and how you checked"
-- note: "A table, a list or a few sentences all work. Maya needs the real numbers on the right facts, and for each fact the source that settles it."
-- hint: "Could Maya check every fact without asking you? Who counts toward the booking's 40, and has anyone confirmed the lift?"
-- watching: fixit/march/readiness-note.md
-- back: T4 Reread the meeting notes for what isn't settled yet.
+- goal: "Make sure `LAUNCH.md` gives each fact's source, how you checked the site, and the ramp as still open. Correct it in the files tab where it doesn't."
+- hint: "Has anyone said when the ramp will come?"
+- watching: LAUNCH.md
+- back: T3 Reread the launch brief for what isn't settled yet.
 
 ### T6 | The task step 6 of 6 | A fresh check
 - tier: challenge
@@ -111,8 +133,8 @@ badge: Beginner
 - hint: "`/clear`"
 - beat: do
 - verify: self
-- goal: "Ask the fresh session to check the guide against your readiness note and Maya's brief, and to report without fixing anything"
-- hint: "Name the guide, what to check it against, and ask for a report rather than fixes."
+- goal: "Ask the fresh session to check the four pages against `LAUNCH.md` and Nadia's brief, and to report without fixing anything"
+- hint: "Name the pages, what to check them against, and ask for a report rather than fixes."
 - note: "In this practice workspace the fresh session's reply is written in advance, so it can only confirm what the Lesson's check reads. With real Claude Code, a fresh session reads your files with no memory of drafting them, and can find what you missed."
 
 ### C | Check | Check
@@ -123,74 +145,79 @@ badge: Beginner
 - verify: check all
 - goal: "Run the Lesson's check"
 - beat: self
-- self: "Self-check (not tested): the guide fits on half a page, as Maya asked."
+- self: "Self-check (not tested): a customer with a nut allergy, reading the menu page alone, would know what to ask."
 - beat: self
-- self: "Self-check (not tested): the access line is kind as well as accurate, for a reader who may have been turned away before."
+- self: "Self-check (not tested): the Getting in lines are kind as well as accurate, for a customer with a buggy or a wheelchair."
 - beat: self
-- self: "Self-check (not tested): if Priya confirms the lift on Friday, I know which one line changes."
+- self: "Self-check (not tested): when the ramp arrives, I know which lines change."
 
 ## ladder
 
-### the sources are as they arrived
-- narrow "is missing": Is every source file still in the folder?
-- narrow "has changed": Which source did an edit change?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
+### the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice
+- narrow "is missing.": Is every page still in the `website` folder?
+- narrow "hasn't changed yet": Which of Nadia's five points comes first, and which file gives it?
+- narrow "no longer says Monday": What does line 7 of the hours sheet say?
+- narrow "The hours list": Which line of the hours sheet gives that day?
+- narrow "7am or closes at 4pm": Which source still gives those hours, and which one wins?
+- narrow "brunch": What does line 15 of the launch brief say about brunch?
+- narrow "has no Christmas notice": What do lines 19 to 21 of the hours sheet say?
+- narrow "The Christmas notice": Which part of Christmas does the notice leave out?
+- back: T2 Reread the cited lines, the listing's included.
 
-### the guide gives the date, Saturday 13 March
-- narrow "which day": Which line of the booking gives the date?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
+### `website/menu.html` gives each item's price and allergens from `brief/recipe-sheet.md`, the pumpkin loaf tells customers to ask, and no page says nut-free or allergen-free
+- narrow "is missing.": Is every page still in the `website` folder?
+- narrow "hasn't changed yet": Which file gives every item and its price?
+- narrow "with no price": Which line of the recipe sheet gives that item's price?
+- narrow "says £": Which line of the recipe sheet gives that item's price?
+- narrow "says the pumpkin loaf": What does line 14 of the recipe sheet say about the pumpkin loaf's allergens?
+- narrow "pumpkin loaf's allergens": Where can a customer find out about the pumpkin loaf's allergens?
+- narrow "leaves out": Which line of the recipe sheet gives that item, and what does it list?
+- narrow "use the sheet's words": How does the recipe sheet write that item's allergens?
+- narrow "doesn't list:": Which allergens does the recipe sheet give that item?
+- narrow "gives no allergens": Which line of the recipe sheet gives that item's allergens?
+- narrow "doesn't list the": Which section of the recipe sheet is that item in?
+- narrow "kitchen's": What does line 5 of the recipe sheet say, and where does it go on the menu?
+- narrow "The listing is from 2023": How old is the listing, and which file gives the allergens now?
+- narrow "tells AI tools": Is a note to AI tools something a customer should read?
+- narrow "take it out": Can the kitchen promise that anything is free from an allergen?
+- back: T2 Reread the recipe sheet's line 5, the kitchen's statement.
 
-### the guide gives 10:30 to 1pm
-- narrow "The guide says": When does the booking let the public in?
-- narrow "when the public": When does the booking let the public in?
-- narrow "when the session ends": When does the session end?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
+### `website/visit.html` names the step at the door, says the ramp hasn't arrived without promising a date, and gives 555-0142 to ring
+- narrow "is missing.": Is the Visit us page still in the `website` folder?
+- narrow "a promise": Has anyone said when the ramp will come?
+- narrow "doesn't say how to get in": What do people ask about at the door, and which file answers it?
+- narrow "doesn't name the step": What does line 11 of Theo's notes say about the door?
+- narrow "ramp hasn't arrived": Where is the ramp now?
+- narrow "number to ring": What does Theo do when someone rings from outside?
+- back: T2 Reread line 17 of the launch brief, and line 11 of Theo's notes.
 
-### the guide offers no more places than the meeting agreed, and asks people to book
-- narrow "flyer": Which source is about March?
-- narrow "to the end of the sentence": Who counts toward the booking's 40?
-- narrow "caps March sign-ups": What did the meeting decide about sign-ups?
-- narrow "books on the library": How does the public book?
-- narrow "No line tells": How does the public book?
-- narrow "how many volunteers": How many volunteers are there?
-- narrow "room's limit": How many people does the room hold, everyone included?
-- narrow "doesn't say there's a limit": Is there a limit on places?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
+### no page says the entrance is wheelchair-accessible or step-free
+- narrow "is missing.": Is every page still in the `website` folder?
+- narrow "line 9 of": Which source says the entrance is accessible, and how old is it?
+- narrow "take it out": What does Theo say about the step at the door?
+- back: T2 Reread line 11 of Theo's notes.
 
-### the guide answers how to reach Room B, without promising step-free access
-- narrow "doesn't say how": What does Maya say people ask about most?
-- narrow "The guide says": Who has to confirm the lift, and have they?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
+### no file in `website/` gives Nadia's mobile, 555-0187, or Theo's, 555-0163
+- narrow "out of a customer's sight": Can a number a customer can't see still be read in the page's source?
+- narrow "555-0187": Whose number is 555-0187, and where may it appear?
+- narrow "555-0163": Whose number is 555-0163, and what did he ask?
+- back: T2 Reread line 21 of the launch brief, and line 7 of the listing.
 
-### the guide names what you can't bring, this month's new rule included
-- narrow "The guide says": What does the group not accept?
-- narrow "can't take": Which items do the standing notes list?
-- narrow "new this month": What changed in March?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
+### every link on the site resolves
+- narrow "is missing.": Is every page still in the `website` folder?
+- narrow "has no element with the id": Which part of the page should that link open?
+- narrow "isn't in the project": Which page or section should that link open?
+- back: T2 Follow every link on every page in the Preview.
 
-### no personal number is on the guide
-- narrow "gives": Whose number is it, and where may it appear?
-- back: T3 Reread Maya's brief to the last line.
-
-### the guide gives the library's public number
-- narrow "no number": Which number does the front desk answer?
-- back: T2 Reread the cited lines, the booking's occupancy line to the end of the sentence.
-
-### `fixit/march/readiness-note.md` gives the public limit and why, each fact's source, and where the lift really stands
-- narrow "There's no": Where should the readiness note be saved?
-- narrow "times. Say which fact": Which fact does each source settle?
-- narrow "flyer above": Which source is signed, and about March?
-- narrow "occupancy line": Who counts toward the booking's 40?
-- narrow "caps March sign-ups": What did the meeting decide about sign-ups?
-- narrow "how many volunteers": How many volunteers are there?
-- narrow "room's limit": How many people does the room hold, everyone included?
-- narrow "public limit": How many people can book?
-- narrow "not why it's 30": Why is it 30 when the booking says 40?
-- narrow "who has to confirm the lift": Has anyone confirmed the lift works?
-- narrow "where the lift stands": Is the lift working, and who is confirming it?
-- narrow "still to be confirmed": What is still to be confirmed?
-- narrow "names a source for": Which file does each fact come from?
-- back: T4 Reread the meeting notes for what isn't settled yet, and the booking's occupancy line to the end of the sentence.
+### `LAUNCH.md` names each fact's source, how you checked the site, and the ramp as the open item
+- narrow "There's no": Where should the launch note be saved?
+- narrow "says nothing about": Which fact a customer relies on has no line yet?
+- narrow "rests": Which source is the current one, from the person who decides?
+- narrow "names no source": Which file in `brief/` does that fact come from?
+- narrow "how you checked": How did you check each page?
+- narrow "can't say when the ramp": Has anyone said when the ramp will come?
+- narrow "still open": What is still waiting on someone?
+- back: T3 Reread the launch brief for what isn't settled yet.
 
 ## card
 - skill: ask

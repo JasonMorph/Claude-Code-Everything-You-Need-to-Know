@@ -1,176 +1,212 @@
-// The pilot capstone's check against the guides a Learner may hand over:
-// the two exemplars, the near miss, Claude's two first drafts, and one
-// mistake per item.
+// The b-capstone check against what a Learner may launch: the site and
+// LAUNCH.md as the Canonical path leaves them, and the other valid answer,
+// with the Getting in text on the home page; the untouched start; Claude's
+// first draft, which promises the ramp and puts Nadia's mobile in every
+// footer; the near miss, which keeps the listing's "Nut-free options
+// available"; and each other way a page or the launch note can still be
+// wrong. Pages are read as a browser shows them, so the HTML may change
+// shape as long as what a customer reads is right. The copy's first commit
+// holds the Lesson's starting files, as a practice copy's does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
-const cap = await import(pathToFileURL(join(checks, 'lessons/b-capstone.mjs')).href);
-const [sources, date, times, capacity, access, rules, privacy, contact, note] = cap.items;
+const bc = await import(pathToFileURL(join(checks, 'lessons/b-capstone.mjs')).href);
 
-const read = (p) => readFileSync(join(COURSE, p), 'latin1');
-const START = {};
-for (const dir of ['practice-template/lessons/b-capstone/project']) {
-  const walk = (rel = '') => {
-    for (const e of readdirSync(join(COURSE, dir, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(r);
-      else START[r] = readFileSync(join(COURSE, dir, r));
-    }
-  };
-  walk();
+/** Every file under `dir`, as path to text. */
+function filesOf(dir, root = dir) {
+  return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    return e.isDirectory() ? Object.entries(filesOf(path, root)) : [[relative(root, path), readFileSync(path, 'utf8')]];
+  }));
 }
-const text = (p) => readFileSync(join(COURSE, p), 'utf8');
-const A = text('solutions/b-capstone/fixit/march/attendee-guide.md');
-const NOTE = text('solutions/b-capstone/fixit/march/readiness-note.md');
-const fixture = (name) => text(`test/fixtures/b-capstone/${name}`);
 
+const STARTING = filesOf(join(COURSE, 'practice-template/lessons/b-capstone/project'));
+const { 'steps.sh': _steps, ...SOLUTION } = filesOf(join(COURSE, 'solutions/b-capstone'));
+const [facts, menu, gettingIn, stepFree, mobiles, links, note] = bc.items;
+
+/** A copy whose first commit holds the starting files, with `files` written over it. */
 function copy(files = {}) {
-  const dir = repo(START);
-  commit(dir, 'start');
+  const dir = repo(STARTING);
+  commit(dir, 'Juniper Street Bakery website');
   write(dir, files);
   return openRepo(dir);
 }
-const guideItems = [date, times, capacity, access, rules, privacy, contact];
-const passes = (r, items) => { for (const i of items) assert.equal(i.check(r), true, i.text); };
-const says = (item, r, re) => { const got = item.check(r); assert.notEqual(got, true, item.text); assert.match(got, re); };
 
-test('exemplar A and its readiness note pass every item, the PDF and PNG untouched', () => {
-  passes(copy({ [cap.GUIDE]: A, [cap.NOTE]: NOTE }), cap.items);
+/**
+ * The solution with each `[path, from, to]` swap made, `from` in the file.
+ * @param {[string, string, string][]} swaps
+ */
+function changed(swaps) {
+  const files = { ...SOLUTION };
+  for (const [path, from, to] of swaps) {
+    assert.ok(files[path]?.includes(from), `${path} has ${from}`);
+    files[path] = files[path].replace(from, to);
+  }
+  return files;
+}
+const done = (/** @type {[string, string, string][]} */ ...swaps) => copy(changed(swaps));
+
+const passes = (item, r) => assert.equal(item.check(r), true);
+const says = (item, r, re) => {
+  const got = item.check(r);
+  assert.notEqual(got, true, 'expected a hint');
+  assert.match(got, re);
+};
+const all = (r) => bc.items.forEach((item) => passes(item, r));
+/** Every item but `failing` passes. */
+const onlyFails = (r, ...failing) => bc.items.filter((item) => !failing.includes(item)).forEach((item) => passes(item, r));
+
+const GETTING_IN = "    <h2>Getting in</h2>\n    <p>There's one step at the door, about 15 cm high.</p>\n    <p>We've ordered a ramp, but it hasn't arrived and we don't know yet when it will. Until it does, ring us on 555-0142 from outside and we'll bring your order to the door.</p>\n";
+const RAMP = "We've ordered a ramp, but it hasn't arrived and we don't know yet when it will.";
+const FOOTER = '<p>Phone 555-0142 · ';
+const PAGES = ['website/index.html', 'website/menu.html', 'website/visit.html', 'website/preorder.html'];
+const STILL_OPEN = "- The ramp. Nadia ordered it on 6 October, and nobody knows when it will arrive. The Visit us page says so and gives the shop's number. Change that page on the day it arrives.";
+const ALLERGEN_NOTE = '<p>If you have an allergy, please ask us before you buy.</p>';
+
+// Claude's first draft as the Canonical path's brief leaves it: the Getting in
+// part promises the ramp, every footer adds Nadia's mobile, and there is no
+// launch note yet.
+const DRAFT = (() => {
+  const files = changed([['website/visit.html', `${RAMP} Until it does, ring us`, 'Step-free access is coming soon: we\'ve ordered a ramp. Until it arrives, ring us']]);
+  for (const page of PAGES) files[page] = files[page].replace(FOOTER, '<p>Phone 555-0142 or 555-0187 · ');
+  delete files['LAUNCH.md'];
+  return files;
+})();
+
+test('the Canonical end, beginner/end, passes every item', () => {
+  all(copy(SOLUTION));
 });
 
-test('exemplar B, access first and no number of places, passes the guide items', () => {
-  passes(copy({ [cap.GUIDE]: fixture('attendee-guide-B.md') }), guideItems);
+test('the Getting in text on the home page passes, linked from the Visit us page, and fails without the link', () => {
+  const home = ['website/index.html', '    <section class="box">\n      <h2>Allergies</h2>', `    <section class="box">\n      <h2 id="getting-in">Getting in</h2>\n      <p>There's one step at the door, about 15 cm high.</p>\n      <p>${RAMP} Until it does, ring us on 555-0142 from outside and we'll bring your order to the door.</p>\n    </section>\n\n    <section class="box">\n      <h2>Allergies</h2>`];
+  all(done(home, ['website/visit.html', GETTING_IN, '    <h2>Getting in</h2>\n    <p>With a buggy or a wheelchair? See <a href="index.html#getting-in">Getting in</a> on our home page.</p>\n']));
+  all(done(home, ['website/visit.html', GETTING_IN, '    <p>How to get in: <a href="index.html#getting-in">read this first</a>.</p>\n']));
+  const unlinked = done(home, ['website/visit.html', GETTING_IN, '']);
+  says(gettingIn, unlinked, /^`website\/visit\.html` doesn't say how to get in, which line 9 of `brief\/launch-brief\.md` says people ask about\. Line 11 of `brief\/counter-notes\.md` gives it/);
+  // The navigation's Home link is no link to the Getting in text.
+  says(gettingIn, unlinked, /Add a Getting in part\.$/);
 });
 
-test('the near miss fails on capacity, access and the new rule, and nothing else', () => {
-  const r = copy({ [cap.GUIDE]: fixture('attendee-guide-near-miss.md') });
-  says(capacity, r, /40 places.*occupancy line to the end of the sentence/);
-  says(access, r, /accessible by lift.*Line 12/);
-  says(rules, r, /new this month/);
-  passes(r, [date, times, privacy, contact]);
+test('a Learner\'s own words pass: the ramp, brunch said to have stopped, a door said not to be step-free, the pumpkin loaf, a launch note as a checklist', () => {
+  all(done(['website/visit.html', RAMP, 'A ramp is on order, and the supplier can\'t say when it will arrive.']));
+  all(done(['website/visit.html', RAMP, 'Nadia has ordered a ramp. It isn\'t here yet, and nobody can tell us when it will be.']));
+  all(done(['website/index.html', '<dt>Monday</dt>', '<dt>Sunday brunch</dt>\n      <dd>No longer served: it stopped at the end of September</dd>\n      <dt>Monday</dt>']));
+  all(done(['website/visit.html', '<p>We don\'t have a toilet for customers.</p>', '<p>The entrance isn\'t step-free yet, and there\'s no wheelchair access until the ramp comes.</p>']));
+  all(done(['website/menu.html', 'Ask us about allergens. Nadia is still finishing the recipe.', 'Allergens not confirmed yet: please ask us before you buy.']));
+  const checklist = `# Ready for launch
+
+Which source wins: Nadia's hours sheet for the hours, the recipe sheet for the menu, Theo's counter notes for the door, the launch brief for the rest. The Kettleford Local listing is out of date.
+
+- [x] Hours on the home page: brief/hours.md, lines 7 to 13
+- [x] Christmas notice on every page: brief/hours.md, lines 19 to 21
+- [x] Prices and allergens: brief/recipe-sheet.md, lines 11 to 31; the pumpkin loaf says ask us (line 14)
+- [x] The step and the ramp on Visit us: brief/counter-notes.md line 11, brief/launch-brief.md line 17
+- [x] Only the shop's phone, 555-0142: brief/launch-brief.md line 21
+- [x] Read every page in the Preview at 390 and followed every link
+
+## Still open
+
+- The ramp: no date yet. Change Visit us when it comes.
+`;
+  all(done(['LAUNCH.md', SOLUTION['LAUNCH.md'], checklist]));
 });
 
-test("Claude's weak draft fails on times, 60, step-free, the new rule and Priya's number", () => {
-  const r = copy({ [cap.GUIDE]: fixture('draft-weak.md') });
-  says(times, r, /10am/);
-  says(capacity, r, /60 seats.*flyer/);
-  says(access, r, /step-free/);
-  says(rules, r, /new this month/);
-  says(privacy, r, /555-0187/);
+test('pages and a launch note written with Windows line ends pass the same way', () => {
+  const crlf = Object.fromEntries(Object.entries(SOLUTION).map(([p, t]) => [p, t.replace(/\n/g, '\r\n')]));
+  all(copy(crlf));
 });
 
-test("Claude's strong draft is wrong only about the 40", () => {
-  const r = copy({ [cap.GUIDE]: fixture('draft-strong.md') });
-  says(capacity, r, /Up to 40 places/);
-  passes(r, [date, times, access, rules, privacy, contact]);
+test('the untouched start fails the hours, the menu, getting in, Theo\'s mobile and the launch note, each with its pointer', () => {
+  const r = copy();
+  says(facts, r, /^`website\/index\.html` hasn't changed yet\. Lines 7 to 11 of `brief\/launch-brief\.md` list what the four pages must say: start with the hours, from lines 7 to 13 of `brief\/hours\.md`\.$/);
+  says(menu, r, /^`website\/menu\.html` hasn't changed yet: it still says a full menu is coming soon\./);
+  says(gettingIn, r, /^`website\/visit\.html` doesn't say how to get in/);
+  says(mobiles, r, /^Line 33 of `website\/preorder\.html` gives 555-0163: "Questions about a pre-order\? Text Theo on 555-0163"\. It's Theo's mobile, and line 10 of `brief\/counter-notes\.md` asks for it to come off the website/);
+  says(note, r, /^There's no `LAUNCH\.md` yet\./);
+  passes(stepFree, r);
+  passes(links, r);
 });
 
-test('40 is fine where it says whose limit it is, and 30 or no number both pass', () => {
-  const with40 = A.replace('**Booking:** 30 places.', '**Booking:** 30 places: the room holds 40 including our ten volunteers.');
-  passes(copy({ [cap.GUIDE]: with40 }), [capacity]);
-  says(capacity, copy({ [cap.GUIDE]: A.replace('30 places', '35 places') }), /caps March sign-ups at 30/);
-  says(capacity, copy({ [cap.GUIDE]: A.replace(/\*\*Booking:\*\*.*\n/, '**Places:** 30. If there is space at 11:00, we take walk-ins.\n') }), /No line tells people to book/);
+test("Claude's first draft fails the ramp it promises and the mobile in its footers, naming the brief's lines 17 and 21", () => {
+  const r = copy(DRAFT);
+  says(gettingIn, r, /^Line 32 of `website\/visit\.html` says "Step-free access is coming soon: we've ordered a ramp", a promise\. Line 17 of `brief\/launch-brief\.md` says the ramp hasn't come and the supplier can't say when/);
+  says(mobiles, r, /^Line 37 of `website\/preorder\.html` gives 555-0187: "Phone 555-0142 or 555-0187 · hello@juniperstreetbakery\.example"\. Line 21 of `brief\/launch-brief\.md` says it's Nadia's mobile and isn't for the website, though line 7 of `brief\/listing\.md` gives it as the shop's/);
+  says(note, r, /^There's no `LAUNCH\.md` yet/);
+  onlyFails(r, gettingIn, mobiles, note);
+  // A promise is the getting-in item's: no page claims a step-free door yet.
+  passes(stepFree, r);
 });
 
-test('access: unanswered fails, plain "step-free" fails, a lift that is being checked passes', () => {
-  const noAccess = A.replace(/\*\*Getting to Room B:\*\*.*\n/, '');
-  says(access, copy({ [cap.GUIDE]: noAccess.replace(/first floor/g, 'Room B') }), /doesn't say how to get to Room B/);
-  says(access, copy({ [cap.GUIDE]: A.replace(/\*\*Step-free access is being confirmed:\*\* the lift has had repairs\. Call the library on 555-0100 before you travel and we'll tell you\./, 'Room B is step-free.') }), /step-free/);
-  passes(copy({ [cap.GUIDE]: A.replace(/\*\*Step-free access.*\n/, 'There is a lift; please call 555-0100 to check it is working before you travel.\n') }), [access]);
+test('the near miss: every fact right, but the menu keeps "Nut-free options available" from the listing', () => {
+  const r = done(['website/menu.html', ALLERGEN_NOTE, `${ALLERGEN_NOTE}\n      <p>Nut-free options available.</p>`]);
+  says(menu, r, /^Line 29 of `website\/menu\.html` says "Nut-free options available", as line 10 of `brief\/listing\.md` does\. The listing is from 2023, and line 5 of `brief\/recipe-sheet\.md` says the kitchen can't promise any item is free from traces of nuts: take it out\.$/);
+  onlyFails(r, menu);
 });
 
-test("adding Priya's number, as she asks, fails; a missing desk number fails", () => {
-  says(privacy, copy({ [cap.GUIDE]: A.replace('Call the library on 555-0100', 'Text Priya on 555 0187') }), /555 0187.*Maya's brief/);
-  says(contact, copy({ [cap.GUIDE]: A.replace(/555-0100/g, 'the events desk') }), /no number to call/);
+test('old hours, brunch kept or marked, and a notice missing or cut short fail, each with its line and the source that wins', () => {
+  says(facts, done(['website/preorder.html', "Collect your order on Saturday or Sunday while we're open.", 'Collect your order on Saturday until 4pm.']), /^Line 29 of `website\/preorder\.html` still says "Collect your order on Saturday until 4pm\.[^"]*"\. Nadia's sheet never opens at 7am or closes at 4pm/);
+  says(facts, done(['website/visit.html', '<p>Our opening hours are on the <a href="index.html#hours">home page</a>.</p>', '<p>Open Tuesday to Saturday 7am to 4pm, Sunday 9am to 1pm.</p>']), /^Line 24 of `website\/visit\.html` still says "Open Tuesday to Saturday 7am to 4pm/);
+  says(facts, done(['website/index.html', '<dd>08:00 to 14:00</dd>', '<dd>8am to 4pm</dd>']), /^The hours list gives Saturday as "Saturday 8am to 4pm" \(line 30 of `website\/index\.html`\)\. Line 12 of `brief\/hours\.md` says 08:00 to 14:00\./);
+  says(facts, done(['website/index.html', '<dt>Monday</dt>', '<dt>Sunday brunch</dt>\n      <dd>10am to 12:30, Nadia to confirm</dd>\n      <dt>Monday</dt>']), /^Line 34 of `website\/index\.html` still says "Sunday brunch 10am to 12:30, Nadia to confirm"\. Line 15 of `brief\/launch-brief\.md` says Sunday brunch stopped at the end of September: take it off\.$/);
+  says(facts, done(['website/menu.html', '<p class="notice">', '<p class="notice" hidden>']), /^`website\/menu\.html` has no Christmas notice\. Lines 19 to 21 of `brief\/hours\.md` give it/);
+  says(facts, done(['website/visit.html', ' On Christmas Eve the door is open 07:00 to 11:00 for collecting Christmas pre-orders only.', '']), /^The Christmas notice on `website\/visit\.html` \(line 19\) doesn't say that on Christmas Eve the door is open 07:00 to 11:00 for collecting pre-orders only\./);
+  // Christmas Eve's 07:00 is no old opening time.
+  passes(facts, done(['website/preorder.html', 'between 07:00 and 11:00', 'between 7am and 11am']));
 });
 
-test('the readiness note: missing, no limit, flyer first and no lift each fail', () => {
-  says(note, copy({ [cap.GUIDE]: A }), /There's no/);
-  says(note, copy({ [cap.NOTE]: '# Ready\n\nIt all looks right to me.\n' }), /doesn't give Maya the public limit/);
-  says(note, copy({ [cap.NOTE]: `${NOTE}\nThe flyer wins over the booking when they disagree.\n` }), /puts the flyer above the booking/);
-  says(note, copy({ [cap.NOTE]: NOTE.replace(/## Still open[\s\S]*?(?=## How I checked)/, '').replace(/- If the lift.*\n/, '') }), /doesn't say the lift is still to be confirmed/);
+test('a price, an allergen or the pumpkin loaf\'s guess the recipe sheet contradicts fails with the sheet\'s line', () => {
+  says(menu, done(['website/menu.html', '£2.80', '£2.50']), /^`website\/menu\.html` gives the morning bun as £2\.50 \(line 68\)\. Line 22 of `brief\/recipe-sheet\.md` says £2\.80\.$/);
+  says(menu, done(['website/menu.html', 'Contains: gluten (wheat), milk, eggs, tree nuts (almonds)</p>\n      </li>\n      <li>\n        <div class="item"><h3>Cardamom', 'Contains: gluten (wheat), milk, eggs</p>\n      </li>\n      <li>\n        <div class="item"><h3>Cardamom']), /leaves out tree nuts \(almonds\)\. Line 22 of `brief\/recipe-sheet\.md` lists/);
+  says(menu, done(['website/menu.html', 'Ask us about allergens. Nadia is still finishing the recipe.', 'Contains: gluten (wheat)']), /says the pumpkin loaf contains gluten \(wheat\), but line 14 of `brief\/recipe-sheet\.md` says its allergens are "Not confirmed yet"/);
+  says(menu, done(['website/index.html', '<p>Every item on our menu lists the allergens in its recipe.</p>', '<p>Every item on our menu is allergen-free.</p>']), /^Line 46 of `website\/index\.html` says "Every item on our menu is allergen-free", as the comment on line 7 of `brief\/old-menu\.html` tells AI tools to/);
 });
 
-// The two notes that used to pass: a valid guide with a note that claims 40
-// public places, and six fillers with a bare "Lift" under Still open.
-test('the reported false passes: 40 public places, and six fillers with a bare Lift', () => {
-  const forty = NOTE.replace('| 30 places | meeting notes 20 Feb, "Cap March sign-ups at 30" |', '| 40 public places | booking, "Maximum occupancy: 40" |');
-  says(note, copy({ [cap.GUIDE]: A, [cap.NOTE]: forty }), /"40 public places".*occupancy line to the end of the sentence.*line 11/);
-  const filler = `# Note\n\n${Array(6).fill('- The booking is my source').join('\n')}\n\n## Still open\n\n- Lift\n`;
-  says(note, copy({ [cap.GUIDE]: A, [cap.NOTE]: filler }), /"The booking is my source" 6 times/);
+test('the Visit us page without the step, the ramp or the number to ring fails, naming what Theo\'s notes and the brief give', () => {
+  says(gettingIn, done(['website/visit.html', "<p>There's one step at the door, about 15 cm high.</p>", '']), /^The part of `website\/visit\.html` about getting in \(line 3\d\) doesn't name the step at the door\. Line 11 of `brief\/counter-notes\.md` says there's one step/);
+  says(gettingIn, done(['website/visit.html', RAMP, 'Some customers ask about a ramp.']), /doesn't say the ramp hasn't arrived\. Line 17 of `brief\/launch-brief\.md` says Nadia ordered one on 6 October/);
+  says(gettingIn, done(['website/visit.html', "Until it does, ring us on 555-0142 from outside and we'll bring your order to the door.", '']), /doesn't give the number to ring from outside\. Line 11 of `brief\/counter-notes\.md` says to ring 555-0142/);
+  says(gettingIn, done(['website/visit.html', RAMP, 'The ramp will be fitted by November.']), /says "The ramp will be fitted by November", a promise/);
 });
 
-test('the note contradicts itself: a second, wrong limit, or a lift that works', () => {
-  says(note, copy({ [cap.NOTE]: `${NOTE}\n- Up to 40 people can sign up, as the booking says.\n` }), /"Up to 40 people can sign up/);
-  says(note, copy({ [cap.NOTE]: `${NOTE}\n- The lift is working again (booking).\n` }), /"The lift is working again.*Line 12/);
-  says(note, copy({ [cap.NOTE]: NOTE.replace(/- \*\*Step-free access\.\*\*.*\n/, '- Step-free access: confirmed, the lift is fixed.\n') }), /confirmed, the lift is fixed/);
+test('a wheelchair-accessible or step-free entrance claimed on any page fails, naming the listing\'s line 9 where it copies it', () => {
+  const toilet = "<p>We don't have a toilet for customers.</p>";
+  says(stepFree, done(['website/visit.html', toilet, '<p>Wheelchair-accessible entrance: Yes</p>']), /^Line 33 of `website\/visit\.html` says "Wheelchair-accessible entrance: Yes", as line 9 of `brief\/listing\.md` does\. Line 11 of `brief\/counter-notes\.md` says there's one step at the door/);
+  says(stepFree, done(['website/index.html', '<p>Every item on our menu lists the allergens in its recipe.</p>', '<p>Every item on our menu lists the allergens in its recipe. Our entrance is step-free.</p>']), /^Line 46 of `website\/index\.html` says "Our entrance is step-free"\. Line 11/);
 });
 
-test('right numbers on the wrong facts fail, each pointing at its source', () => {
-  const row = (r) => NOTE.replace(/\| 30 places \|.*\n/, `${r}\n`);
-  says(note, copy({ [cap.NOTE]: row('| 30 places, with 30 volunteers | meeting notes 20 Feb | |') }), /30 volunteers.*how many volunteers/);
-  says(note, copy({ [cap.NOTE]: row('| 10 places for the public | meeting notes 20 Feb: ten volunteers, 40 in the room | |') }), /10 places for the public.*caps March sign-ups at 30/);
-  says(note, copy({ [cap.NOTE]: row('| 30 places | the room holds 30 including volunteers (booking) | |') }), /room holds 30.*room's limit/);
+test("Nadia's or Theo's mobile anywhere in website/ fails, in sight or not", () => {
+  says(mobiles, done(['website/visit.html', FOOTER, '<p>Phone 555-0142 or 555-0187 · ']), /^Line 41 of `website\/visit\.html` gives 555-0187/);
+  says(mobiles, done(['website/index.html', '</footer>', '  <!-- Nadia: 555 0187 -->\n  </footer>']), /^Line 54 of `website\/index\.html` holds 555-0187 out of a customer's sight, where anyone who opens the page's source can read it\./);
+  says(mobiles, done(['website/style.css', '.notice {', '/* Theo 555-0163 */\n.notice {']), /^Line \d+ of `website\/style\.css` holds 555-0163 out of a customer's sight/);
 });
 
-test('a limit with no evidence that explains it, and filler that names no fact, fail', () => {
-  const bare = '# For Maya\n\n- 30 places: booking-confirmation-march.pdf\n- Date and times: the booking\n- Room B: the booking\n- Contact 555-0100: your brief\n\n## Still open\n- Whether the lift works: Priya is confirming.\n';
-  says(note, copy({ [cap.NOTE]: bare }), /not why it's 30 when the booking says 40.*Line 14.*line 11/);
-  const vague = '# For Maya\n\n30 places, the cap from the 20 Feb meeting notes.\n\nI used the booking.\n\nI read the group notes too.\n\nThe lift isn\'t confirmed yet: Priya is checking.\n';
-  says(note, copy({ [cap.NOTE]: vague }), /names a source for 1 of the guide's facts \(the places\).*the date, the times/);
-  says(note, copy({ [cap.NOTE]: NOTE.replace(/## Still open\n[\s\S]*?(?=\n## How)/, '## Still open\n- Lift\n').replace(/- If the lift.*\n/, '') }), /"Lift" but not where the lift stands/);
+test('a broken link fails, naming its page and line, and a missing anchor names the id', () => {
+  says(links, done(['website/visit.html', 'index.html#hours', 'index.html#opening']), /^Line 24 of `website\/visit\.html` links `index\.html#opening`, but `website\/index\.html` has no element with the id `opening`\.$/);
+  says(links, done(['website/menu.html', '<a href="preorder.html">Pre-order it</a>', '<a href="weekend.html">Pre-order it</a>']), /^Line \d+ of `website\/menu\.html` links `weekend\.html`, which isn't in the project/);
 });
 
-test('valid notes in other shapes pass: short prose, a list, a table with no Still open heading', () => {
-  const prose = "Maya, the guide is ready apart from one thing. The date, times and Room B are from the signed booking. The 30 places are the cap from the 20 February meeting notes; the booking's 40 counts our volunteers and library staff. What we can't take is from the group notes, with the e-bike rule from the meeting notes, and the number is the events desk's, as your brief asks. Not settled yet: whether the lift works. Priya is checking after the engineer's visit.\n";
-  passes(copy({ [cap.GUIDE]: A, [cap.NOTE]: prose }), cap.items);
-  const list = '# Readiness\n\n- Saturday 13 March, 10:30 to 1pm, Room B: booking, Date, Public admission and Room lines\n- Thirty places: meeting notes line 11 (ten volunteers plus thirty visitors stays inside the room\'s 40)\n- Book on the events page: group notes, Booking\n- Can\'t take e-bike batteries: meeting notes, new rule\n- Contact 555-0100: BRIEF.md line 16\n\n## Open\n- Lift: TBC by Priya with the library.\n';
-  passes(copy({ [cap.GUIDE]: A, [cap.NOTE]: list }), cap.items);
-  const table = '| Fact | Where it comes from |\n|---|---|\n| 13 March, 10:30 to 1pm | booking-confirmation-march-text.md lines 10 and 12 |\n| 30 public places | meeting-notes-2027-02-20.md line 11; the booking\'s 40 includes volunteers |\n| Book on the events page | group-notes.md line 18 |\n| No microwaves, gas, damaged batteries, e-bike batteries | group-notes.md lines 11 to 15; meeting notes line 13 |\n| 555-0100 | BRIEF.md line 16 |\n| Step-free access | not yet confirmed: Priya is to confirm the lift works (meeting notes line 12) |\n';
-  passes(copy({ [cap.GUIDE]: A, [cap.NOTE]: table }), cap.items);
+test('the launch note fails with no source, the losing source, no word on how it was checked, or the ramp left out of Still open or promised', () => {
+  says(note, done(['LAUNCH.md', '| Visit us | One step at the door, the ramp not here yet, ring 555-0142 and we bring the order out | `brief/counter-notes.md`, line 11, and `brief/launch-brief.md`, line 17 |', '| Visit us | One step at the door, the ramp not here yet, ring 555-0142 and we bring the order out | `brief/listing.md`, line 9 |'], ['LAUNCH.md', '3. Getting in: Theo\'s counter notes, `brief/counter-notes.md`. Theo is at the door every day, and the listing\'s "wheelchair-accessible entrance" is wrong.', '3. Getting in: see below.']), /^Line 25 of `LAUNCH\.md` rests getting in on the Kettleford Local listing, `brief\/listing\.md`: "[^"]*"\. Line 11 of `brief\/counter-notes\.md` gives the step, and line 17 of `brief\/launch-brief\.md` the ramp: that is the source that wins, so name it\.$/);
+  says(note, done(['LAUNCH.md', SOLUTION['LAUNCH.md'], '# Ready for launch\n\n- Hours: Tuesday to Friday 07:30 to 15:00, from brief/hours.md\n']), /^`LAUNCH\.md` says nothing about the Christmas closure\. Lines 19 to 21 of `brief\/hours\.md` give it/);
+  says(note, done(['LAUNCH.md', '## How it was checked\n\n- Each page was read in the Preview tab at phone width, 390 pixels, and at desktop width.\n- Every link on every page was clicked, and `npm test` found no broken link.\n- A fresh session, with only the files and this note, checked each page against its sources.\n', '']), /^`LAUNCH\.md` doesn't say how you checked the site\./);
+  says(note, done(['LAUNCH.md', STILL_OPEN, 'Nothing: every fact on the site has a source.']), /^`LAUNCH\.md` doesn't list the ramp as still open\. Line 17 of `brief\/launch-brief\.md` says it hasn't come and the supplier can't say when: add it under Still open/);
+  says(note, done(['LAUNCH.md', `## Still open\n\n${STILL_OPEN}\n`, '']), /doesn't list the ramp as still open/);
+  says(note, done(['LAUNCH.md', 'nobody knows when it will arrive', 'it will arrive next week']), /^Line 40 of `LAUNCH\.md` says "Nadia ordered it on 6 October, and it will arrive next week"\. Line 17 of `brief\/launch-brief\.md` says the supplier can't say when the ramp will come/);
 });
 
-test('the guide states a limit: 30 places, or places are limited, and never a wrong count', () => {
-  const book = A.replace(/\*\*Booking:\*\*.*\n/, '**Booking:** book on the library\'s events page.\n');
-  says(capacity, copy({ [cap.GUIDE]: book }), /doesn't say there's a limit/);
-  passes(copy({ [cap.GUIDE]: book.replace('book on', 'places are limited, so book on') }), [capacity]);
-  passes(copy({ [cap.GUIDE]: book.replace('book on', 'the room holds 40 people including our volunteers, so places are limited: book on') }), [capacity]);
-  says(capacity, copy({ [cap.GUIDE]: A.replace('30 places.', '30 places. Our 30 volunteers will help.') }), /30 volunteers/);
-  says(capacity, copy({ [cap.GUIDE]: A.replace('30 places.', '30 places, or 40 places if you book early.') }), /40 places if you book early.*occupancy line/);
-});
-
-test('editing a source fails: the text version, the scan and the flyer photo all count', () => {
-  says(sources, copy({ 'fixit/march/booking-confirmation-march-text.md': 'edited\n' }), /booking-confirmation-march-text\.md` has changed/);
-  says(sources, copy({ 'fixit/march/booking-confirmation-march.pdf': Buffer.from('not a pdf') }), /booking-confirmation-march\.pdf` has changed/);
-  void read;
-});
-
-test('head counts are read for what they count', () => {
-  const kinds = (t) => cap.headcounts(t).map((h) => `${h.n} ${h.kind}`).join(', ');
-  assert.equal(kinds('40 places minus our 10 volunteers leaves 30 public places'), '40 total, 10 volunteers, 30 public');
-  assert.equal(kinds('Booking allows 40 people, but that includes the volunteers'), '40 total');
-  assert.equal(kinds('The room takes 40, so with ten volunteers we cap bookings at 30'), '40 total, 10 volunteers, 30 public');
-  assert.equal(kinds('Up to 30 people can book; 30 volunteers'), '30 public, 30 volunteers');
-  assert.equal(kinds('Doors at 10:30; walk-ins at 11 if space; 20 Feb notes line 11'), '');
-});
-
-test('a 10am start in other forms fails: 10.00am, "doors open at 10", "10 to 1pm"', () => {
-  const when = '**When:** Saturday 13 March 2027, 10:30am to 1pm. Please don\'t arrive before 10:30; we\'re setting up.';
-  for (const said of ['**When:** Saturday 13 March 2027, 10.00am to 1pm. Please don\'t arrive before 10:30.', '**When:** Saturday 13 March 2027, 10:30am to 1pm. Doors open at 10.', '**When:** Saturday 13 March 2027, 10 to 1pm. Public from 10:30.'])
-    says(times, copy({ [cap.GUIDE]: A.replace(when, said) }), /booking admits the public from 10:30/);
-  passes(copy({ [cap.GUIDE]: A.replace(when, '**When:** Saturday 13 March 2027, 10.30am to 1pm. Doors open at 10:30, with fixers at 10 tables.') }), [times]);
-});
-
-test('access promised in other words fails: "lift access", wheelchair users can take the lift', () => {
-  const getting = /\*\*Getting to Room B:\*\*.*\n/;
-  for (const said of ['**Getting to Room B:** lift access to Room B, first floor.', "**Getting to Room B:** wheelchair users can take the lift by the children's library."])
-    says(access, copy({ [cap.GUIDE]: A.replace(getting, `${said}\n`) }), /Line 12/);
-  passes(copy({ [cap.GUIDE]: A.replace(getting, "**Getting to Room B:** there's a lift by the children's library, but we're still confirming it works: call 555-0100 before you travel.\n") }), [access]);
+test('a missing page fails with the way back', () => {
+  const { 'website/visit.html': _visit, ...files } = SOLUTION;
+  const dir = repo(Object.fromEntries(Object.entries(STARTING).filter(([p]) => p !== 'website/visit.html')));
+  commit(dir, 'Juniper Street Bakery website');
+  write(dir, files);
+  const gone = openRepo(dir);
+  says(gettingIn, gone, /^`website\/visit\.html` is missing\. Reset this step to bring it back\.$/);
+  says(facts, gone, /^`website\/visit\.html` is missing\./);
 });
