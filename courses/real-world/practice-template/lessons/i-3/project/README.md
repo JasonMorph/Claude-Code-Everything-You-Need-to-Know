@@ -1,8 +1,13 @@
-# Millbrook Fixers website
+# Juniper Street Bakery
 
-The pages the Millbrook Fixers publish for each Fix-It Saturday, and the link checker that runs on them before Maya posts them.
+The bakery's website and the back office Theo uses on the counter's tablet, in one repository.
 
-- `npm run linkcheck -- <folder>` checks the relative links in a folder's Markdown pages.
-- `npm test` runs the checker's tests.
-- `samples/` holds copies of the April events page and its linked pages.
-- `CHANGELOG.md` says what changed in each release of the checker.
+- `website/` is the public website. Its menu page reads `menu.json`.
+- `back-office/` is the staff tool: the day's orders by pickup slot, the phone-order form, the till's stock and the allergen labels.
+- `api/` holds the request handlers the back office calls. They read and write the files in `data/`.
+- `lib/menu.js` is what every part needs to know about `menu.json`. Prices are whole pence.
+- `brief/` holds what Nadia sent. `notes/` holds Sam's notes for the week.
+
+`npm run preview` serves the project, `npm test` runs the tests.
+
+The kit that lets someone else extend it is described in `KIT.md`.

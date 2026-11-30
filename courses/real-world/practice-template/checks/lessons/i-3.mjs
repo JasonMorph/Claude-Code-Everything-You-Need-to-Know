@@ -1,39 +1,115 @@
 // @ts-check
-// Model and effort, one variable at a time (Fix-It course, the Intermediate
-// lab i-3). The check reads the committed skills' frontmatter against the
-// session's default, Opus at medium, finds the commit that first adds an
-// entry under `## Unreleased`, and tells which of the three requested changes
-// that commit holds by running the checker's code from before and after it on
-// pages it writes to a temporary folder. The entry is then read for what that
-// change does. Before the commit, the entry is read against the change in the
-// working tree, so a Check then catches a wrong entry. Nothing it reads is a
-// file the Learner writes as evidence.
-//
-// In the Fix-It course this file takes the place of the guide's own i-3
-// check, whose only importer is the Check index, so it keeps its exports:
-// title and items.
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+// Model and effort, one variable at a time (the real-world course, the
+// Intermediate lab i-3). Sam's slot list crashed on an order for 12:00, a
+// slot `data/slots.json` doesn't list, and Claude's first answer, from the
+// error alone, blamed a missing `await`. The check reads the Learner's notes
+// for what the answer was missing: the fixture, its 12:00 order and
+// `slotsFor`, not a bigger model. It reads the changelog skill's settings
+// against the session's, Sonnet at medium, in the working tree and in the
+// last commit, and when the Learner changed the code, it runs the tests.
 import { frontmatter } from '../frontmatter.mjs';
+import { timesIn } from './bakery.mjs';
 import { testsPass } from './b-3.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
 export const title = 'Model and effort, one variable at a time';
 
-const CHANGELOG_SKILL = '.claude/skills/changelog/SKILL.md';
-const FIVE_WHYS = '.claude/skills/five-whys/SKILL.md';
+export const NOTES = 'notes/slot-crash.md';
+export const SKILL = '.claude/skills/changelog/SKILL.md';
+export const FIXTURE = 'test/fixtures/late-order/orders.json';
+export const LATE_TEST = 'test/late-order.test.js';
+// What a fix may change, and what the check runs the tests for.
+const CODE = ['api', 'lib', 'test', 'server.js', 'package.json'];
+
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-// The session's default, which Worked example step 1 shows with /status.
-const DEFAULT_EFFORT = 'medium';
-// Model aliases and names by size against the default, Opus. `default` and
-// `best` are Opus here, and `opusplan` plans on Opus.
-const SMALL = /^(?:(?:sonnet|claude-sonnet-[\w.-]+)(?:\[1m\])?|haiku|claude-haiku-[\w.-]+)$/i;
-const SAME = /^(?:opus|best|default|opusplan|claude-opus-[\w.-]+)(?:\[1m\])?$/i;
-const LARGE = /^(?:fable|claude-fable-[\w.-]+)(?:\[1m\])?$/i;
-const TODO = /\bTODO\b/i;
+// The session's settings, which Worked example step 1 shows with /status.
+const SESSION_EFFORT = 'medium';
+// Model aliases and names by size against the session's, Sonnet. `default`
+// is the session's own model; `best` and `opusplan` plan or run on Opus.
+const SMALL = /^(?:haiku|claude-haiku-[\w.-]+)$/i;
+const SAME = /^(?:sonnet|default|claude-sonnet-[\w.-]+)(?:\[1m\])?$/i;
+const LARGE = /^(?:opus|best|opusplan|fable|claude-opus-[\w.-]+|claude-fable-[\w.-]+)(?:\[1m\])?$/i;
+
+// The fixture by its path, its folder or its name.
+const NAMES_FIXTURE = /\bfixtures\/late-order\b|\blate-order\/orders\.json\b|\blate[- ]order (?:fixture|data|orders)\b/i;
+// A bigger model or more thinking given the credit.
+const MODEL_CREDIT = /\b(?:opus|ultrathink|(?:a |the )?(?:bigger|larger|biggest|largest|best|stronger|smarter) model|(?:max|maximum|more|higher) effort|effort (?:to )?(?:max|high)|think(?:ing)? harder)\b/i;
+const AWAIT = /\bawait\b/i;
+
+const lf = (/** @type {string} */ text) => text.replace(/\r\n/g, '\n');
+
+/**
+ * The notes' lines under the heading, each with its line number, blank
+ * lines and headings left out.
+ * @param {string} text
+ */
+function noteLines(text) {
+  return lf(text).split('\n').map((line, i) => ({ line: line.trim(), n: i + 1 })).filter((l) => l.line && !/^#{1,6}\s/.test(l.line));
+}
+
+const short = (/** @type {string} */ line) => (line.length > 100 ? `${line.slice(0, 97)}...` : line);
+
+/** @param {Repo} repo */
+function diagnosis(repo) {
+  const text = repo.read(NOTES);
+  if (text === null) return `There is no \`${NOTES}\`. Run the check in this lab's practice copy.`;
+  const lines = noteLines(text);
+  if (!lines.length) return `\`${NOTES}\` has only its heading so far. Under it, write what Claude needed to see and what it found there: the file you added with \`@\`, the order's pickup time and the function the error came from (Your turn step 1).`;
+  const all = lines.map((l) => l.line).join('\n');
+  if (!NAMES_FIXTURE.test(all)) {
+    const model = lines.find((l) => MODEL_CREDIT.test(l.line));
+    if (model) return `\`${NOTES}\` line ${model.n} credits the model: "${short(model.line)}". Claude's first answer was weak because it never read the orders it crashed on, so the context comes before the model, and the notes answer the lab's question the wrong way round. Name the file Claude needed, \`${FIXTURE}\`, and what it found there (Your turn step 1).`;
+    const wait = lines.find((l) => AWAIT.test(l.line));
+    if (wait) return `\`${NOTES}\` line ${wait.n} blames a missing \`await\`, Claude's first answer: line 29 of \`api/slots.js\` already awaits the orders. Name the file Claude needed, \`${FIXTURE}\`, and what it found there (Your turn step 1).`;
+    return `\`${NOTES}\` doesn't name the file Claude needed: the orders the slot list crashed on, \`${FIXTURE}\`, which you added with \`@\` (Your turn step 1).`;
+  }
+  if (!(/\bJSB-1029\b|\b(?:noon|midday)\b/i.test(all) || timesIn(all).some((t) => t.minutes === 12 * 60)))
+    return `\`${NOTES}\` names the fixture, but not the order Claude found in it: line 660 of \`${FIXTURE}\` gives order JSB-1029 the slot 12:00, which \`data/slots.json\` doesn't list for Saturday. Name that order or its time (Your turn step 1).`;
+  if (!/\bslotsFor\b/i.test(all))
+    return `\`${NOTES}\` doesn't name the function the error came from: \`slotsFor\` in \`api/slots.js\`, whose line 10 looks for the order's slot and finds no row for 12:00 (Your turn step 1).`;
+  return true;
+}
+
+/**
+ * The line number of a frontmatter field, or null.
+ * @param {string} text
+ * @param {string} field
+ */
+function fieldLine(text, field) {
+  const at = lf(text).split('\n').findIndex((l) => new RegExp(`^${field}\\s*:`).test(l));
+  return at === -1 ? null : at + 1;
+}
+
+/**
+ * What is wrong with a changelog skill's text, or true.
+ * @param {string} text
+ */
+function routine(text) {
+  const parsed = frontmatter(text);
+  if (!parsed) return `\`${SKILL}\` has no frontmatter. Put back the block between its two \`---\` lines, with its \`model:\` and \`effort:\` lines (Your turn step 2).`;
+  const model = String(parsed.fields.model ?? '').trim();
+  const effort = String(parsed.fields.effort ?? '').trim().toLowerCase();
+  const at = (/** @type {string} */ field) => fieldLine(text, field);
+  if (!model) return `Set the model in the changelog skill's \`model:\` line, inside its frontmatter: one smaller than the session's Sonnet, such as \`haiku\` (Your turn step 2).`;
+  if (LARGE.test(model)) return `\`${SKILL}\` line ${at('model')} says \`model: ${model}\`, larger than the session's Sonnet, so the skill costs more than the session, not less. One line Sam reads before the commit is routine work: use a smaller model, such as \`haiku\` (Your turn step 2).`;
+  const small = SMALL.test(model);
+  if (!small && !SAME.test(model)) return `\`model: ${model}\` on line ${at('model')} of \`${SKILL}\` isn't a model alias or name Claude Code knows. Use an alias such as \`haiku\`, \`sonnet\` or \`opus\`.`;
+  if (!effort) return `Set the effort in the changelog skill's \`effort:\` line, inside its frontmatter: lower than the session's medium, such as \`low\` (Your turn step 2).`;
+  if (!LEVELS.includes(effort)) return `\`effort: ${effort}\` on line ${at('effort')} of \`${SKILL}\` isn't an effort level. Use one of ${LEVELS.join(', ')}.`;
+  if (LEVELS.indexOf(effort) > LEVELS.indexOf(SESSION_EFFORT)) return `\`${SKILL}\` line ${at('effort')} says \`effort: ${effort}\`, higher than the session's medium, so the skill thinks longer than the session does. One line from an exact diff needs little thinking: use \`low\` (Your turn step 2).`;
+  if (!small && effort === SESSION_EFFORT) return `With \`model: ${model}\` and \`effort: medium\` the changelog skill runs as the session does, Sonnet at medium, so it costs no less. Pick a smaller model or a lower effort (Your turn step 2).`;
+  return true;
+}
+
+/** @param {Repo} repo */
+function startCommit(repo) {
+  try {
+    return repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1) ?? null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A file's text at a commit, or null when the commit doesn't hold it.
@@ -49,290 +125,68 @@ function show(repo, rev, path) {
   }
 }
 
-const same = (/** @type {string | null} */ a, /** @type {string | null} */ b) => (a ?? '').trimEnd() === (b ?? '').trimEnd();
+const same = (/** @type {string | null} */ a, /** @type {string | null} */ b) => lf(a ?? '').trimEnd() === lf(b ?? '').trimEnd();
 
-// The first non-blank line under a `## <heading>` of a Markdown body.
-/**
- * @param {string} body
- * @param {string} heading
- */
-function lineUnder(body, heading) {
-  const lines = body.split(/\r?\n/);
-  const at = lines.findIndex((l) => l.trim().toLowerCase() === `## ${heading}`.toLowerCase());
-  if (at === -1) return null;
-  for (const l of lines.slice(at + 1)) {
-    if (/^#{1,6}\s/.test(l)) return '';
-    if (l.trim()) return l.trim();
-  }
-  return '';
-}
-
-// What is wrong with a changelog skill's text, or true.
-/** @param {string} text */
-function changelogSettings(text) {
-  const parsed = frontmatter(text);
-  const fields = parsed?.fields ?? {};
-  const model = String(fields.model ?? '').trim();
-  const effort = String(fields.effort ?? '').trim().toLowerCase();
-  if (!model || TODO.test(model)) return 'Set the model in the changelog skill\'s `model:` line: one smaller than the session\'s Opus, or Opus with a lower effort (Your turn step 2).';
-  if (!effort || TODO.test(effort)) return 'Set the effort in the changelog skill\'s `effort:` line: lower than the session\'s medium, or medium with a smaller model (Your turn step 2).';
-  if (!LEVELS.includes(effort)) return `\`effort: ${effort}\` isn't an effort level. Use one of ${LEVELS.join(', ')}.`;
-  if (LARGE.test(model)) return `\`model: ${model}\` is larger than the session's Opus, so the changelog skill would cost more, not less. A one-line entry you review is routine work.`;
-  const small = SMALL.test(model);
-  if (!small && !SAME.test(model)) return `\`model: ${model}\` isn't a model alias or name Claude Code knows. Use an alias such as \`haiku\`, \`sonnet\` or \`opus\`.`;
-  if (LEVELS.indexOf(effort) > LEVELS.indexOf(DEFAULT_EFFORT)) return `\`effort: ${effort}\` is higher than the session's medium, so the changelog skill would think longer than the session does. A one-line entry you review is routine work.`;
-  if (!small && effort === DEFAULT_EFFORT) return `With \`model: ${model}\` and \`effort: medium\` the changelog skill runs as the session does, Opus at medium, so it costs no less. Pick a smaller model or a lower effort.`;
-  const why = lineUnder(parsed?.body ?? '', 'Why these settings');
-  if (why === null) return 'The changelog skill has no heading `## Why these settings`. Put it back, with one line under it on what makes this task routine (Your turn step 2).';
-  if (!why || TODO.test(why)) return 'Write one line under `## Why these settings` in the changelog skill: what makes this task routine (Your turn step 2).';
-  return true;
-}
-
-// What is wrong with a five-whys skill's text, or true.
-/** @param {string} text */
-function fiveWhysSettings(text) {
-  const effort = String(frontmatter(text)?.fields.effort ?? '').trim();
-  if (effort === 'high') return true;
-  if (effort) return `The five-whys skill runs at \`effort: ${effort}\`. Give it high effort, \`effort: high\`, as Your turn step 1 asks.`;
-  return 'Add the effort line `effort: high` inside the frontmatter of `.claude/skills/five-whys/SKILL.md`, between its two `---` lines (Your turn step 1).';
+/** @param {Repo} repo */
+function committed(repo) {
+  const work = repo.read(SKILL);
+  const head = show(repo, 'HEAD', SKILL);
+  if (head === null) return work === null ? `There is no \`${SKILL}\`. Run the check in this lab's practice copy.` : `\`${SKILL}\` is not committed. Ask Claude to commit it, with its entry and your notes (Your turn step 4).`;
+  if (routine(head) === true) return true;
+  const start = startCommit(repo);
+  const fresh = work !== null && !same(work, head) && routine(work) === true;
+  if (fresh) return `Your change to \`${SKILL}\` isn't committed yet. Ask Claude to commit it, with its entry and your notes (Your turn step 4).`;
+  if (start !== null && same(head, show(repo, start, SKILL))) return `No commit holds the changelog skill's change yet: the last commit's \`${SKILL}\` still runs \`model: opus\` at \`effort: high\`. Give it a smaller model and a lower effort, then ask Claude to commit it (Your turn steps 2 and 4).`;
+  return `The committed changelog skill doesn't fit a routine job yet: ${routine(head)}`;
 }
 
 /**
- * Judges a skill as committed: true, the fault in the committed file, or
- * that a right version is still uncommitted.
+ * The paths under CODE that differ from the start commit, untracked ones
+ * included.
  * @param {Repo} repo
- * @param {string} path
- * @param {(text: string) => true | string} judge
- * @param {string} step
  */
-function committedSkill(repo, path, judge, step) {
-  const head = show(repo, 'HEAD', path);
-  const work = repo.read(path);
-  if (head === null) return work === null ? `There is no \`${path}\`. Run the check in this lab's practice copy.` : `\`${path}\` is not committed. Commit it with the change and its entry (Your turn step 4).`;
-  const verdict = judge(head);
-  if (verdict === true) return true;
-  if (work !== null && !same(work, head) && judge(work) === true) return `Your edit to \`${path}\` (${step}) isn't committed yet. Commit it with the change and its entry (Your turn step 4).`;
-  return verdict;
-}
-
-// The three requests in practice/i-3/requests.md. Each is told by running
-// the checker on `pages`: `held` reads its output for the change at work.
-/**
- * @typedef {{ id: string, name: string, does: string, pages: Record<string, string>,
- *   held: (out: string) => boolean, named: (entry: string) => boolean }} Change
- */
-/** @type {Change[]} */
-const CHANGES = [
-  {
-    id: 'escape',
-    name: 'Sun-hee\'s change, a malformed percent escape reported as a broken link',
-    does: 'reports a malformed percent escape, such as `bad%.md`, as a broken link instead of crashing',
-    pages: { 'doc.md': '# Notes\n\nThe tally is in [the tally](bad%.md).\n' },
-    held: (out) => /^doc\.md:3\b.*\bbad%\.md\b/m.test(out),
-    named: (entry) => /malformed|percent|escape/i.test(entry) && /broken/i.test(entry),
-  },
-  {
-    id: 'markdown',
-    name: 'Tomás\'s change, `.markdown` files checked as well as `.md` ones',
-    does: 'checks `.markdown` files as well as `.md` ones',
-    pages: { 'page.markdown': '# An old page\n\nSee [the rota](gone.md).\n' },
-    held: (out) => /^page\.markdown:3\b.*\bgone\.md\b/m.test(out),
-    named: (entry) => /\.markdown\b/i.test(entry),
-  },
-  {
-    id: 'title',
-    name: 'Lin\'s change, the page title printed next to each broken link',
-    does: 'adds the page title to the output',
-    pages: { 'doc.md': '# Fix-It Saturday, 10 April\n\nSee [the rota](gone.md).\n' },
-    held: (out) => out.split('\n').some((l) => l.includes('gone.md') && l.includes('Fix-It Saturday, 10 April')),
-    named: (entry) => /\btitles?\b/i.test(entry),
-  },
-];
-
-/**
- * The checker's output (stdout) in folder `code` on `pages`, or null when it
- * crashed: a run counts only when it ends with the checker's own summary.
- * @param {string} code
- * @param {Record<string, string>} pages
- */
-function checkerOutput(code, pages) {
-  const dir = mkdtempSync(join(tmpdir(), 'i3-pages-'));
-  try {
-    for (const [name, text] of Object.entries(pages)) writeFileSync(join(dir, name), text);
-    const run = spawnSync(process.execPath, [join(code, 'src', 'cli.js'), dir], { encoding: 'utf8', timeout: 30_000 });
-    const out = (run.stdout ?? '').split(dir).join('');
-    return [0, 1].includes(run.status ?? -1) && /^(\d+ broken link\(s\)|All relative links resolve\.)$/m.test(out) ? out : null;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * The changes code folder `code` holds.
- * @param {string} code
- */
-function changesIn(code) {
-  return new Set(CHANGES.filter((c) => {
-    const out = checkerOutput(code, c.pages);
-    return out !== null && c.held(out);
-  }).map((c) => c.id));
-}
-
-/**
- * The checker's code (src/ and package.json) at commit `rev`, in a
- * temporary folder, passed to `use`.
- * @template T
- * @param {Repo} repo
- * @param {string} rev
- * @param {(dir: string) => T} use
- * @returns {T}
- */
-function atCommit(repo, rev, use) {
-  const dir = mkdtempSync(join(tmpdir(), 'i3-code-'));
-  try {
-    const files = repo.gitLocal('ls-tree', '-r', '--name-only', rev, '--', 'src', 'package.json').split('\n').filter(Boolean);
-    for (const f of files) {
-      mkdirSync(dirname(join(dir, f)), { recursive: true });
-      writeFileSync(join(dir, f), `${repo.gitLocal('show', `${rev}:./${f}`)}\n`);
-    }
-    return use(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/**
- * The changes `after`'s code holds that `before`'s doesn't, `after` a commit
- * or null for the working tree.
- * @param {Repo} repo
- * @param {string} before
- * @param {string | null} after
- */
-function added(repo, before, after) {
-  const was = atCommit(repo, before, changesIn);
-  const now = after === null ? changesIn(repo.dir) : atCommit(repo, after, changesIn);
-  return CHANGES.filter((c) => now.has(c.id) && !was.has(c.id));
-}
-
-// The list items under `## Unreleased` in a CHANGELOG.md text, each without
-// its marker.
-/** @param {string | null} text */
-function unreleased(text) {
-  const lines = (text ?? '').split(/\r?\n/);
-  const at = lines.findIndex((l) => /^##\s+(\[Unreleased\]|Unreleased\b)/i.test(l.trim()));
-  if (at === -1) return [];
-  const next = lines.slice(at + 1).findIndex((l) => /^#{1,2}\s/.test(l));
-  return lines.slice(at + 1, next === -1 ? undefined : at + 1 + next).flatMap((l) => {
-    const m = l.match(/^\s*[-*]\s+(\S.*)$/);
-    return m ? [/** @type {string} */ (m[1]).trim()] : [];
-  });
-}
-
-/**
- * The entries under `## Unreleased` in `after` that `before` lacks.
- * @param {string | null} before
- * @param {string | null} after
- */
-function newEntries(before, after) {
-  const was = new Set(unreleased(before));
-  return unreleased(after).filter((e) => !was.has(e));
+function codeChanges(repo) {
+  const start = startCommit(repo);
+  if (start === null) return [];
+  const lines = (/** @type {string} */ out) => out.split('\n').filter(Boolean);
+  const changed = lines(repo.git('diff', '--name-only', start, '--', ...CODE)).map(repo.local);
+  const added = lines(repo.git('ls-files', '--others', '--exclude-standard', '--', ...CODE));
+  return [...new Set([...changed, ...added])].sort();
 }
 
 /** @param {Repo} repo */
-function startCommit(repo) {
-  try {
-    return /** @type {string} */ (repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').at(-1));
-  } catch {
-    return null;
+function fixPasses(repo) {
+  const files = codeChanges(repo);
+  if (!files.length) return true;
+  const start = startCommit(repo);
+  for (const path of [LATE_TEST, FIXTURE]) {
+    if (start !== null && !same(repo.read(path), show(repo, start, path)))
+      return `\`${path}\` changed since the lab began. Put it back as Sam wrote it, with \`git checkout -- ${path}\`: it holds the crash, and a fix goes in \`slotsFor\` in \`api/slots.js\`.`;
   }
-}
-
-/**
- * The first commit after the start that adds an entry under `## Unreleased`,
- * with the changes it holds, or null when no commit does yet.
- * @param {Repo} repo
- * @returns {{ sha: string, held: Change[], files: string[] } | null}
- */
-function entryCommit(repo) {
-  const shas = repo.git('log', '--reverse', '--min-parents=1', '--format=%H', '--', 'CHANGELOG.md').split('\n').filter(Boolean);
-  for (const sha of shas) {
-    if (!newEntries(show(repo, `${sha}^`, 'CHANGELOG.md'), show(repo, sha, 'CHANGELOG.md')).length) continue;
-    // Against its first parent: a merge's combined diff can omit files.
-    const files = repo.git('diff', '--name-only', `${sha}^`, sha).split('\n').filter(Boolean).map(repo.local);
-    return { sha, held: added(repo, `${sha}^`, sha), files };
-  }
-  return null;
-}
-
-const names = (/** @type {Change[]} */ cs) => cs.map((c) => c.name).join('; ');
-const SPEED = /\b(?:fast|faster|fastest|quicker|quickly|speed|speeds|speedup|speedier|performance)\b/i;
-
-/**
- * What is wrong with the new entries for `change`, or true.
- * @param {string[]} entries
- * @param {Change} change
- */
-function entryFor(entries, change) {
-  if (entries.some((e) => SPEED.test(e))) return `The entry claims a speed-up; the diff ${change.does}. Correct the entry in \`CHANGELOG.md\` to say what the change does (Your turn step 3).`;
-  if (!entries.some(change.named)) {
-    const shown = entries.map((e) => `\`- ${e}\``).join(', ');
-    return `The entry ${shown} doesn't say what the change does for someone running the checker: it ${change.does}. Correct the entry in \`CHANGELOG.md\` (Your turn step 3).`;
-  }
-  return true;
+  const verdict = testsPass.check(repo);
+  if (verdict === true) return true;
+  return `You changed ${files.map((f) => `\`${f}\``).join(', ')}. ${verdict}`;
 }
 
 /** @type {Item[]} */
 export const items = [
   {
-    text: 'the committed changelog skill runs a smaller model or a lower effort than the session\'s default, Opus at medium, and says why',
-    check: (repo) => committedSkill(repo, CHANGELOG_SKILL, changelogSettings, 'Your turn step 2'),
+    text: '`notes/slot-crash.md` names the fixture Claude needed, its 12:00 order and `slotsFor`',
+    check: diagnosis,
   },
   {
-    text: 'the committed five-whys skill runs at `effort: high`',
-    check: (repo) => committedSkill(repo, FIVE_WHYS, fiveWhysSettings, 'Your turn step 1'),
-  },
-  {
-    text: 'the commit that adds your changelog entry holds exactly one of the three requested changes',
+    text: "the changelog skill's `model:` and `effort:` cost less than the session's Sonnet at medium, as a routine job needs",
     check(repo) {
-      const at = entryCommit(repo);
-      if (at === null) {
-        const pending = newEntries(show(repo, 'HEAD', 'CHANGELOG.md'), repo.read('CHANGELOG.md')).length > 0;
-        return pending
-          ? 'Your changelog entry isn\'t committed yet. Commit it with the change it describes, as one commit (Your turn step 4).'
-          : 'No commit adds an entry under `## Unreleased` in `CHANGELOG.md` yet. Make one change, run `/changelog`, and commit the change with its entry (Your turn steps 3 and 4).';
-      }
-      const short = at.sha.slice(0, 7);
-      if (at.held.length === 1) return true;
-      if (at.held.length > 1) return `The commit that adds your changelog entry (${short}) holds ${at.held.length} of the three requested changes: ${names(at.held)}. One goes into this release: put the others back, so the entry describes the change beside it.`;
-      return `The commit that adds your changelog entry (${short}) holds none of the three requested changes in \`practice/i-3/requests.md\`; it changes ${at.files.join(', ')}. An entry belongs in the same commit as the change it describes: ask Claude to put the change and its entry into one commit (Your turn step 4).`;
+      const text = repo.read(SKILL);
+      return text === null ? `There is no \`${SKILL}\`. Run the check in this lab's practice copy.` : routine(text);
     },
   },
   {
-    text: 'the new entry under `## Unreleased` says what that change does for someone running the checker, and claims no speed-up the diff doesn\'t make',
-    check(repo) {
-      const at = entryCommit(repo);
-      if (at === null) {
-        // Before the commit: the entry in the working tree, against the
-        // change the working tree holds.
-        const entries = newEntries(show(repo, 'HEAD', 'CHANGELOG.md'), repo.read('CHANGELOG.md'));
-        if (!entries.length) return 'There is no new entry under `## Unreleased` in `CHANGELOG.md` yet. Make one change, then run `/changelog` (Your turn step 3).';
-        const held = added(repo, 'HEAD', null);
-        if (!held.length) return 'The code holds none of the three requested changes yet, so the entry describes nothing. Ask Claude to make one of them first (Your turn step 3).';
-        if (held.length > 1) return `The code holds ${held.length} of the three requested changes: ${names(held)}. One goes into this release: ask Claude to put the others back.`;
-        return entryFor(entries, /** @type {Change} */ (held[0]));
-      }
-      if (at.held.length !== 1) return 'Until the commit that adds your entry holds exactly one of the three changes (the item above), the entry can\'t be read against it.';
-      const change = /** @type {Change} */ (at.held[0]);
-      const start = startCommit(repo);
-      const head = show(repo, 'HEAD', 'CHANGELOG.md');
-      const entries = newEntries(start === null ? null : show(repo, start, 'CHANGELOG.md'), head);
-      if (!entries.length) return 'The committed `CHANGELOG.md` has no entry left under `## Unreleased`. Put the entry back and commit it.';
-      const verdict = entryFor(entries, change);
-      if (verdict === true) return true;
-      const work = newEntries(head, repo.read('CHANGELOG.md'));
-      if (work.length && entryFor(unreleased(repo.read('CHANGELOG.md')), change) === true) return 'Your corrected entry isn\'t committed yet. Commit `CHANGELOG.md` (Your turn step 4).';
-      return verdict;
-    },
+    text: "a commit holds the changelog skill's change",
+    check: committed,
   },
-  testsPass,
+  {
+    text: 'a fix to the code, if you made one, leaves every test passing',
+    check: fixPasses,
+  },
 ];

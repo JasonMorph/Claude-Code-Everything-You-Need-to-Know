@@ -169,9 +169,7 @@
       "check": "i-3",
       "folder": "copy",
       "slow": [
-        2,
-        3,
-        4
+        3
       ],
       "optional": true
     },
