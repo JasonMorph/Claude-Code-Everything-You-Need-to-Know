@@ -257,6 +257,11 @@ export interface ClientSlots {
    * finished: a mount that keeps the Learner's finished work shows it here.
    */
   lessonOverviewDone?: ComponentType<{ lesson: LessonId }>;
+  /**
+   * On Level complete, after the Level's Badges and before the next Level:
+   * a mount that keeps what the Level built offers it here.
+   */
+  levelCompleteExtra?: ComponentType<{ level: LevelId }>;
   /** On Course complete, after the Level lists and before the buttons. */
   courseCompleteExtra?: ComponentType;
   /**

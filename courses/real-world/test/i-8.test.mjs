@@ -16,9 +16,11 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
-// NODE_TEST_CONTEXT would make the check's own `node --test` runs report here.
-delete process.env.NODE_TEST_CONTEXT;
-
+// NODE_TEST_CONTEXT is left alone: runNodeTests already keeps it out of the
+// check's own `node --test` runs (node-tests.mjs), and deleting it here, on
+// the way to the first test() call, made node:test take this file for a run
+// of its own: it printed a second summary and reported none of its 23 tests
+// to the runner, which counted the file as one test (ticket 70).
 const checks = layChecks();
 const { repo, commit, write, rootWrite } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
