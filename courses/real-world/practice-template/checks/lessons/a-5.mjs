@@ -1,80 +1,52 @@
 // @ts-check
-// Release engineering: Claude review on a pull request (Fix-It course, the
-// Advanced lab a-5). In a new copy of the website repository with a GitHub
-// origin, the Learner has Claude write two workflows at the repository's
-// root, where GitHub reads them: one started by hand that runs the link
-// checker, and one that reviews each pull request with the team's skill.
-// The Learner runs the first until it is green, opens a pull request before
-// the skill is on main, acts on what the review names, merges, and tears
-// both workflows and the secret down.
+// Claude review on a pull request (the real-world course, the Advanced lab
+// a-5). Sam put the review workflow Claude wrote him on main: it sets every
+// limit but gives the job write access to the repository's contents. His
+// branch `gift-boxes-online` puts the gift boxes back on the order page,
+// and he started the review by hand on it twice: run 1 failed on his first
+// commit, run 2 passed on his fix, and nothing has judged his last commit,
+// which adds the gift-box note's "Nut-free, so it suits everyone". The
+// Learner fixes the permissions, opens the pull request, reads the red
+// review of its head and merges only on a green run of the commit merged,
+// or holds with the reason.
 //
-// The workflow items read the newest committed version of each file in
-// HEAD's history, from the git root, so they pass before and after the
-// teardown. The run items ask GitHub themselves, with `gh run list`, and
-// tie each green run to the commit it judged: no saved record stands in for
-// a run. The merge is read from git, as GitHub's merge commit, whose second
-// parent is the pull request's head at the merge. The review's one
-// catalogued finding, an unsupported step-free claim on the July page, is
-// read from that commit too. Which line of the report the Learner's
-// decision rests on, and who can reach Claude through a pull request, are
-// self-checks.
-//
-// In the Fix-It course this file takes the place of the guide's own a-5
-// check, so it keeps the exports the guide's a-capstone check imports:
-// boundedWorkflow, chosenWorkflow and originRepo.
+// The workflow item reads the review workflow at the repository's root,
+// where GitHub reads it, as HEAD or Sam's branch holds it, whichever
+// changed it last. The run item asks GitHub itself, with `gh run list`,
+// and ties each green run to the commit it judged: no saved record stands
+// in for a run, and only a run the pull request started counts as its
+// review. The merge is read from git, as GitHub's merge commit, whose
+// second parent is the pull request's head at the merge. The teardown item
+// asks GitHub for the repository's secrets.
 import { execFileSync } from 'node:child_process';
-import { claudeArgWords, claudeWorkflowsAt, entryOf, parseYaml, readWorkflow } from '../actions.mjs';
-import { ruleList } from '../claude-args.mjs';
+import { claudeArgWords, readWorkflow } from '../actions.mjs';
 import { openRepo } from '../repo.mjs';
-/** @import { Node, Step } from '../actions.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
-export const title = 'Release engineering: Claude review on a pull request';
+export const title = 'Claude review on a pull request';
 
-const MANUAL = '.github/workflows/linkcheck-report.yml';
-const REVIEW = '.github/workflows/claude-review.yml';
-const SKILL = '.claude/skills/team-review/SKILL.md';
-const JULY = 'project/samples/july.md';
-const CREDENTIALS = ['anthropic_api_key', 'claude_code_oauth_token'];
-const SECRET_NAMES = ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'];
-const KEY = /sk-ant-[A-Za-z0-9_-]{20,}/;
-const PINNED = /^(?:v\d+\.\d+\.\d+|[0-9a-f]{40})$/i;
-const SECRET = /^\$\{\{\s*secrets(?:\.[A-Za-z_][A-Za-z0-9_]*|\[\s*(['"])[A-Za-z_][A-Za-z0-9_]*\1\s*\])\s*\}\}$/;
-const JOB_TOKEN = /^\$\{\{\s*(?:github\.token|secrets\.GITHUB_TOKEN)\s*\}\}$/;
-const GIT_DIFF = /^Bash\(\s*git diff(?:[ :]\*)?\s*\)$/;
+export const REVIEW = '.github/workflows/claude-review.yml';
+export const BRANCH = 'gift-boxes-online';
+export const NOTE = 'notes/gift-boxes-online.md';
+const SECRET = 'ANTHROPIC_API_KEY';
 const TIMEOUT_MAX = 30;
+const TURNS_MAX = 8;
 const RUN_FIELDS = 'databaseId,headSha,event,status,conclusion';
-// A line that says a room is step-free, and doesn't hedge it.
-const STEP_FREE = /step[- ]free/i;
-const HEDGE = /\b(?:not|no|isn't|unless|if|call|ask|check|confirm(?:ed)?|tbc)\b/i;
-const GITHUB_REMOTE = /^(?:(?:https?|ssh|git):\/\/)?(?:[^@/]+@)?(?:www\.)?github\.com(?::\d+)?[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/i;
-
-/**
- * What a workflow must hold: the events it starts on, its turn cap, and
- * whether it is the review, which also needs the history, `git diff`, the
- * team's skill and a concurrency group.
- * @typedef {{ path: string, triggers: string[], why: string, turnsMax: number, review: boolean }} Spec
- */
-
-/** @type {Spec} */
-const MANUAL_SPEC = { path: MANUAL, triggers: ['workflow_dispatch'], why: 'so it runs only when you start it', turnsMax: 5, review: false };
-/** @type {Spec} */
-const REVIEW_SPEC = { path: REVIEW, triggers: ['pull_request'], why: 'so it reviews each pull request', turnsMax: 8, review: true };
 
 const code = (/** @type {string} */ text) => `\`${text}\``;
 const short = (/** @type {string} */ sha) => sha.slice(0, 7);
 const and = (/** @type {string[]} */ list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : (list[0] ?? ''));
-const scalar = (/** @type {Node | null | undefined} */ node) => (node?.type === 'scalar' ? node.text : null);
 // Where a root path is, seen from project/, where the Learner works.
 const fromProject = (/** @type {string} */ path) => `../${path}`;
+const NO_GIT = "This folder isn't in a git repository. Run the check in this lab's copy, in `project/`.";
 
 /** @type {WeakMap<Repo, Repo | null>} */
 const roots = new WeakMap();
 
 /**
  * The repository at the git root above project/, where GitHub reads
- * workflows and the action loads skills; null outside git.
+ * workflows; null outside git.
  * @param {Repo} repo
  */
 function rootOf(repo) {
@@ -103,161 +75,93 @@ function fileAt(root, commit, path) {
 }
 
 /**
- * The newest commit in HEAD's history that holds `path`, with its text:
- * after a teardown, the last version before the removal.
+ * `path` as one of `refs` holds it at its tip, with the commit that last
+ * changed it there: of the refs that hold it, the one whose change has the
+ * others' in its history, else the newest. Null when none of them holds it.
  * @param {Repo} root
+ * @param {string[]} refs
  * @param {string} path
  * @returns {{ commit: string, text: string } | null}
  */
-function newest(root, path) {
-  /** @type {string[]} */
-  let commits = [];
-  try {
-    commits = root.gitLocal('log', '--full-history', '--format=%H', '--', path).split('\n').filter(Boolean);
-  } catch {
-    return null;
-  }
-  for (const commit of commits) {
-    const text = fileAt(root, commit, path);
-    if (text !== null) return { commit, text };
-  }
-  return null;
-}
-
-// The ways to write a Bash rule that matches every command.
-/** @param {string} entry */
-function anyBash(entry) {
-  if (entry === 'Bash') return true;
-  const m = entry.match(/^Bash\((.*)\)$/s);
-  return Boolean(m && /^\*+$/.test(/** @type {string} */ (m[1]).replace(/[\s:]/g, '')));
-}
-
-/**
- * The tool rules `--allowedTools` names, and the words it took them from.
- * @param {string[]} words
- */
-function allowedRules(words) {
-  /** @type {string[]} */
-  const values = [];
-  let named = false;
-  for (let i = 0; i < words.length; i += 1) {
-    const w = /** @type {string} */ (words[i]);
-    if (w === '--allowedTools' || w === '--allowed-tools') {
-      named = true;
-      while (i + 1 < words.length && !/** @type {string} */ (words[i + 1]).startsWith('--')) values.push(/** @type {string} */ (words[(i += 1)]));
-    } else if (/^--(?:allowedTools|allowed-tools)=/.test(w)) {
-      named = true;
-      values.push(w.slice(w.indexOf('=') + 1));
+function newest(root, refs, path) {
+  /** @type {{ commit: string, text: string, time: number } | null} */
+  let best = null;
+  for (const ref of refs) {
+    const text = fileAt(root, ref, path);
+    if (text === null) continue;
+    let line = '';
+    try {
+      line = root.gitLocal('log', '-1', '--format=%H %ct', ref, '--', path).trim();
+    } catch {
+      continue;
     }
+    const [commit = '', time = '0'] = line.split(' ');
+    if (!commit) continue;
+    const later = !best || (best.commit !== commit && (descends(root, commit, best.commit) || (!descends(root, best.commit, commit) && Number(time) > best.time)));
+    if (later) best = { commit, text, time: Number(time) };
   }
-  return { named, values, rules: ruleList(values) };
+  return best && { commit: best.commit, text: best.text };
 }
 
 /**
- * The action's job's steps, in order.
- * @param {Node} doc
- * @param {Step} step
+ * Whether `commit` has `ancestor` in its history.
+ * @param {Repo} root
+ * @param {string} commit
+ * @param {string} ancestor
  */
-function jobSteps(doc, step) {
-  const jobs = entryOf(doc, 'jobs')?.value;
-  const job = entryOf(jobs, step.job)?.value;
-  const list = entryOf(job, 'steps')?.value;
-  return { job, steps: list?.type === 'seq' ? list.items : [] };
-}
-
-const usesOf = (/** @type {Node} */ s) => String(scalar(entryOf(s, 'uses')?.value) ?? '').trim().toLowerCase();
-
-/**
- * Why a review at this version couldn't read the change, or null when it
- * could: the whole history checked out and `git diff` allowed.
- * @param {string} text
- */
-function blindness(text) {
-  let read;
+function descends(root, commit, ancestor) {
   try {
-    read = readWorkflow(text);
+    root.gitLocal('merge-base', '--is-ancestor', ancestor, commit);
+    return true;
   } catch {
-    return "isn't a workflow the check can read";
+    return false;
   }
-  const step = read.steps[0];
-  if (!step) return 'runs no `anthropics/claude-code-action` step';
-  const { steps } = jobSteps(parseYaml(text), step);
-  const checkout = steps.find((s) => usesOf(s).startsWith('actions/checkout'));
-  const depth = scalar(entryOf(entryOf(checkout, 'with')?.value, 'fetch-depth')?.value)?.trim();
-  const { rules } = allowedRules(claudeArgWords(step.inputs.claude_args?.text ?? '').words);
-  if (!rules.some((r) => GIT_DIFF.test(r))) return "doesn't allow `Bash(git diff *)`";
-  if (depth !== '0') return 'checks out one commit, with no `fetch-depth: 0`';
-  return null;
 }
 
 /**
- * Everything wrong with a workflow against its spec, most basic first.
+ * What is wrong with the review workflow's limits, most basic first: the
+ * job token's permissions, the timeout and the turn limit.
  * @param {string} text
- * @param {Spec} spec
  * @returns {string[]}
  */
-function problemsOf(text, spec) {
+export function limitProblems(text) {
   /** @type {string[]} */
   const out = [];
   let read;
-  let doc;
   try {
-    doc = parseYaml(text);
     read = readWorkflow(text);
   } catch (error) {
     return [`It isn't YAML the check can read: ${/** @type {Error} */ (error).message}.`];
   }
-  const leaked = text.split('\n').findIndex((line) => KEY.test(line));
-  if (leaked !== -1) out.push(`Line ${leaked + 1} looks like a Claude API key. Treat it as leaked: delete it on the Claude Console now, because removing it from the file leaves it in the history. Keep the key only in the repository's secret.`);
-
-  const on = read.triggers;
-  if (on.includes('pull_request_target')) out.push('Remove `pull_request_target`: it runs a stranger\'s pull request with this repository\'s secrets and a token that can write.');
-  const others = on.filter((t) => !spec.triggers.includes(t) && t !== 'pull_request_target');
-  if (!on.some((t) => spec.triggers.includes(t)) || others.length) {
-    const named = (others.length ? others : on).map(code);
-    out.push(`It starts on ${named.length ? and(named) : 'no event the check can read'}${on.some((t) => spec.triggers.includes(t)) ? ' too' : ''}: write ${code(`on: ${spec.triggers[0]}`)} and nothing else, ${spec.why}.`);
-  }
-
   const step = read.steps[0];
-  if (!step) {
-    out.push('It runs no `anthropics/claude-code-action` step.');
-    return out;
+  if (!step) return ['It runs no `anthropics/claude-code-action` step, so nothing reviews the pull request.'];
+
+  const p = step.permissions;
+  if (!p) out.push('Neither the workflow nor its job sets `permissions`, so the job token can get write access to everything. Add `permissions:` with `contents: read` and `pull-requests: write`.');
+  else if (p.all === 'write-all') out.push(`\`permissions: write-all\` on line ${p.line} gives the job token write access to everything. Give it \`contents: read\` and \`pull-requests: write\`.`);
+  else if (p.all !== undefined) out.push(`\`permissions: ${p.all}\` on line ${p.line} doesn't let Claude comment on the pull request. Give it \`contents: read\` and \`pull-requests: write\`.`);
+  else {
+    const scopes = p.scopes ?? [];
+    const contents = scopes.findLast((s) => s.scope === 'contents');
+    if (contents?.level === 'write')
+      out.push(`\`contents: write\` on line ${contents.line} lets the job push to the repository, and a review only reads the code. Make it \`contents: read\`.`);
+    else if (contents?.level !== 'read') out.push(`The job token has no \`contents: read\`, so the checkout can't read the code. Add \`contents: read\` under \`permissions:\`${contents ? `, in place of ${code(`contents: ${contents.level}`)} on line ${contents.line}` : ''}.`);
+    const pulls = scopes.findLast((s) => s.scope === 'pull-requests');
+    if (pulls?.level !== 'write') out.push(`The job token can't comment on the pull request: add \`pull-requests: write\` under \`permissions:\`${pulls ? `, in place of ${code(`pull-requests: ${pulls.level}`)} on line ${pulls.line}` : ''}.`);
+    const writes = scopes.filter((s) => s.level === 'write' && !['contents', 'pull-requests', 'id-token'].includes(s.scope));
+    if (writes.length) out.push(`${and(writes.map((s) => code(`${s.scope}: write`)))} on line ${writes[0]?.line} gives the job write access a review doesn't need. Take it out.`);
   }
-  if (!step.ref) out.push(`Line ${step.line} runs \`anthropics/claude-code-action\` without a version. Pin the release: \`@v1.0.258\`.`);
-  else if (!PINNED.test(step.ref)) out.push(`\`@${step.ref}\` on line ${step.line} can move to a new release, which changes what runs without a commit of yours. Pin \`@v1.0.258\`, or that release's full commit SHA.`);
 
-  const { job, steps } = jobSteps(doc, step);
-  const at = (/** @type {string} */ prefix) => steps.findIndex((s) => usesOf(s).startsWith(prefix));
-  const action = at('anthropics/claude-code-action');
-  const checkout = at('actions/checkout');
-  const node = at('actions/setup-node');
-  if (checkout === -1 || checkout > action) out.push('Check out the repository with `actions/checkout` before the action, or Claude has no files to work on.');
-  if (node === -1 || node > action) out.push('Set up Node.js with `actions/setup-node` before the action, so the link checker can run.');
-  if (spec.review && checkout !== -1) {
-    const depth = scalar(entryOf(entryOf(steps[checkout], 'with')?.value, 'fetch-depth')?.value)?.trim();
-    if (depth !== '0') out.push('The checkout holds one commit, so Claude can\'t compare the branch with `main`. Give `actions/checkout` `fetch-depth: 0` under `with:`.');
+  const timeouts = [step.stepTimeout, step.jobTimeout].filter((t) => t !== null);
+  if (!timeouts.length) out.push(`The job sets no \`timeout-minutes\`, so only GitHub's default of six hours stops a run that hangs. Add \`timeout-minutes\` with a number from 1 to ${TIMEOUT_MAX}.`);
+  for (const t of timeouts) {
+    const v = (t?.text ?? '').trim();
+    if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > TIMEOUT_MAX) out.push(`\`timeout-minutes: ${v}\` on line ${t?.line} isn't a number from 1 to ${TIMEOUT_MAX}.`);
   }
 
-  const given = CREDENTIALS.filter((k) => step.inputs[k]);
-  if (!given.length) out.push('The step passes no credential: add `anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}` under `with:`.');
-  for (const k of given) {
-    const v = step.inputs[k];
-    if (!SECRET.test((v?.text ?? '').trim())) out.push(`\`${k}\` on line ${v?.line} isn't read from a secret: write \`${k}: \${{ secrets.ANTHROPIC_API_KEY }}\`, and keep the key itself out of the file.`);
-  }
-  const token = step.inputs.github_token;
-  if (!token) out.push('The step passes no `github_token`, so the action asks for the Claude GitHub App, which this repository doesn\'t have. Add `github_token: ${{ github.token }}`, so Claude acts with this job\'s token and its `permissions`.');
-  else if (!JOB_TOKEN.test((token.text ?? '').trim())) out.push(`\`github_token\` on line ${token.line} isn't this job's own token, so the job's \`permissions\` don't limit it. Write \`github_token: \${{ github.token }}\`.`);
-  if ((step.inputs.display_report?.text ?? '').trim() !== 'true') out.push('Set `display_report: true`, so Claude\'s report shows on the run\'s page.');
-
-  const prompt = (step.inputs.prompt?.text ?? '').trim();
-  if (!prompt) out.push('The step has no `prompt`, so Claude waits for `@claude` in an issue and does nothing on this run. Give it its task.');
-  else if (spec.review && !/^\/team-review\b/.test(prompt)) out.push('The prompt doesn\'t start with `/team-review`, so the team\'s skill doesn\'t run. Start it with `/team-review`.');
-  else if (!spec.review && !/linkcheck/.test(prompt)) out.push('The prompt doesn\'t ask Claude to run the link checker: name `npm --prefix project run linkcheck -- samples` in it.');
-
-  const args = step.inputs.claude_args;
-  const { words, comment } = claudeArgWords(args?.text ?? '');
-  if (comment && /--max-turns|--allowed-?tools/i.test(comment)) out.push('An unquoted `#` in `claude_args` starts a comment that runs to the end of the value, so the action never reads the flags after it. Move the comment to a line of its own.');
-  const range = `a number from 1 to ${spec.turnsMax}`;
+  const { words, comment } = claudeArgWords(step.inputs.claude_args?.text ?? '');
+  if (comment && /--max-turns/i.test(comment)) out.push('An unquoted `#` in `claude_args` starts a comment that runs to the end of the value, so the action never reads `--max-turns` after it. Move the comment to a line of its own.');
+  const range = `a number from 1 to ${TURNS_MAX}`;
   /** @type {string | null | undefined} */
   let turns;
   for (let i = 0; i < words.length; i += 1) {
@@ -265,104 +169,39 @@ function problemsOf(text, spec) {
     if (w === '--max-turns') turns = words[i + 1] ?? null;
     else if (w.startsWith('--max-turns=')) out.push(`Write \`--max-turns <n>\` as two words, not ${code(w)}: the action reads a flag's value from the word after it.`);
   }
-  if (turns === undefined && !words.some((w) => w.startsWith('--max-turns='))) out.push(`\`claude_args\` sets no \`--max-turns\`, so nothing caps the run: add \`--max-turns\` with ${range}.`);
+  if (turns === undefined && !words.some((w) => w.startsWith('--max-turns='))) out.push(`\`claude_args\` sets no \`--max-turns\`, so nothing caps the review: add \`--max-turns\` with ${range}.`);
   else if (turns === null) out.push(`\`--max-turns\` has no number after it: write ${range}.`);
-  else if (turns !== undefined && (!/^\d+$/.test(turns) || Number(turns) < 1 || Number(turns) > spec.turnsMax)) out.push(`\`--max-turns ${turns}\` isn't ${range}.`);
-
-  const tools = allowedRules(words);
-  const count = (/** @type {string} */ t, /** @type {string} */ ch) => t.split(ch).length - 1;
-  if (!tools.named) out.push('`claude_args` names no link-check command: add `--allowedTools "Bash(npm --prefix project run linkcheck *)"`.');
-  else if (tools.rules.some((r) => count(r, '(') !== count(r, ')'))) out.push(`\`--allowedTools\` gets ${and(tools.values.slice(0, 3).map(code))} as separate words, because the action splits \`claude_args\` at spaces outside quotes. Put each rule in quotes.`);
-  else {
-    const broad = tools.rules.find(anyBash);
-    if (broad) out.push(`\`--allowedTools\` lists ${code(broad)}, which lets Claude run any command. Allow only the commands it needs.`);
-    const link = tools.rules.filter((r) => /^Bash\(/.test(r) && /linkcheck|src\/cli\.js/.test(r));
-    if (!link.length) out.push('`--allowedTools` names no link-check command: allow `Bash(npm --prefix project run linkcheck *)`.');
-    else if (!link.some((r) => /--prefix[ =]\.?\/?project\b|\bproject\/src\/cli\.js/.test(r))) out.push(`${code(/** @type {string} */ (link[0]))} runs at the repository's root, where the action starts Claude, and the root's package.json has no linkcheck script. Name the website's folder: \`Bash(npm --prefix project run linkcheck *)\`.`);
-    if (spec.review && !tools.rules.some((r) => GIT_DIFF.test(r))) out.push('`--allowedTools` doesn\'t allow `Bash(git diff *)`, so Claude can\'t read the change it reviews.');
-  }
-
-  const p = step.permissions;
-  if (!p) out.push('Neither the workflow nor its job sets `permissions`, so the job token can get write access. Add `permissions:` with `contents: read`.');
-  else if (p.all === 'write-all') out.push(`\`permissions: write-all\` on line ${p.line} gives the job token write access to everything. Use \`contents: read\`.`);
-  else {
-    const writes = (p.scopes ?? []).filter((s) => s.level === 'write' && s.scope !== 'id-token');
-    if (writes.length) out.push(`${and(writes.map((s) => code(`${s.scope}: write`)))} on line ${writes[0]?.line} gives the job token write access, and this job only reads. Make it \`read\`.`);
-  }
-  const timeouts = [step.stepTimeout, step.jobTimeout].filter((t) => t !== null);
-  if (!timeouts.length) out.push(`The job sets no \`timeout-minutes\`, so only GitHub's default stops a run that hangs. Add \`timeout-minutes\` with a number from 1 to ${TIMEOUT_MAX}.`);
-  for (const t of timeouts) {
-    const v = (t?.text ?? '').trim();
-    if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > TIMEOUT_MAX) out.push(`\`timeout-minutes: ${v}\` on line ${t?.line} isn't a number from 1 to ${TIMEOUT_MAX}.`);
-  }
-
-  if (spec.review) {
-    const group = entryOf(doc, 'concurrency')?.value ?? entryOf(job, 'concurrency')?.value;
-    const name = group?.type === 'scalar' ? group.text : scalar(entryOf(group, 'group')?.value);
-    const cancel = group?.type === 'map' && scalar(entryOf(group, 'cancel-in-progress')?.value)?.trim() === 'true';
-    if (!name?.trim() || !cancel) out.push('Add `concurrency` with a `group` and `cancel-in-progress: true`, so a new push cancels the older review instead of paying for both.');
-  }
+  else if (turns !== undefined && (!/^\d+$/.test(turns) || Number(turns) < 1 || Number(turns) > TURNS_MAX)) out.push(`\`--max-turns ${turns}\` isn't ${range}.`);
   return out;
 }
 
-/**
- * Why there is no committed version of `spec.path` at the root.
- * @param {Repo} repo
- * @param {Repo} root
- * @param {Spec} spec
- * @param {string} where The page step that says how to write it.
- */
-function missing(repo, root, spec, where) {
-  const name = fromProject(spec.path);
-  if (root.exists(spec.path)) return `${code(name)} isn't committed: run \`git add ${name}\` and commit it.`;
-  const inProject = repo.exists(spec.path) || newest(root, `${repo.prefix}${spec.path}`) !== null;
-  if (inProject && repo.prefix) return `${code(spec.path)} is in the website's folder, \`project/\`, where GitHub never runs a workflow: it reads only the repository root's \`.github/workflows/\`. Ask Claude to move it up one folder, to ${code(name)}, and commit the move.`;
-  return `There is no committed ${code(name)} at the repository's root. Ask Claude for it (${where}), then commit it.`;
-}
+/** @type {Item} */
+export const limitsHold = {
+  text: '`.github/workflows/claude-review.yml` gives the job read-only contents, pull-request comment permission, a timeout and a turn limit',
+  check(repo) {
+    const root = rootOf(repo);
+    if (!root) return NO_GIT;
+    // Sam's own version is on main, so the newest one in HEAD's history or
+    // on his branch is the one a merge would take.
+    const refs = ['HEAD', ...(oidOf(root, `refs/heads/${BRANCH}`) ? [`refs/heads/${BRANCH}`] : [])];
+    const found = newest(root, refs, REVIEW);
+    if (!found) {
+      if (newest(root, ['HEAD'], `${repo.prefix}${REVIEW}`) || repo.exists(REVIEW))
+        return `${code(REVIEW)} is in the website's folder, \`project/\`, where GitHub never runs a workflow: it reads only the repository root's \`.github/workflows/\`. Keep Sam's at ${code(fromProject(REVIEW))}.`;
+      return `There is no committed ${code(fromProject(REVIEW))} here or on Sam's branch. Switch to it, \`git switch ${BRANCH}\`, and check again.`;
+    }
+    const problems = limitProblems(found.text);
+    if (!problems.length) return true;
+    const now = root.read(REVIEW);
+    const inHead = fileAt(root, 'HEAD', REVIEW) === found.text;
+    const where = inHead ? code(fromProject(REVIEW)) : `${code(fromProject(REVIEW))}, as committed in ${short(found.commit)},`;
+    const pending = inHead && now !== null && now.replace(/\s+$/, '') !== found.text.replace(/\s+$/, '') ? " Your copy has changes that aren't committed: if they fix this, commit them." : '';
+    return `${where}: ${problems.slice(0, 3).join(' ')}${problems.length > 3 ? ` And ${problems.length - 3} more.` : ''}${pending}`;
+  },
+};
 
 /**
- * One workflow item's message: where, the first three problems, and a note
- * when the working copy has changes that aren't committed.
- * @param {Repo} root
- * @param {{ commit: string, text: string }} found
- * @param {string} path
- * @param {string[]} problems
- */
-function report(root, found, path, problems) {
-  const now = root.read(path);
-  const inHead = fileAt(root, 'HEAD', path) === found.text;
-  const where = inHead ? code(fromProject(path)) : `${code(fromProject(path))}, as committed in ${short(found.commit)},`;
-  const more = problems.length > 3 ? ` And ${problems.length - 3} more: fix these and check again.` : '';
-  const pending = inHead && now !== null && now.replace(/\s+$/, '') !== found.text ? ' Your copy has changes that aren\'t committed: if they fix this, commit them.' : '';
-  return `${where}: ${problems.slice(0, 3).join(' ')}${more}${pending}`;
-}
-
-/**
- * A workflow item: the newest committed version of the spec's file meets it.
- * @param {Spec} spec
- * @param {string} text
- * @param {string} where
- * @returns {Item}
- */
-function workflowItem(spec, text, where) {
-  return {
-    text,
-    check(repo) {
-      const root = rootOf(repo);
-      if (!root) return 'This folder isn\'t in a git repository. Run the check in this lab\'s copy.';
-      const found = newest(root, spec.path);
-      if (!found) return missing(repo, root, spec, where);
-      const problems = problemsOf(found.text, spec);
-      return problems.length ? report(root, found, spec.path, problems) : true;
-    },
-  };
-}
-
-/** @type {WeakMap<Repo, Map<string, string | any[]>>} */
-const asked = new WeakMap();
-
-/**
- * gh's answer to `args`, run where the check runs, once per check.
+ * gh's answer to `args`, run where the check runs.
  * @param {Repo} repo
  * @param {string[]} args
  * @returns {{ out: string } | { error: string }}
@@ -372,49 +211,54 @@ function gh(repo, args) {
     return { out: execFileSync('gh', args, { cwd: repo.dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (error) {
     const e = /** @type {{ code?: string, stderr?: string | Buffer, message: string }} */ (error);
-    if (e.code === 'ENOENT') return { error: 'gh isn\'t installed where the check runs' };
+    if (e.code === 'ENOENT') return { error: "gh isn't installed where the check runs" };
     return { error: String(e.stderr ?? '').trim().split('\n')[0] || e.message };
   }
 }
 
 /**
- * The runs GitHub lists for a workflow file, newest first, or why gh
- * couldn't list them. A workflow GitHub doesn't know yet has none.
- * @param {Repo} repo
- * @param {string} file
- * @returns {string | { databaseId: number, headSha: string, event: string, status: string, conclusion: string }[]}
+ * @typedef {{ databaseId: number, headSha: string, event: string, status: string, conclusion: string }} Run
  */
-function runsOf(repo, file) {
-  if (!asked.has(repo)) asked.set(repo, new Map());
-  const cache = /** @type {Map<string, string | any[]>} */ (asked.get(repo));
-  const key = `runs ${file}`;
-  if (!cache.has(key)) {
-    const r = gh(repo, ['run', 'list', '--workflow', file, '--json', RUN_FIELDS, '--limit', '100']);
-    if ('error' in r) cache.set(key, /not found|could not find/i.test(r.error) ? [] : `gh couldn't list the runs of ${code(file)}: ${r.error}. Check \`gh auth status\` where the check runs.`);
-    else {
-      try {
-        const value = JSON.parse(r.out);
-        cache.set(key, Array.isArray(value) ? value : `gh listed the runs of ${code(file)} in a shape the check can't read.`);
-      } catch {
-        cache.set(key, `gh couldn't list the runs of ${code(file)} as JSON.`);
-      }
-    }
-  }
-  return /** @type {any} */ (cache.get(key));
-}
 
 /**
- * The repository's secret names, or why gh couldn't list them.
+ * The review workflow's runs GitHub lists, newest first, or why gh couldn't
+ * list them.
  * @param {Repo} repo
- * @returns {string | string[]}
+ * @returns {string | Run[]}
  */
-function secretsOf(repo) {
-  const r = gh(repo, ['secret', 'list']);
-  if ('error' in r) return `gh couldn't list the repository's secrets: ${r.error}. Check \`gh auth status\` where the check runs.`;
-  return r.out.split('\n').map((line) => line.split('\t')[0]?.trim() ?? '').filter(Boolean);
+function reviewRuns(repo) {
+  const file = REVIEW.slice(REVIEW.lastIndexOf('/') + 1);
+  const r = gh(repo, ['run', 'list', '--workflow', file, '--json', RUN_FIELDS, '--limit', '100']);
+  if ('error' in r) return /not found|could not find/i.test(r.error) ? [] : `gh couldn't list the runs of ${code(file)}: ${r.error}. Check \`gh auth status\` where the check runs.`;
+  try {
+    const value = JSON.parse(r.out);
+    return Array.isArray(value) ? value : `gh listed the runs of ${code(file)} in a shape the check can't read.`;
+  } catch {
+    return `gh couldn't list the runs of ${code(file)} as JSON.`;
+  }
 }
 
-const done = (/** @type {{ status: string, conclusion: string }} */ r) => r.status === 'completed' && r.conclusion === 'success';
+const green = (/** @type {Run} */ r) => r.status === 'completed' && r.conclusion === 'success';
+// The review of the pull request: a run it started, on the pull request's
+// commit. A run started by hand, as Sam's were, judges a commit too, but
+// it isn't the pull request's review.
+const reviewed = (/** @type {Run} */ r, /** @type {string} */ sha) => r.event === 'pull_request' && r.headSha === sha && green(r);
+
+/**
+ * How the newest review of a commit that the pull request started ended,
+ * for a hint: "run 3 on it ended with `failure`", "run 3 on it is still in
+ * progress", or that nothing has run on it.
+ * @param {Run[]} runs
+ * @param {string} sha
+ */
+function lastRunOn(runs, sha) {
+  const run = runs.find((r) => r.event === 'pull_request' && r.headSha === sha);
+  const byHand = runs.find((r) => r.event !== 'pull_request' && r.headSha === sha && green(r));
+  if (!run && byHand) return `no review of the pull request has run on it: run ${byHand.databaseId}, green on it, was started by hand, not by the pull request`;
+  if (!run) return 'nothing has run on it';
+  if (run.status !== 'completed') return `run ${run.databaseId} on it is still ${run.status.replace('_', ' ')}`;
+  return `run ${run.databaseId} on it ended with \`${run.conclusion}\``;
+}
 
 /**
  * The newest merge GitHub made into `ref`: its commit and the pull
@@ -438,228 +282,80 @@ function lastMerge(root, ref) {
 }
 
 /**
- * The pull request's head the review items judge: the branch's latest
- * commit while you're on it, else the head GitHub merged into `main`.
  * @param {Repo} root
- * @returns {{ sha: string, merged: boolean } | null}
+ * @param {string} ref
  */
-function pullHead(root) {
-  let branch = '';
+function oidOf(root, ref) {
   try {
-    branch = root.git('rev-parse', '--abbrev-ref', 'HEAD');
+    return root.gitLocal('rev-parse', '--verify', '--quiet', `${ref}^{commit}`);
   } catch {
     return null;
   }
-  if (branch && branch !== 'main' && branch !== 'HEAD') return { sha: root.git('rev-parse', 'HEAD'), merged: false };
-  const merge = lastMerge(root, 'refs/heads/main');
-  return merge ? { sha: merge.head, merged: true } : null;
 }
+
+/** Whether the hold note says more than its heading. */
+const reasoned = (/** @type {string | null} */ text) =>
+  text !== null &&
+  text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .some((line) => line.trim() && !/^#/.test(line.trim()));
+
+/** @type {Item} */
+export const mergedOnGreen = {
+  text: "GitHub merged the pull request at the commit a green run judged, or you held it, with the reason, while the branch's head has no green run",
+  check(repo) {
+    const root = rootOf(repo);
+    if (!root) return NO_GIT;
+    const runs = reviewRuns(repo);
+    if (typeof runs === 'string') return runs;
+    const merge = lastMerge(root, 'refs/heads/main');
+    if (merge) {
+      if (runs.some((r) => reviewed(r, merge.head))) return true;
+      const earlier = runs.find((r) => green(r) && r.headSha !== merge.head);
+      const why = lastRunOn(runs, merge.head);
+      const near = earlier
+        ? ` Run ${earlier.databaseId} was green on ${short(earlier.headSha)}, another commit: a green run says only that the commit it judged passed.`
+        : '';
+      return `GitHub merged at ${short(merge.head)}, and ${why}.${near} Put it right in a new pull request: start a branch from \`main\`, ask Claude to fix what the failed run names, push the branch, open the pull request with \`gh pr create --fill\`, and merge it only once the run on its latest commit is green.`;
+    }
+    if (lastMerge(root, 'refs/remotes/origin/main')) return "GitHub merged it, but your copy's `main` doesn't have the merge yet: run `git switch main`, then `git pull`.";
+    const head = oidOf(root, `refs/remotes/origin/${BRANCH}`);
+    if (!head) return `GitHub has no branch ${code(BRANCH)}. Push it with \`git push\` from the branch, then check again.`;
+    const onHead = runs.find((r) => reviewed(r, head));
+    if (onHead) return `Run ${onHead.databaseId} is green on ${short(head)}, the branch's head, so the pull request can go in: merge it with \`gh pr merge --merge\`, then run \`git switch main\` and \`git pull\`.`;
+    if (reasoned(repo.read(NOTE))) return true;
+    const passed = runs.find((r) => green(r) && r.headSha !== head);
+    const why = lastRunOn(runs, head);
+    const near = passed ? ` Run ${passed.databaseId} was green on ${short(passed.headSha)}, an earlier commit, which says nothing about the head.` : '';
+    return `The pull request isn't merged, and the branch's head is ${short(head)}: ${why}.${near} Merge only once a run on the head is green, or hold it: write in ${code(NOTE)} why it waits.`;
+  },
+};
 
 /**
- * The first line of the July page that says it is step-free and doesn't
- * hedge it, 1-based, with its text; null when there is none.
- * @param {string} text
+ * The repository's secret names, or why gh couldn't list them.
+ * @param {Repo} repo
+ * @returns {string | string[]}
  */
-function stepFreeClaim(text) {
-  const lines = text.split('\n');
-  const n = lines.findIndex((line) => STEP_FREE.test(line) && !HEDGE.test(line));
-  return n === -1 ? null : { line: n + 1, text: /** @type {string} */ (lines[n]).trim() };
+function secretsOf(repo) {
+  const r = gh(repo, ['secret', 'list']);
+  if ('error' in r) return `gh couldn't list the repository's secrets: ${r.error}. Check \`gh auth status\` where the check runs.`;
+  return r.out
+    .split('\n')
+    .map((line) => line.split('\t')[0]?.trim() ?? '')
+    .filter(Boolean);
 }
 
 /** @type {Item} */
-const manualWorkflow = workflowItem(
-  MANUAL_SPEC,
-  "the repository root's `.github/workflows/linkcheck-report.yml` is committed: it starts only by hand, checks out the repository and sets up Node.js before a pinned `anthropics/claude-code-action`, reads its credential from a secret, shows Claude's report, and keeps its limits in the file",
-  'Worked example step 1',
-);
-
-/** @type {Item} */
-const manualRun = {
-  text: 'GitHub ran it by hand to success on the newest commit that changed it',
+export const secretGone = {
+  text: 'the repository holds no `ANTHROPIC_API_KEY` secret',
   check(repo) {
-    const root = rootOf(repo);
-    const found = root && newest(root, MANUAL);
-    if (!found) return 'There is no committed `linkcheck-report.yml` yet, so GitHub has no run of it to read. Commit and push it first, as the item above says.';
-    const runs = runsOf(repo, 'linkcheck-report.yml');
-    if (typeof runs === 'string') return runs;
-    const manual = runs.filter((r) => r.event === 'workflow_dispatch');
-    if (manual.some((r) => r.headSha === found.commit && done(r))) return true;
-    const latest = manual.find((r) => r.headSha === found.commit);
-    if (latest?.status && latest.status !== 'completed') return `Run ${latest.databaseId} on ${short(found.commit)} is still ${latest.status.replace('_', ' ')}: follow it with \`gh run watch ${latest.databaseId}\`, then check again.`;
-    if (latest) return `Run ${latest.databaseId} on ${short(found.commit)} ended with \`${latest.conclusion}\`. \`gh run view ${latest.databaseId} --log-failed\` says why: fix that, then start it again with \`gh workflow run linkcheck-report.yml\` (Worked example step 3).`;
-    const green = manual.find(done);
-    if (green) return `Run ${green.databaseId} passed on ${short(green.headSha)}, but the newest commit that changed the workflow is ${short(found.commit)}, so that run judged another version. Push it if you haven't, start it with \`gh workflow run linkcheck-report.yml\` and follow it to the end (Worked example step 3).`;
-    const other = manual[0];
-    if (other) return `Run ${other.databaseId} on ${short(other.headSha)} ended with \`${other.conclusion || other.status}\`, and no run is on ${short(found.commit)}, the newest commit that changed the workflow. Push it, then start it with \`gh workflow run linkcheck-report.yml\`.`;
-    return 'GitHub has no run of `linkcheck-report.yml` started by hand yet. Push the workflow to `main`, start it with `gh workflow run linkcheck-report.yml` and follow it with `gh run watch` (Worked example step 2).';
-  },
-};
-
-/** @type {Item} */
-const reviewWorkflow = workflowItem(
-  REVIEW_SPEC,
-  "the root's `.github/workflows/claude-review.yml` is committed: it reviews each pull request with `/team-review`, can read the change, cancels an older review on a new push, and keeps the same limits",
-  'Your turn step 1',
-);
-
-/** @type {Item} */
-const skillOnMain = {
-  text: '`.claude/skills/team-review/SKILL.md` is on GitHub\'s `main`',
-  check(repo) {
-    const root = rootOf(repo);
-    if (!root) return 'This folder isn\'t in a git repository. Run the check in this lab\'s copy.';
-    const holds = (/** @type {string} */ ref) => fileAt(root, ref, SKILL) !== null;
-    if (holds('refs/remotes/origin/main')) return true;
-    if (holds('refs/heads/main')) return `${code(fromProject(SKILL))} is committed on \`main\`, but that commit isn't pushed, and the action reads GitHub's \`main\`. Run \`git push\` on \`main\` (Your turn step 3).`;
-    if (holds('HEAD')) {
-      let branch = 'your branch';
-      try {
-        branch = code(root.git('rev-parse', '--abbrev-ref', 'HEAD'));
-      } catch {
-        // Keep the plain words.
-      }
-      return `${code(fromProject(SKILL))} is only on ${branch}: the action loads \`.claude/\` from the pull request's base branch, \`main\`, so commit the skill alone on \`main\` and push it (Your turn step 3).`;
-    }
-    return `There is no ${code(fromProject(SKILL))} on \`main\`. Copy it from \`practice/a-5/team-review/\`, commit it on \`main\` and push it (Your turn step 3).`;
-  },
-};
-
-/** @type {Item} */
-const reviewedHead = {
-  text: "the pull request's latest commit has a green review that could read the change, and nothing the review named is left in it",
-  check(repo) {
-    const root = rootOf(repo);
-    if (!root) return 'This folder isn\'t in a git repository. Run the check in this lab\'s copy.';
-    const pull = pullHead(root);
-    if (!pull) return 'Your copy is on `main`, and GitHub hasn\'t merged a pull request into it yet, so there\'s no pull request for the check to read: switch to your branch, `git switch july-page`, and check again.';
-    const runs = runsOf(repo, 'claude-review.yml');
-    if (typeof runs === 'string') return runs;
-    const reviews = runs.filter((r) => r.event === 'pull_request');
-    const mine = reviews.filter((r) => r.headSha === pull.sha);
-    const green = mine.find(done);
-    if (!green) {
-      const latest = mine[0];
-      if (latest?.status && latest.status !== 'completed') return `The review of ${short(pull.sha)}, run ${latest.databaseId}, is still ${latest.status.replace('_', ' ')}: follow it with \`gh run watch ${latest.databaseId}\`, then check again.`;
-      if (latest?.conclusion === 'cancelled') return `The review of ${short(pull.sha)}, run ${latest.databaseId}, was cancelled: a newer push started another review. Follow the newest one, then check again.`;
-      if (latest) return `The review of ${short(pull.sha)}, run ${latest.databaseId}, ended with \`${latest.conclusion}\`. \`gh run view ${latest.databaseId} --log-failed\` says why.`;
-      const passed = reviews.find(done);
-      if (passed) return `Run ${passed.databaseId} passed on ${short(passed.headSha)}, but the pull request's latest commit is ${short(pull.sha)}. Push it if you haven't, and wait for its review with \`gh run watch\` (Your turn step 3).`;
-      return `${short(pull.sha)}, the pull request's latest commit, has no review run. Push the branch and open the pull request: \`gh pr create --fill\` (Your turn step 2).`;
-    }
-    const workflow = fileAt(root, pull.sha, REVIEW);
-    const blind = workflow === null ? `has no ${code(REVIEW)}` : blindness(workflow);
-    if (blind) return `Run ${green.databaseId} is green on ${short(pull.sha)}, but the review workflow at that commit ${blind}, so the review couldn't read the change, and its report says nothing about it. Fix the workflow on the branch, push, and wait for the new review.`;
-    const july = fileAt(root, pull.sha, JULY);
-    const claim = july === null ? null : stepFreeClaim(july);
-    if (claim && pull.merged) return `GitHub merged the pull request with \`samples/july.md\` line ${claim.line} still saying it is step-free, and nothing in the repository supports that. Fix it in a new pull request: start a branch from \`main\`, ask Claude to fix the access line, push the branch, open the pull request, and merge it once its review is green (Your turn step 4).`;
-    if (claim) return `The review of ${short(pull.sha)} names \`samples/july.md\` line ${claim.line}, which says it is step-free, and nothing in the repository supports that. Ask Claude to fix the access line on the branch and push it, then follow the new review to the end and check again (Your turn step 4).`;
-    return true;
-  },
-};
-
-/** @type {Item} */
-const merged = {
-  text: "GitHub merged the pull request into `main` at the commit its review passed, and your copy's `main` has the merge",
-  check(repo) {
-    const root = rootOf(repo);
-    if (!root) return 'This folder isn\'t in a git repository. Run the check in this lab\'s copy.';
-    const merge = lastMerge(root, 'refs/heads/main');
-    if (!merge) {
-      if (lastMerge(root, 'refs/remotes/origin/main')) return 'GitHub merged it, but your copy\'s `main` doesn\'t have the merge yet: run `git switch main`, then `git pull`.';
-      return 'The pull request isn\'t merged yet. Once the review of its latest commit is green, merge it on its page, then run `git switch main` and `git pull` (Your turn step 4).';
-    }
-    const runs = runsOf(repo, 'claude-review.yml');
-    if (typeof runs === 'string') return runs;
-    if (!runs.some((r) => r.event === 'pull_request' && r.headSha === merge.head && done(r))) return `GitHub merged at ${short(merge.head)}, which has no green review. Merge only once the review of the branch's latest commit is green (Your turn step 4).`;
-    return true;
-  },
-};
-
-/** @type {Item} */
-const tornDown = {
-  text: 'the workflows are gone from `main`, the repository holds no `ANTHROPIC_API_KEY` secret, and no Claude key is in the history',
-  check(repo) {
-    const root = rootOf(repo);
-    if (!root) return 'This folder isn\'t in a git repository. Run the check in this lab\'s copy.';
-    const running = (/** @type {string} */ ref) => {
-      try {
-        return claudeWorkflowsAt(root, root.gitLocal('rev-parse', '--verify', '--quiet', `${ref}^{commit}`)).map((f) => fromProject(f.path));
-      } catch {
-        return [];
-      }
-    };
-    const here = running('HEAD');
-    if (here.length) return `${and(here.map(code))} still runs \`anthropics/claude-code-action\`. Remove ${here.length > 1 ? 'them' : 'it'} with \`git rm\`, commit and push (Your turn step 5).`;
-    if (running('refs/remotes/origin/main').length) return 'The workflows are gone from your copy, but the removals aren\'t pushed, so GitHub\'s `main` still runs them. Run `git push` (Your turn step 5).';
     const secrets = secretsOf(repo);
     if (typeof secrets === 'string') return secrets;
-    const held = secrets.filter((s) => SECRET_NAMES.includes(s.toUpperCase()));
-    if (held.length) return `The repository still holds the ${code(/** @type {string} */ (held[0]))} secret. Delete it with \`gh secret delete ${held[0]}\`, then delete the key it held on the Claude Console (Your turn step 5).`;
-    /** @type {string[]} */
-    let commits = [];
-    try {
-      commits = root.gitLocal('log', '--full-history', '--format=%H', '--', '.github/workflows').split('\n').filter(Boolean);
-    } catch {
-      // No commits yet.
-    }
-    for (const commit of commits) {
-      for (const f of claudeWorkflowsAt(root, commit)) {
-        if (KEY.test(f.text)) return `Commit ${short(commit)} holds what looks like a Claude API key in ${code(fromProject(f.path))}. Treat it as leaked and delete it on the Claude Console now: removing it from the file leaves it in the history.`;
-      }
-    }
+    if (secrets.includes(SECRET))
+      return `\`gh secret list\` still shows \`${SECRET}\`, so the next pull request's review would run on your key. Delete it with \`gh secret delete ${SECRET}\`, then delete the key itself on the Claude Console: deleting the secret leaves the key valid.`;
     return true;
   },
 };
 
-/** @type {Item[]} */
-export const items = [manualWorkflow, manualRun, reviewWorkflow, skillOnMain, reviewedHead, merged, tornDown];
-
-// The exports the guide's a-capstone check imports. A file option names a
-// path from the git root, as GitHub reads it.
-
-/** @param {Repo} repo */
-export function originRepo(repo) {
-  try {
-    const m = repo.git('remote', 'get-url', 'origin').match(GITHUB_REMOTE);
-    return m ? `${m[1]}/${m[2]}` : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * @param {{ triggers?: string[], file?: string }} o
- * @returns {Spec}
- */
-const specOf = (o) => {
-  const triggers = o.triggers ?? ['pull_request'];
-  const review = triggers.includes('pull_request');
-  return { ...(review ? REVIEW_SPEC : MANUAL_SPEC), path: o.file ?? (review ? REVIEW : MANUAL), triggers };
-};
-
-/**
- * The newest committed version of the workflow on `triggers`, with what is
- * wrong with it, or null.
- * @param {Repo} repo
- * @param {string[]} triggers
- * @param {{ file?: string }} [options]
- */
-export function chosenWorkflow(repo, triggers, options = {}) {
-  const root = rootOf(repo);
-  const spec = specOf({ ...options, triggers });
-  const found = root && newest(root, spec.path);
-  if (!found) return null;
-  const step = readWorkflow(found.text).steps[0];
-  if (!step) return null;
-  return { file: { commit: found.commit, path: spec.path, text: found.text, steps: [step] }, step, setup: [], limits: problemsOf(found.text, spec) };
-}
-
-/**
- * Both workflow parts as one item, on `options.triggers`.
- * @param {{ triggers?: string[], file?: string, guide?: string }} [options]
- * @returns {Item}
- */
-export function boundedWorkflow(options = {}) {
-  const spec = specOf(options);
-  return workflowItem(spec, `a committed workflow runs \`anthropics/claude-code-action\` on ${and(spec.triggers.map(code))}, with every limit in the file`, options.guide ?? 'the page');
-}
+export const items = [limitsHold, mergedOnGreen, secretGone];
