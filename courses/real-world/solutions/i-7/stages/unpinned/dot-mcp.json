@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "till": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "juniper-till-mcp"
+      ],
+      "env": {
+        "TILL_API_KEY": "${TILL_API_KEY}"
+      }
+    }
+  }
+}

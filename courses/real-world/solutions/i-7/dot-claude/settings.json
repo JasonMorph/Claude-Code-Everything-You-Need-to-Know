@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "mcp__till__issue_refund"
+    ],
+    "ask": [
+      "Bash(npm install)",
+      "Bash(npm install *)"
+    ],
+    "allow": [
+      "Bash(npm test)",
+      "mcp__till__get_stock",
+      "mcp__till__get_sales"
+    ]
+  },
+  "sandbox": {
+    "enabled": true
+  }
+}
