@@ -34,22 +34,22 @@ In this practice workspace Claude's replies are written in advance, and model an
 ## Worked example
 
 1. **Decide first: is a successful run done?** A run that nobody watched ends with JSON that says `"subtype": "success"` and lists one call in `permission_denials`. Decide whether the job is done before you run one yourself.
-2. **Run with nobody to approve.** In the terminal, ask Claude to run the bakery's tests, with nobody there to approve the command, and save the JSON:
+2. **Run with nobody to approve.** In the terminal, ask Claude to run the bakery's tests and write down how many pass, with nobody there to approve anything, and save the JSON:
 
    ```bash
-   claude -p "Run the tests and say how many pass" --output-format json --permission-mode dontAsk > .practice/a-4-denied.json
+   claude -p "Run the tests and write how many pass to notes/tests.md" --output-format json --permission-mode dontAsk > .practice/a-4-denied.json
    jq -c '.permission_denials[] | {tool_name, command: .tool_input.command}' .practice/a-4-denied.json
    jq '{subtype, is_error, result}' .practice/a-4-denied.json
    ```
 
-   The test command is denied and listed, and the run still says `success`: it ended normally, but the job didn't get done. The kit's `.claude/settings.json` allows `npm test`, but Claude Code reads a folder's settings only once you trust the folder, and you haven't trusted this one yet. `.practice/` is a folder Git ignores, for files like this one.
-3. **Allow one command, then cap the turns.** Allow the one command the job needs, with a turn cap, and run it again:
+   The tests ran without asking: the kit's `.claude/settings.json` turns on the sandbox, which lets a command run inside it without asking. Nothing allows the write, so it is denied and listed, and the run still says `success`: it ended normally, but the job didn't get done. The warning above the JSON says you haven't trusted this folder yet, so the kit's own allow rules don't count in this run. `.practice/` is a folder Git ignores, for files like this one.
+3. **Allow one file, then cap the turns.** Allow the one file the job writes, with a turn cap, and run it again:
 
    ```bash
-   claude -p "Run the tests and say how many pass" --output-format json --permission-mode dontAsk --allowedTools "Bash(npm test)" --max-turns 3 > .practice/a-4-allowed.json
+   claude -p "Run the tests and write how many pass to notes/tests.md" --output-format json --permission-mode dontAsk --allowedTools "Edit(./notes/tests.md)" --max-turns 5 > .practice/a-4-allowed.json
    ```
 
-   Nothing is denied this time, and the result counts the tests. Then predict what a cap of one turn does to the same job, and run it with `--max-turns 1`, saved to `.practice/a-4-capped.json`. It stops at the cap with no result, exits with 1 and says `"is_error": true`.
+   Nothing is denied this time, and the result counts the tests, now in `notes/tests.md` too. Then predict what a cap of one turn does to the same job, and run it with `--max-turns 1`, saved to `.practice/a-4-capped.json`. It stops at the cap with no result, exits with 1 and says `"is_error": true`.
 
 ## Your turn
 
