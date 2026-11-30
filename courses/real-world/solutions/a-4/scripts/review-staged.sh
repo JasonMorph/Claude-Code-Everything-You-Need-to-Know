@@ -1,34 +1,39 @@
-#!/usr/bin/env bash
-# Asks Claude Code to review the staged change before a commit, with no one
-# at the keyboard.
-#   scripts/review-staged.sh [result.json]
-# Saves the run's JSON to the path given, or to .practice/a-4-result.json,
-# prints each finding as file:line and the problem, and exits non-zero when
-# nothing is staged or the run fails.
-set -euo pipefail
-out="${1:-.practice/a-4-result.json}"
-mkdir -p "$(dirname "$out")"
+#!/bin/sh
+# Has Claude review the staged change before it's committed, with nobody at
+# the keyboard: the run may only read, it stops at 5 turns or an estimated
+# $0.50, and its findings come back in the shape below. The pre-commit hook,
+# .githooks/pre-commit, runs it.
+#   scripts/review-staged.sh
+# Prints each finding as file:line and the problem, and saves the run's JSON
+# to .practice/a-4-result.json. Exits 1 when the run fails, stops before it
+# ends or answers in another shape, so the commit stops too.
+out=.practice/a-4-result.json
+mkdir -p .practice
+
 if git diff --cached --quiet; then
-  echo "Nothing is staged: stage a change with git add, then run this again." >&2
+  echo "Nothing is staged, so there is nothing to review."
+  exit 0
+fi
+
+schema='{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer"},"problem":{"type":"string"}},"required":["file","line","problem"]}}},"required":["findings"]}'
+
+git diff --cached | claude -p "Review the staged diff on stdin. Report each problem with its file, its line and one sentence. Don't change anything." \
+  --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
+  --permission-mode dontAsk --strict-mcp-config \
+  --max-turns 5 --max-budget-usd 0.50 \
+  --output-format json --json-schema "$schema" > "$out"
+status=$?
+
+# A run that failed, stopped partway or answered in another shape is no
+# review: stop the commit.
+if [ "$status" -ne 0 ] || ! jq -e '.is_error == false and .subtype == "success" and (.structured_output.findings | type) == "array"' "$out" > /dev/null 2>&1; then
+  echo "The review didn't finish, so the commit stops: see $out." >&2
   exit 1
 fi
 
-# The shape the findings come back in, for --json-schema.
-schema='{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"file":{"type":"string"},"line":{"type":"integer"},"problem":{"type":"string"}},"required":["file","line","problem"]}}},"required":["findings"]}'
-
-# One claude -p call, with the staged diff on stdin. Write the prompt in
-# place of the first placeholder, and the flags that bound the run in place
-# of the second: the output format, the permission mode, the tools, the tools
-# allowed without asking, no hooks, no MCP servers, a turn cap and the schema.
-git diff --cached | claude -p "Review the staged diff on stdin. Report each problem as file, line and one sentence. Don't edit anything." \
-  --output-format json --permission-mode dontAsk \
-  --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
-  --settings '{"disableAllHooks": true}' --strict-mcp-config \
-  --max-turns 5 --json-schema "$schema" > "$out"
-
-# Fail loudly on a failed or capped run, then print each finding.
-jq -e '.is_error == false and .subtype == "success"' "$out" > /dev/null || {
-  echo "The review run failed or stopped early: see $out" >&2
-  exit 1
-}
-jq -r '.structured_output.findings | if length == 0 then "No problems found." else .[] | "\(.file):\(.line) \(.problem)" end' "$out"
+findings=$(jq -r '.structured_output.findings[] | "\(.file):\(.line) \(.problem)"' "$out")
+if [ -n "$findings" ]; then
+  echo "$findings"
+else
+  echo "No problems found."
+fi
