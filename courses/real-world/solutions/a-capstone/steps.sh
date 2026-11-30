@@ -1,14 +1,26 @@
 #!/bin/sh
-# a-capstone (Fix-It): release day for the summer series. The learner holds
-# the 14:00 email in the outbox, Claude lets the nightly bounds edit every
-# page in summer/public/ with every deny kept, the learner reruns only what
-# failed with the prepared runner, writes the go/no-go note, and Claude
-# saves a read-only reviewer's report on the corrected pages and the outbox.
-# The rerun is a real headless run of the runner as prepared: no run record
-# is written by hand. Runs in <copy>/project; $SOLUTION holds this lesson's
-# files.
-cp "$SOLUTION/fixit/summer/outbox/reminder-2027-06-11-1400.md" fixit/summer/outbox/reminder-2027-06-11-1400.md
-cp "$SOLUTION/fixit/summer/run/bounds.json" fixit/summer/run/bounds.json
-fixit/summer/run/refresh.sh "Update july.md's access line and june.md's places line from summer/late-email-2027-06-10.md, with 24 places for June, then rebuild schedule.md from the three pages. Change nothing else."
-cp "$SOLUTION/fixit/summer/go-no-go.md" fixit/summer/go-no-go.md
-cp "$SOLUTION/fixit/summer/reviews/release-check.md" fixit/summer/reviews/release-check.md
+# a-capstone: launch day for online ordering, Friday 4 December. Brindle
+# Lane's 07:00 email puts hazelnuts in the praline: menu.json and the recipe
+# sheet change, with the kitchen test's praline line and a test that reads
+# the praline in every place, and the kitchen list is built again. Sam's
+# 07:40 change to the order page showed the gift box with no allergens, so
+# gift boxes are held: the order page and its test go back to phone-only
+# boxes. Sam's notice job tells the 9 customers whose order holds a praline
+# twist, and a second run sends none. GO-NO-GO.md makes each call with its
+# evidence, and the release is committed and pushed, where GitHub's
+# test.yml runs on it. Runs in the practice copy, the project at its root;
+# $SOLUTION holds this lesson's files.
+set -eu
+cp "$SOLUTION/menu.json" menu.json
+cp "$SOLUTION/brief/recipe-sheet.md" brief/recipe-sheet.md
+cp "$SOLUTION/test/kitchen.test.js" test/kitchen.test.js
+cp "$SOLUTION/test/hazelnut.test.js" test/hazelnut.test.js
+npm run kitchen
+cp "$SOLUTION/website/order.js" website/order.js
+cp "$SOLUTION/test/order-page.test.js" test/order-page.test.js
+node jobs/allergen-notice.js praline-twist hazelnut
+node jobs/allergen-notice.js praline-twist hazelnut
+cp "$SOLUTION/GO-NO-GO.md" GO-NO-GO.md
+git add -A
+git commit -m "Launch day: the praline twist contains hazelnuts, and gift boxes stay phone-only"
+git push

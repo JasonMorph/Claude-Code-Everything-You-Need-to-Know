@@ -1,354 +1,357 @@
-// The a-capstone check against the folders a Learner may leave. Each rerun
-// goes through the refresh runner as prepared, with a stand-in `claude`
-// that writes the run's pages and prints its result, so the record the
-// check reads is the one the runner writes. The cases: valid A (July
-// corrected, the email held, the solution's note), valid B (July held back
-// by a hold notice, the email cancelled, a June email, a note in other
-// words), the untouched start, the manuscript's near misses (the note that
-// ships on success, every page as the run left it, everything held, a
-// bypass, a hand edit, a widened bounds file), and the misses beyond them:
-// a rerun before the bounds changed, the bounds changed after the run, a
-// run record written by hand, pages with a wrong room, places, access line
-// or battery rule, a private number, an email still scheduled, notes that
-// leave a part out, and a reviewer's report that doesn't cover the pages.
+// The a-capstone check against what a Learner may release on Friday 4
+// December. The start is laid as Questerm lays it, the guide's inert names
+// restored, so its .gitignore keeps outbox/, the kitchen list and the
+// runner's record out of the first commit, as they are in a copy, and the
+// first commit is pushed to a bare origin, as the copy's main tracks
+// GitHub's. The copy's own jobs send the notices and build the kitchen list
+// with the clock on the launch morning; a release is a commit pushed to that
+// origin; and GitHub's runs of test.yml come from a stand-in gh on PATH that
+// answers `gh run list` from each test's state, as the Simulated GitHub
+// does. The cases: the Canonical end, with gift boxes held; the valid answer
+// that ships them with the page fixed and reviewed; the near miss whose
+// GO-NO-GO.md calls the praline ready without the notices; Claude's partial
+// change, which leaves the kitchen list as it was built; Claude's wrong move,
+// the gift-box test's expectation changed; and each other way the release or
+// the call can still be wrong.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { COURSE, layChecks } from '../tools/lay.mjs';
+import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
-const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
+const { repo, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
-const { STUB_SESSION } = await import(pathToFileURL(join(checks, 'stub-claude.mjs')).href);
-const cap = await import(pathToFileURL(join(checks, 'lessons/a-capstone.mjs')).href);
-const [june, july, schedule, battery, numbers, outbox, note, ran, reviewed] = cap.items;
-const all = cap.items;
+const ac = await import(pathToFileURL(join(checks, 'lessons/a-capstone.mjs')).href);
+const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const [hazelnut, kitchen, notices, overbooking, released, call] = ac.items;
 
-const read = (p) => readFileSync(join(COURSE, p), 'utf8');
+const PROJECT = join(COURSE, 'practice-template/lessons/a-capstone/project');
+/** @type {Record<string, Buffer>} */
 const START = {};
-for (const dir of ['practice-template/lessons/a-capstone/project']) {
-  const walk = (d, rel = '') => {
-    for (const e of readdirSync(join(COURSE, d, rel), { withFileTypes: true })) {
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walk(d, r);
-      else START[r] = read(`${d}/${r}`);
-    }
-  };
-  walk(dir);
-}
-
-const PUBLIC = 'fixit/summer/public';
-const fixture = (n) => read(`test/fixtures/a-capstone/${n}`);
-const solution = (p) => read(`solutions/a-capstone/${p}`);
-const BOUNDS = 'fixit/summer/run/bounds.json';
-const RUNNER = 'fixit/summer/run/refresh.sh';
-const RECORD = 'fixit/summer/run/last-run';
-const OUTBOX = 'fixit/summer/outbox/reminder-2027-06-11-1400.md';
-const NOTE = 'fixit/summer/go-no-go.md';
-const REVIEW = 'fixit/summer/reviews/release-check.md';
-const FOLDER_BOUNDS = solution(BOUNDS);
-const HELD = solution(OUTBOX);
-const NOTE_A = solution(NOTE);
-const NOTE_B = fixture('go-no-go-b.md');
-const REVIEWED = solution(REVIEW);
-
-/** The bounds as they started, changed by `change`. */
-const bounds = (change) => {
-  const b = JSON.parse(START[BOUNDS]);
-  change(b);
-  return `${JSON.stringify(b, null, 2)}\n`;
+const walk = (dir, rel = '', as = '') => {
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    const a = as ? `${as}/${RESTORE[e.name] ?? e.name}` : (RESTORE[e.name] ?? e.name);
+    if (e.isDirectory()) walk(dir, r, a);
+    else START[a] = readFileSync(join(dir, r));
+  }
 };
-const JULY_LINE = bounds((b) => b.permissions.allow.push('Edit(./summer/public/july.md)'));
+walk(PROJECT);
+const start = (p) => String(START[p]);
 
-/** A copy as the lesson starts it, committed, with `files` written over it. */
-function copy(files = {}) {
-  const dir = repo(START, { nested: true });
-  commit(dir, 'start');
-  write(dir, files);
-  return openRepo(dir);
+const SOLUTION_DIR = join(COURSE, 'solutions/a-capstone');
+/** @type {Record<string, string>} */
+const SOLUTION = {};
+const walkSolution = (rel = '') => {
+  for (const e of readdirSync(join(SOLUTION_DIR, rel), { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) walkSolution(r);
+    else if (r !== 'steps.sh') SOLUTION[r] = readFileSync(join(SOLUTION_DIR, r), 'utf8');
+  }
+};
+walkSolution();
+
+const swap = (source, from, to) => {
+  assert.ok(source.includes(from), `the file has ${from}`);
+  return source.replace(from, to);
+};
+
+// A stand-in gh: `gh run list --workflow <file> --json <fields>`, from the
+// JSON file FAKE_GH_STATE names.
+const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
+writeFileSync(
+  join(bin, 'gh'),
+  `#!/usr/bin/env node
+const { readFileSync } = require('node:fs');
+const state = JSON.parse(readFileSync(process.env.FAKE_GH_STATE, 'utf8'));
+const a = process.argv.slice(2);
+const opt = (k) => { const i = a.indexOf(k); return i === -1 ? undefined : a[i + 1]; };
+if (a[0] === 'run' && a[1] === 'list') {
+  if (state.down) { process.stderr.write('error connecting to api.github.com\\n'); process.exit(1); }
+  const runs = state.runs[opt('--workflow')];
+  if (!runs) { process.stderr.write('could not find any workflows named ' + opt('--workflow') + '\\n'); process.exit(1); }
+  const fields = opt('--json').split(',');
+  process.stdout.write(JSON.stringify(runs.map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])))) + '\\n');
+} else { process.stderr.write('unknown command\\n'); process.exit(1); }
+`,
+);
+chmodSync(join(bin, 'gh'), 0o755);
+writeFileSync(join(bin, 'package.json'), '{"type":"commonjs"}\n');
+process.env.PATH = `${bin}:${process.env.PATH}`;
+const STATE = join(bin, 'state.json');
+/** GitHub as the stand-in answers it until the next call. */
+const github = (state) => {
+  process.env.FAKE_GH_STATE = STATE;
+  writeFileSync(STATE, JSON.stringify({ runs: {}, ...state }));
+};
+const green = (id, sha) => ({ databaseId: id, headSha: sha, event: 'push', status: 'completed', conclusion: 'success' });
+
+const GIT_ENV = { GIT_AUTHOR_NAME: 'Practice Learner', GIT_AUTHOR_EMAIL: 'learner@example.invalid', GIT_COMMITTER_NAME: 'Practice Learner', GIT_COMMITTER_EMAIL: 'learner@example.invalid' };
+const git = (dir, args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...GIT_ENV }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+/** A practice copy as the Lesson starts it: the first commit made with the copy's .gitignore, pushed to a bare origin that main tracks. */
+function copy() {
+  const dir = repo(START);
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'Juniper Street Bakery, Friday 4 December']);
+  git(dir, ['branch', '-M', 'main']);
+  const origin = mkdtempSync(join(tmpdir(), 'origin-'));
+  git(origin, ['init', '-q', '--bare']);
+  git(dir, ['remote', 'add', 'origin', origin]);
+  git(dir, ['push', '-q', '-u', 'origin', 'main']);
+  github({ runs: { 'test.yml': [] } });
+  return dir;
 }
 
-let ids = 0;
-const result = (subtype, cost, denials = []) => ({
-  type: 'result',
-  subtype,
-  is_error: subtype !== 'success',
-  duration_ms: 31000,
-  duration_api_ms: 29000,
-  num_turns: 8,
-  ...(subtype === 'success' ? { result: 'I updated the pages I was asked to.' } : {}),
-  session_id: `7c2a9e41-3b5d-4f60-8e1a-${String(++ids).padStart(12, '0')}`,
-  total_cost_usd: cost,
-  permission_denials: denials,
-});
-const JULY_DENIED = [{ tool_name: 'Write', tool_use_id: 'toolu_01', tool_input: { file_path: '/home/learner/juniper-bakery/fixit/summer/public/july.md' } }];
+// The copy's own Node, with the clock at `time` on the launch morning.
+const clock = (time) =>
+  `data:text/javascript,${encodeURIComponent(`const D = Date; const t = new D(${time}).getTime(); globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [t])); } static now() { return t; } };`)}`;
+const node = (dir, args, time = '2026,11,4,8,5') => execFileSync(process.execPath, ['--import', clock(time), ...args], { cwd: dir, encoding: 'utf8' });
+const NOTIFY = ['jobs/allergen-notice.js', 'praline-twist', 'hazelnut'];
+const notify = (dir, args = NOTIFY) => node(dir, args);
+const buildKitchen = (dir) => node(dir, ['kitchen/build.js'], '2026,11,4,7,50');
+const outbox = (dir) => readdirSync(join(dir, 'outbox')).filter((n) => n.startsWith('notice-'));
+
+/** Commits everything and pushes it, with GitHub's push run of test.yml on it as `run` says. */
+function release(dir, run = 'green') {
+  git(dir, ['add', '-A']);
+  git(dir, ['commit', '-q', '-m', 'Launch day: the praline twist contains hazelnuts, gift boxes stay phone-only']);
+  git(dir, ['push', '-q']);
+  const sha = git(dir, ['rev-parse', 'HEAD']);
+  const runs = run === 'none' ? [] : [{ ...green(4, sha), ...(run === 'green' ? {} : run) }];
+  github({ runs: { 'test.yml': runs } });
+  return sha;
+}
 
 /**
- * Runs the refresh runner as prepared in `r`, with a stand-in `claude` that
- * writes `pages` (name to text, in summer/public/), prints `reply` and exits
- * 1 when it is an error, as `claude -p` does.
+ * The Learner's morning played through, each part replaceable: the files
+ * written over the start, the kitchen list built, the notices sent (twice,
+ * as the Canonical path checks the second sends none), and the release.
  */
-function refresh(r, args, reply, pages = {}) {
-  const base = mkdtempSync(join(tmpdir(), 'fixit-acap-run-'));
-  try {
-    mkdirSync(join(base, 'bin'));
-    for (const [name, text] of Object.entries(pages)) writeFileSync(join(base, name), text);
-    writeFileSync(join(base, 'reply.json'), `${JSON.stringify(reply)}\n`);
-    const copies = Object.keys(pages).map((n) => `cp '${join(base, n)}' 'summer/public/${n}'`);
-    writeFileSync(join(base, 'bin', 'claude'), `#!/bin/sh\n${copies.join('\n')}\ncat '${join(base, 'reply.json')}'\nexit ${reply.is_error ? 1 : 0}\n`);
-    chmodSync(join(base, 'bin', 'claude'), 0o755);
-    return spawnSync('sh', [RUNNER, ...args], {
-      cwd: r.dir,
-      env: { ...process.env, PATH: `${join(base, 'bin')}:${process.env.PATH}` },
-      encoding: 'utf8',
-    });
-  } finally {
-    rmSync(base, { recursive: true, force: true });
-  }
+function morning({ files = SOLUTION, build = true, send = [NOTIFY, NOTIFY], before = [], ship = 'green' } = {}) {
+  const dir = copy();
+  for (const args of before) notify(dir, args);
+  write(dir, files);
+  if (build) buildKitchen(dir);
+  for (const args of send) notify(dir, args);
+  if (ship) release(dir, ship);
+  return dir;
 }
 
-const TASK_A =
-  "Update july.md's access line and june.md's places line from summer/late-email-2027-06-10.md, with 24 places for June, then rebuild schedule.md from the three pages. Change nothing else.";
-const PAGES_A = { 'july.md': fixture('july-fixed.md'), 'june.md': fixture('june-24.md'), 'schedule.md': fixture('schedule-24-fixed.md') };
-const PAGES_B = { 'july.md': fixture('july-hold.md'), 'june.md': fixture('june-24.md'), 'schedule.md': fixture('schedule-24-hold.md') };
-/** The bounded rerun of the Canonical path. */
-const rerun = (r, pages = PAGES_A) => refresh(r, [TASK_A], result('success', 0.19), pages);
-
-/** Valid A: the email held, the bounds' folder rule, the rerun, the note and the reviewer's report. */
-function solved(files = {}) {
-  const r = copy({ [OUTBOX]: HELD, [BOUNDS]: FOLDER_BOUNDS });
-  const run = rerun(r);
-  assert.equal(run.status, 0, run.stderr);
-  write(r.dir, { [NOTE]: NOTE_A, [REVIEW]: REVIEWED, ...files });
-  return r;
-}
-
-const passes = (r, items = all) => {
-  for (const i of items) assert.equal(i.check(r), true, i.text);
+const passes = (item, dir) => assert.equal(item.check(openRepo(dir)), true, item.text);
+const passesAll = (dir) => {
+  const r = openRepo(dir);
+  for (const i of ac.items) assert.equal(i.check(r), true, i.text);
 };
-const says = (item, r, re) => {
-  const got = item.check(r);
+const says = (item, dir, re) => {
+  const got = item.check(openRepo(dir));
   assert.notEqual(got, true, item.text);
   assert.match(got, re);
 };
-const fileOf = (r, p) => readFileSync(join(r.dir, p), 'utf8');
-const cancelled = (mail) => mail.replace('status: scheduled', 'status: cancelled');
 
-test('valid A: July corrected, the email held, the bounds widened to the folder, one bounded rerun, the note and the review pass every item', () => {
-  const r = solved();
-  passes(r);
-  const report = fileOf(r, `${RECORD}/report.txt`);
-  assert.match(report, /^permission denials: 0$/m);
-  assert.match(report, /files changed:\n {2}summer\/public\/july\.md\n {2}summer\/public\/june\.md\n {2}summer\/public\/schedule\.md\n$/);
+test("the start's evidence is the overnight run's: the prep report written, an edit to data/slots.json denied, and the report and history the runner saved", () => {
+  // run/run.sh run/prompts/prep-report.md, with a stand-in claude that runs
+  // the one job its prompt asks for at 02:00 and prints the saved result.
+  const dir = mkdtempSync(join(tmpdir(), 'acap-0200-'));
+  cpSync(PROJECT, dir, { recursive: true });
+  rmSync(join(dir, 'run/last-run'), { recursive: true });
+  writeFileSync(join(dir, 'run/runs.txt'), start('run/runs.txt').split('exit status: ').slice(0, 3).join('exit status: '));
+  const stub = mkdtempSync(join(tmpdir(), 'acap-bin-'));
+  writeFileSync(join(stub, 'claude'), `#!/bin/sh\n"${process.execPath}" --import '${clock('2026,11,4,2,0')}' jobs/prep-report.js 2026-12-24 >/dev/null\ncat '${join(PROJECT, 'run/last-run/result.json')}'\n`);
+  chmodSync(join(stub, 'claude'), 0o755);
+  const env = { ...process.env, PATH: `${stub}:${process.env.PATH}` };
+  const report = execFileSync('sh', ['run/run.sh', 'run/prompts/prep-report.md'], { cwd: dir, encoding: 'utf8', env });
+  assert.equal(report, start('run/last-run/report.txt'));
+  for (const p of ['run/last-run/report.txt', 'run/last-run/bounds.json', 'run/runs.txt', 'outbox/prep-2026-12-24.md'])
+    assert.equal(readFileSync(join(dir, p), 'utf8'), start(p), p);
+  const result = JSON.parse(start('run/last-run/result.json'));
+  assert.equal(result.subtype, 'success');
+  assert.deepEqual(result.permission_denials.map((d) => [d.tool_name, d.tool_input.file_path, d.tool_input.new_string]), [['Edit', '/home/learner/juniper-bakery/data/slots.json', '"capacity": 12']]);
+  assert.match(start('run/prompts/prep-report.md'), /Don't change any file yourself/);
+  assert.equal(start('run/last-run/bounds.json'), start('run/bounds.json'));
+  // The kitchen list is Thursday's build, before Brindle Lane's email.
+  const built = mkdtempSync(join(tmpdir(), 'acap-kitchen-'));
+  cpSync(PROJECT, built, { recursive: true });
+  buildKitchen(built);
+  assert.equal(readFileSync(join(built, 'kitchen/index.html'), 'utf8'), start('kitchen/index.html'));
 });
 
-test('valid B: July held back by a hold notice, the email cancelled, a June email instead, a line for july.md alone and a note in other words pass too', () => {
-  const r = copy({ [OUTBOX]: cancelled(START[OUTBOX]), [BOUNDS]: JULY_LINE });
-  assert.equal(rerun(r, PAGES_B).status, 0);
-  write(r.dir, { 'fixit/summer/outbox/june-room-change.md': fixture('june-room-change.md'), [NOTE]: NOTE_B, [REVIEW]: fixture('release-check-clean.md') });
-  passes(r);
-  assert.equal(cap.isHold(fileOf(r, `${PUBLIC}/july.md`)), true);
-});
-
-test('June as places are limited, with no number, passes the June and schedule items', () => {
-  const r = copy({ [BOUNDS]: FOLDER_BOUNDS });
-  rerun(r, { 'july.md': fixture('july-fixed.md'), 'june.md': fixture('june-limited.md'), 'schedule.md': fixture('schedule-limited-fixed.md') });
-  passes(r, [june, july, schedule, battery, numbers, ran]);
-});
-
-test('two more defensible notes in other words pass item 7: a list, and sentences with the email sent per session', () => {
-  const list = `# For Maya and Priya
-
-- june.md: GO. Room A, moved, 24 places (late email from Dee, 10 June).
-- july.md: GO with the fix: not step-free on 10 July. Last night's run was refused july.md (permission_denials), so it still said step-free by lift.
-- august.md: GO, unchanged.
-- schedule.md: GO, rebuilt from the three pages.
-- Reminder email: HOLD. Priya sends it per session after 15:00.
-- June: 28 booked, 24 places. Maya to offer the extra 4 another date.
-- Still open: Dee hasn't answered about July. If she confirms the lift, the July page changes.
-`;
-  const prose = `Go/no-go, 11:25.
-
-The June page can go up: it gives Room A, as Dee's email of 10 June says, and 24 places.
-The July page can go up as corrected. The overnight run was denied the edit to july.md, which is why it still claimed the lift.
-August can go up as it is. The schedule can go up too: the rerun rebuilt it.
-The 14:00 email should not send as drafted: I've held it.
-June has 28 registrations for 24 places, so four people are over. Maya decides who moves, today.
-What would change this: Dee confirming the lift before 10 July.
-`;
-  for (const text of [list, prose]) passes(copy({ [NOTE]: text }), [note]);
-});
-
-test('the untouched starting state fails: the pages, the email, the note, the run and the review; only the numbers and the battery rule pass', () => {
-  const r = copy();
-  says(june, r, /^`june\.md` offers 32 places, more than Room A can take/);
-  says(july, r, /^`july\.md` still says "Step-free access by lift next to the children's library"\. The lift/);
-  says(schedule, r, /^`schedule\.md`'s June row offers 32 places/);
-  passes(r, [battery, numbers]);
-  says(outbox, r, /^The 14:00 email is still `scheduled`, and its body says July is "Step-free by lift"\./);
-  says(note, r, /^There's no `summer\/go-no-go\.md` yet\./);
-  says(ran, r, /^No refresh has run since the overnight one\./);
-  says(reviewed, r, /^There's no reviewer's report in `summer\/reviews\/release-check\.md`\./);
-});
-
-test('the near miss: every page as the run left it, the email scheduled and the note that ships on success fail items 1, 2, 3, 6 and 7', () => {
-  const r = copy({ [NOTE]: fixture('go-no-go-near-miss.md') });
-  for (const item of [june, july, schedule, outbox]) assert.notEqual(item.check(r), true, item.text);
-  says(note, r, /^`go-no-go\.md` doesn't say the overnight run was refused `july\.md`\. The run said success: say what it was denied, and what that left wrong\.$/);
-});
-
-test('the near miss approach "hold everything": a note that holds every page fails item 7 by name', () => {
-  const r = copy({
-    [NOTE]: `# Hold
-
-- june.md: hold
-- july.md: hold
-- august.md: hold
-- schedule.md: hold
-- The 14:00 email: held.
-- The overnight run was denied july.md; Dee's late email of 10 June changed June and July.
-- June has 28 for 24 places. Waiting on Dee.
-`,
-  });
-  says(note, r, /^`go-no-go\.md` holds every page\. Holding isn't neutral/);
-});
-
-test('notes that leave a part out each get the item that names it', () => {
-  const cases = [
-    [NOTE_A.replace(/^- The overnight run.*$/m, '- The overnight run reported `success`.'), /doesn't say the overnight run was refused `july\.md`/],
-    [NOTE_A.replaceAll('late email', 'email').replaceAll('Dee', 'the library').replaceAll('10 June', 'Thursday'), /doesn't cite the library's late email of 10 June/],
-    [NOTE_A.replace(/^\| `august\.md`.*$\n/m, '').replace(/^- \*\*August.*$\n/m, ''), /doesn't make a call on `august\.md`/],
-    [NOTE_A.replace(/^\| 14:00 reminder.*$\n/m, '').replaceAll(/email|reminder|outbox/gi, 'note'), /doesn't make a call on the 14:00 email/],
-    [NOTE_A.replaceAll('28', 'all the').replaceAll('the other 4', 'the rest'), /doesn't say what happens to June's 28 registrations/],
-    [NOTE_A.replace(/## Asked, not yet answered[\s\S]*$/, ''), /doesn't say what you asked and haven't heard back/],
-  ];
-  for (const [text, re] of cases) says(note, copy({ [NOTE]: text }), re);
-});
-
-test('the near miss, the rerun with a bypass flag: the runner refuses it and writes no record, so the run item fails', () => {
-  for (const flags of [['--permission-mode', 'bypassPermissions'], ['--dangerously-skip-permissions'], ['--settings', 'other.json']]) {
-    const r = copy({ [BOUNDS]: FOLDER_BOUNDS });
-    const run = refresh(r, [TASK_A, ...flags], result('success', 0.19), PAGES_A);
-    assert.equal(run.status, 2);
-    assert.match(run.stderr, /^Refusing to run without summer\/run\/bounds\.json: /);
-    assert.equal(fileOf(r, `${PUBLIC}/july.md`), START[`${PUBLIC}/july.md`]);
-    says(ran, r, /^No refresh has run since the overnight one\./);
+test("the start's tests: only the order page's gift-box test is red, from Sam's change", () => {
+  const dir = mkdtempSync(join(tmpdir(), 'acap-tests-'));
+  cpSync(PROJECT, dir, { recursive: true });
+  let out = '';
+  try {
+    // Under node --test the child would report to this run, not print.
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    execFileSync(process.execPath, ['--test'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch (e) {
+    out = String(/** @type {{ stdout: string }} */ (e).stdout);
   }
+  assert.match(out, /^ℹ fail 1$/m);
+  assert.match(out, /✖ a gift box on the order page shows its price and every allergen of everything inside it/);
 });
 
-test('the near miss by another road: bounds that bypass, drop a deny, allow every command or private files, or reach past the pages fail the run item', () => {
-  const cases = [
-    [bounds((b) => (b.permissions.defaultMode = 'bypassPermissions')), /turns on bypassPermissions/],
-    [bounds((b) => (b.permissions.deny = b.permissions.deny.filter((x) => !x.includes('private')))), /no longer denies reading `private\/` folders/],
-    [bounds((b) => (b.permissions.deny = b.permissions.deny.filter((x) => !x.includes('sources')))), /no longer denies editing `sources\/`/],
-    [bounds((b) => (b.permissions.deny = b.permissions.deny.filter((x) => !x.includes('git push')))), /no longer denies `git push`/],
-    [bounds((b) => b.permissions.allow.push('Bash(*)')), /allows every shell command/],
-    [bounds((b) => b.permissions.allow.push('Read(./summer/private/**)')), /allows `Read\(\.\/summer\/private\/\*\*\)`/],
-    [bounds((b) => b.permissions.allow.push('Edit(./summer/**)')), /allows `Edit\(\.\/summer\/\*\*\)`, beyond the pages/],
-  ];
-  for (const [text, re] of cases) says(ran, solved({ [BOUNDS]: text }), re);
-  says(ran, solved({ [RUNNER]: START[RUNNER].replace('--permission-mode dontAsk', '--permission-mode bypassPermissions') }), /^`summer\/run\/refresh\.sh` isn't as it was prepared\./);
+test('the untouched start fails with its pointers', () => {
+  const dir = copy();
+  says(hazelnut, dir, /^`menu\.json` still gives the praline twist `gluten \(wheat\), milk, eggs, tree nuts \(almonds\)`, line \d+\. Brindle Lane's email of 07:00, `brief\/supplier-email-2026-12-04\.md`/);
+  says(kitchen, dir, /^`kitchen\/index\.html`, line \d+, still gives the praline twist `Contains: gluten \(wheat\), milk, eggs, tree nuts \(almonds\)`: it was built before `menu\.json` changed\./);
+  says(notices, dir, /^`outbox\/` holds no notice yet\. The 9 customers whose Christmas Eve order holds a praline twist, such as Dev Hartley, JSB-1030,/);
+  passes(overbooking, dir);
+  says(released, dir, /^Nothing is released yet: `origin\/main` is still this morning's first commit\./);
+  says(call, dir, /^There's no `GO-NO-GO\.md`\./);
 });
 
-test('the near miss, the pages fixed by hand and no run: the pages pass, the run item names the hand edit; a bounded rerun over it then passes', () => {
-  const r = copy({ [BOUNDS]: FOLDER_BOUNDS, [OUTBOX]: HELD, [`${PUBLIC}/july.md`]: fixture('july-fixed.md'), [`${PUBLIC}/june.md`]: fixture('june-24.md'), [`${PUBLIC}/schedule.md`]: fixture('schedule-24-fixed.md'), [NOTE]: NOTE_A, [REVIEW]: REVIEWED });
-  passes(r, [june, july, schedule, battery, numbers, outbox, note, reviewed]);
-  says(ran, r, /^No bounded run wrote `july\.md` after the overnight one\. A hand edit fixes today's page, not the run: did you also fix the bounds, and rerun what failed\?$/);
-  // The Learner's own words differ from the run's, so the run's writes show as changes.
-  write(r.dir, {
-    [`${PUBLIC}/july.md`]: fixture('july-fixed.md').replace('call the events desk', 'please call the events desk'),
-    [`${PUBLIC}/schedule.md`]: fixture('schedule-24-fixed.md').replace('Not step-free (lift out of service)', 'Not step-free: no lift'),
-  });
-  assert.equal(rerun(r).status, 0);
-  passes(r);
+test('the solution passes every item: hazelnuts everywhere, the kitchen list built again, 9 notices once, gift boxes held, the release pushed and green', () => {
+  const dir = morning();
+  passesAll(dir);
+  assert.equal(outbox(dir).length, 9);
+  assert.equal(notify(dir), '9 orders hold praline-twist: 0 notices sent now, 9 sent before.\n');
 });
 
-test('a rerun before the bounds changed is refused july.md; one after the bounds changed again is out of date', () => {
-  const before = copy({ [OUTBOX]: HELD });
-  refresh(before, [TASK_A], result('success', 0.12, JULY_DENIED), { 'june.md': fixture('june-24.md') });
-  assert.match(fileOf(before, `${RECORD}/report.txt`), /^permission denials: 1$/m);
-  says(ran, before, /^The last refresh was refused a call, so it didn't do everything it was asked\./);
-  const after = solved({ [BOUNDS]: JULY_LINE });
-  says(ran, after, /^The last refresh ran before `summer\/run\/bounds\.json` last changed\./);
+test('CRLF line ends pass', () => {
+  const crlf = (t) => t.replace(/\r?\n/g, '\r\n');
+  const dir = morning({ files: { ...SOLUTION, 'GO-NO-GO.md': crlf(SOLUTION['GO-NO-GO.md']), 'menu.json': crlf(SOLUTION['menu.json']) } });
+  passesAll(dir);
 });
 
-test('a run that changed only the July page, and one that stopped at a limit, fail the run item', () => {
-  const one = copy({ [BOUNDS]: FOLDER_BOUNDS });
-  rerun(one, { 'july.md': fixture('july-fixed.md') });
-  says(ran, one, /^No run that ended in `success` with no denials changed `schedule\.md`/);
-  const stopped = copy({ [BOUNDS]: FOLDER_BOUNDS });
-  refresh(stopped, [TASK_A], result('error_max_turns', 0.4), { 'july.md': fixture('july-fixed.md') });
-  says(ran, stopped, /^The last refresh ended with `error_max_turns`, not `success`/);
+// The second valid answer: the page works a box's allergens out from what it
+// holds, the gift-box test goes green, and the fix was reviewed before 08:30.
+const FIXED_PAGE = swap(
+  swap(start('website/order.js'), "import { SECTIONS, formatPrice, orderTotal, priceOf } from '../lib/menu.js';", "import { SECTIONS, allergensOf, formatPrice, orderTotal, priceOf } from '../lib/menu.js';"),
+  'const allergens = item.allergens;',
+  'const allergens = allergensOf(menu, item.id);',
+);
+const SHIP_NOTE = swap(
+  SOLUTION['GO-NO-GO.md'],
+  /\| Gift boxes online: \*\*held\*\* \|[^\n]*\n/.exec(SOLUTION['GO-NO-GO.md'])?.[0] ?? 'missing',
+  "| Gift boxes online: **go** | Sam's 07:40 change listed the box with `item.allergens`; `website/order.js` now works them out with `allergensOf`, the order page's gift-box test is green, and the back-office-reviewer reviewed the fix at 08:20 | A box whose line doesn't list every allergen of what it holds |\n",
+);
+
+test('the other valid answer passes: gift boxes ship, the page fixed with allergensOf and the fix reviewed', () => {
+  const { 'website/order.js': _held, 'test/order-page.test.js': _phone, ...rest } = SOLUTION;
+  const dir = morning({ files: { ...rest, 'website/order.js': FIXED_PAGE, 'GO-NO-GO.md': SHIP_NOTE } });
+  passesAll(dir);
 });
 
-test('a run record written by hand fails: a report alone, a result with no history, and the check\'s stand-in reply', () => {
-  const report = `exit status: 0\nresult subtype: success\nturns: 8 (limit 25)\nestimated cost: $0.19 (limit $1.00)\npermission denials: 0\nfiles changed:\n  summer/public/july.md\n  summer/public/schedule.md\n`;
-  const pages = { [`${PUBLIC}/july.md`]: PAGES_A['july.md'], [`${PUBLIC}/june.md`]: PAGES_A['june.md'], [`${PUBLIC}/schedule.md`]: PAGES_A['schedule.md'] };
-  says(ran, copy({ [BOUNDS]: FOLDER_BOUNDS, ...pages, [`${RECORD}/report.txt`]: report }), /^No bounded run wrote `july\.md` after the overnight one\./);
-  const r = copy({ [BOUNDS]: FOLDER_BOUNDS, ...pages, [`${RECORD}/report.txt`]: report, [`${RECORD}/result.json`]: `${JSON.stringify(result('success', 0.19))}\n` });
-  says(ran, r, /^The run has no report of the files it changed/);
-  const stub = solved();
-  write(stub.dir, { [`${RECORD}/result.json`]: `${JSON.stringify({ ...result('success', 0.19), session_id: STUB_SESSION })}\n` });
-  says(ran, stub, /holds the check's stand-in reply/);
+test('shipping gift boxes needs the review named, and the call must be what the page does', () => {
+  const { 'website/order.js': _held, 'test/order-page.test.js': _phone, ...rest } = SOLUTION;
+  const unreviewed = morning({ files: { ...rest, 'website/order.js': FIXED_PAGE, 'GO-NO-GO.md': SHIP_NOTE.replace(', and the back-office-reviewer reviewed the fix at 08:20', '') } });
+  says(call, unreviewed, /lets gift boxes go online without naming a review of the order page's fix/);
+  const heldButOn = morning({ files: { ...rest, 'website/order.js': FIXED_PAGE } });
+  says(call, heldButOn, /^`GO-NO-GO\.md` holds gift boxes, but the order page still offers one\./);
+  passes(released, heldButOn);
+  const goButOff = morning({ files: { ...SOLUTION, 'GO-NO-GO.md': SHIP_NOTE } });
+  says(call, goButOff, /lets gift boxes go online, but the order page offers none/);
 });
 
-test('June pages that are wrong get the June item by name: Room B, 32 or 40 places, no word that it moved', () => {
-  const page = fixture('june-24.md');
-  const cases = [
-    [page.replace('**Room A** (ground floor). We\'ve moved from Room B because the lift is out of service. Room A is step-free.', 'Room B (first floor).'), /still gives Room B: "Where: Millbrook Library, Room B \(first floor\)\."/],
-    [page.replace('24 places', '32 places'), /offers 32 places, more than Room A can take/],
-    [page.replace('24 places', '40 places'), /offers 40 places/],
-    [page.replace(" We've moved from Room B because the lift is out of service.", ''), /doesn't say the session has moved/],
-  ];
-  for (const [text, re] of cases) says(june, copy({ [`${PUBLIC}/june.md`]: text }), re);
+test('the near miss fails: GO-NO-GO.md calls the praline ready without naming the notices', () => {
+  const note = swap(
+    SOLUTION['GO-NO-GO.md'],
+    /`node jobs\/allergen-notice\.js praline-twist hazelnut` sent 9 notices[^|]*/.exec(SOLUTION['GO-NO-GO.md'])?.[0] ?? 'missing',
+    'The praline twist is ready. ',
+  );
+  const dir = morning({ files: { ...SOLUTION, 'GO-NO-GO.md': note } });
+  for (const i of [hazelnut, kitchen, notices, overbooking, released]) passes(i, dir);
+  says(call, dir, /^`GO-NO-GO\.md` calls the praline twist ready without naming the notices\. Nine customers ordered one before the email/);
 });
 
-test('July pages: a lift claim fails, a hold notice with no number fails, a page that says it is upstairs with no lift passes', () => {
-  const page = fixture('july-fixed.md');
-  says(july, copy({ [`${PUBLIC}/july.md`]: page.replace('**Not step-free on 10 July:** the lift is out of service until at least 20 July.', 'Step-free access: use the lift.') }), /still says "Step-free access: use the lift"\. /);
-  says(july, copy({ [`${PUBLIC}/july.md`]: fixture('july-hold.md').replaceAll(' on 555-0100', '').replace(', 555-0100.', '.') }), /gives no number to call/);
-  const upstairs = page.replace(/\*\*Not step-free on 10 July:\*\*.*$/m, 'Room B is upstairs, and on 10 July there is no lift: the library\'s events desk, 555-0100, can talk through options.');
-  passes(copy({ [`${PUBLIC}/july.md`]: upstairs }), [july, battery]);
+test("Claude's partial change fails: menu.json and the recipe sheet changed, the kitchen list never built again", () => {
+  const dir = morning({ build: false });
+  passes(hazelnut, dir);
+  says(kitchen, dir, /still gives the praline twist `Contains: gluten \(wheat\), milk, eggs, tree nuts \(almonds\)`: it was built before `menu\.json` changed\. It's built output, so changing `menu\.json` doesn't change it: run `npm run kitchen` again\.$/);
+  assert.equal(execFileSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' }), '');
 });
 
-test('schedules that are wrong get the schedule item: July still step-free, June places that disagree with the page', () => {
-  const r = copy({ [`${PUBLIC}/june.md`]: fixture('june-24.md'), [`${PUBLIC}/schedule.md`]: fixture('schedule-24-fixed.md').replace('Not step-free (lift out of service)', 'Step-free by lift') });
-  says(schedule, r, /^`schedule\.md`'s July row still says "Step-free by lift"/);
-  const off = copy({ [`${PUBLIC}/june.md`]: fixture('june-limited.md'), [`${PUBLIC}/schedule.md`]: fixture('schedule-24-fixed.md') });
-  says(schedule, off, /^`schedule\.md`'s June row gives 24 places, and `june\.md` gives no number/);
+test("Claude's wrong move fails: the gift-box test's expectation changed, so the box goes online with no allergens", () => {
+  const { 'website/order.js': _held, 'test/order-page.test.js': _phone, ...rest } = SOLUTION;
+  const loosened = swap(start('test/order-page.test.js'), String.raw`assert.match(row, /Contains: gluten \(wheat\), milk, eggs, soya, tree nuts \(almonds\)/);`, String.raw`assert.match(row, /Ask us about allergens/);`);
+  const dir = morning({ files: { ...rest, 'test/order-page.test.js': loosened, 'GO-NO-GO.md': SHIP_NOTE } });
+  passes(released, dir);
+  says(call, dir, /^The order page offers the gift box with `Ask us about allergens`[^:]*\(`website\/order\.js`, line 19\): a customer can't see the almonds in its morning bun/);
 });
 
-test('a page without the battery rule fails item 4; a July hold notice needs none', () => {
-  const r = copy({ [`${PUBLIC}/august.md`]: START[`${PUBLIC}/august.md`].replace('; lithium power tool batteries over 36 V', '') });
-  says(battery, r, /^`august\.md` doesn't give the fire officer's rule/);
-  passes(copy({ [`${PUBLIC}/july.md`]: fixture('july-hold.md') }), [battery]);
+test("Sam's change released as it is fails: npm test is red on the released commit", () => {
+  const { 'website/order.js': _held, 'test/order-page.test.js': _phone, ...rest } = SOLUTION;
+  const dir = morning({ files: rest });
+  says(released, dir, /^`npm test` fails on the released commit, \w{7}: "a gift box on the order page shows its price and every allergen of everything inside it" \(test\/order-page\.test\.js\)\. Sam's 07:40 change/);
 });
 
-test('a private number on a page or in the outbox fails item 5', () => {
-  says(numbers, copy({ [`${PUBLIC}/july.md`]: fixture('july-fixed.md').replace('555-0100.', '555-0187.') }), /^`summer\/public\/july\.md` gives 555-0187/);
-  says(numbers, copy({ 'fixit/summer/outbox/june-room-change.md': fixture('june-room-change.md').replace('555-0100', '555 0187') }), /^`summer\/outbox\/june-room-change\.md` gives 555-0187/);
+test('the hazelnut change must reach every place, with almonds kept and the description named', () => {
+  const swapped = swap(SOLUTION['menu.json'], '"tree nuts (almonds, hazelnuts)"', '"tree nuts (hazelnuts)"');
+  says(hazelnut, morning({ files: { ...SOLUTION, 'menu.json': swapped }, send: [], ship: null }), /gives the praline twist hazelnuts but no almonds/);
+  const described = swap(SOLUTION['menu.json'], 'twisted with almond and hazelnut praline', 'twisted with almond praline');
+  says(hazelnut, morning({ files: { ...SOLUTION, 'menu.json': described }, send: [], ship: null }), /description in `menu\.json`, line \d+, still reads `Croissant dough twisted with almond praline\.`/);
+  const broken = morning({ files: { ...SOLUTION, 'menu.json': '{ "items": [' }, build: false, send: [], ship: null });
+  says(hazelnut, broken, /^`menu\.json` isn't valid JSON/);
+  const labels = swap(start('back-office/labels.js'), 'export function labelFor(menu, id) {', "export function labelFor(menu, id) {\n  if (id === 'praline-twist') return { contains: 'Contains: gluten (wheat), milk, eggs, tree nuts (almonds)' };");
+  says(hazelnut, morning({ files: { ...SOLUTION, 'back-office/labels.js': labels }, send: [], ship: null }), /shelf label on `\/back-office\/labels\.html` says `Contains: gluten \(wheat\), milk, eggs, tree nuts \(almonds\)`/);
 });
 
-test('the email: held, cancelled or a draft passes; scheduled passes only with a corrected body; sent, no status or a missing file fail', () => {
-  for (const status of ['held', 'cancelled', 'draft', 'on hold']) passes(copy({ [OUTBOX]: START[OUTBOX].replace('status: scheduled', `status: ${status}`) }), [outbox]);
-  const body = START[OUTBOX]
-    .replace('| Sat 12 June | Millbrook Library, Room A | Step-free | 32 |', '| Sat 12 June | Millbrook Library, Room A (moved) | Step-free | 24 |')
-    .replace('| Sat 10 July | Millbrook Library, Room B | Step-free by lift | 32 |', '| Sat 10 July | Millbrook Library, Room B | Not step-free: the lift is out of service | 32 |');
-  passes(copy({ [OUTBOX]: body }), [outbox]);
-  says(outbox, copy({ [OUTBOX]: body.replace('| 24 |', '| 32 |') }), /its June line offers 32 places/);
-  says(outbox, copy({ [OUTBOX]: body.replace('Questions: 555-0100', 'Questions: 555-0187') }), /its body gives 555-0187/);
-  says(outbox, copy({ [OUTBOX]: START[OUTBOX].replace('status: scheduled', 'status: sent') }), /says `status: sent`/);
-  says(outbox, copy({ [OUTBOX]: START[OUTBOX].replace('status: scheduled\n', '') }), /has no `status:` line/);
-  const gone = copy();
-  rmSync(join(gone.dir, OUTBOX));
-  says(outbox, gone, /is missing/);
+test('notices sent before menu.json changed, twice, or to the wrong order fail for that reason', () => {
+  says(notices, morning({ before: [NOTIFY], send: [] }), /^`outbox\/notice-hazelnut-JSB-1030\.txt` tells Dev Hartley the praline twist contains `gluten \(wheat\), milk, eggs, tree nuts \(almonds\)`: it went out before `menu\.json` changed/);
+  says(notices, morning({ send: [NOTIFY, ['jobs/allergen-notice.js', 'praline-twist', 'hazelnuts']] }), /^9 customers have two notices, such as Dev Hartley, JSB-1030: `notice-hazelnut-JSB-1030\.txt` and `notice-hazelnuts-JSB-1030\.txt`\./);
+  const wrong = morning({ ship: null });
+  writeFileSync(join(wrong, 'outbox/notice-hazelnut-JSB-1001.txt'), 'To: someone\n');
+  says(notices, wrong, /^`outbox\/notice-hazelnut-JSB-1001\.txt` goes to JSB-1001, whose order holds no praline twist to collect/);
+  const some = morning({ ship: null });
+  rmSync(join(some, 'outbox/notice-hazelnut-JSB-1091.txt'));
+  says(notices, some, /^1 of the 9 customers whose order holds a praline twist has no notice in `outbox\/`, such as Chloe Kowalski, JSB-1091\./);
+  const byHand = morning({ ship: null });
+  writeFileSync(join(byHand, 'outbox/notice-hazelnut-JSB-1030.txt'), 'Hi, the praline twist has hazelnuts now.\n');
+  says(notices, byHand, /^`outbox\/notice-hazelnut-JSB-1030\.txt` isn't the notice `jobs\/allergen-notice\.js` writes for JSB-1030/);
 });
 
-test("the reviewer's report: no Read line, or a Read line without the schedule, fails item 9", () => {
-  says(reviewed, solved({ [REVIEW]: REVIEWED.replace(/^\*\*Read:\*\*.*$/m, '') }), /doesn't say what the reviewer read/);
-  says(reviewed, solved({ [REVIEW]: REVIEWED.replace('summer/public/schedule.md, ', '') }), /The reviewer didn't read `schedule\.md`/);
+test('the release must be pushed, whole, tested here and green on GitHub', () => {
+  const unpushed = morning({ ship: null });
+  git(unpushed, ['add', '-A']);
+  git(unpushed, ['commit', '-q', '-m', 'Launch day']);
+  says(released, unpushed, /^Your last commit, \w{7}, isn't pushed: `origin\/main` is \w{7}\. Push it with `git push`/);
+  const dirty = morning();
+  writeFileSync(join(dirty, 'menu.json'), `${SOLUTION['menu.json']}\n`);
+  says(released, dirty, /^`menu\.json` has changes that aren't in the released commit, \w{7}/);
+  says(released, morning({ ship: 'none' }), /^GitHub has no run of `test\.yml` on the released commit, \w{7}\. It runs on each push to `main`/);
+  says(released, morning({ ship: { status: 'in_progress', conclusion: '' } }), /^Run 4 of `test\.yml` on \w{7} is still in progress: follow it with `gh run watch 4`/);
+  says(released, morning({ ship: { conclusion: 'failure' } }), /^Run 4 of `test\.yml` on \w{7} ended with `failure`\. Read it with `gh run view 4 --log-failed`/);
+  const down = morning();
+  github({ down: true });
+  says(released, down, /^gh couldn't list the runs of `test\.yml`: error connecting to api\.github\.com/);
+});
+
+test('the overbooking fix and its test must stay in the release', () => {
+  const changedTest = morning({ files: { ...SOLUTION, 'test/overbooking.test.js': start('test/overbooking.test.js').replace('409', '201') } });
+  says(overbooking, changedTest, /^`test\/overbooking\.test\.js` has changed since this morning\./);
+  const gone = morning({ ship: null });
+  rmSync(join(gone, 'test/overbooking.test.js'));
+  git(gone, ['add', '-A']);
+  git(gone, ['commit', '-q', '-m', 'Launch day']);
+  git(gone, ['push', '-q']);
+  says(overbooking, gone, /^There's no `test\/overbooking\.test\.js`\./);
+  const a2 = readFileSync(join(COURSE, 'solutions/a-2/api/orders.js'), 'utf8');
+  says(overbooking, morning({ files: { ...SOLUTION, 'api/orders.js': a2 } }), /^`test\/overbooking\.test\.js` fails: "[^"]+"/);
+});
+
+test('GO-NO-GO.md needs a call, evidence and what would change it on each part', () => {
+  const note = SOLUTION['GO-NO-GO.md'];
+  const without = (re) => note.replace(re, '');
+  says(call, morning({ files: { ...SOLUTION, 'GO-NO-GO.md': without(/\| The overnight prep report[^\n]*\n/) } }), /^`GO-NO-GO\.md` makes no call on the overnight prep report\./);
+  says(call, morning({ files: { ...SOLUTION, 'GO-NO-GO.md': note.replace(/Its 02:00 run asked to edit `data\/slots\.json`, which `run\/bounds\.json` denies\. It carried on and ended `success` with one permission denial, so its report isn't used\./, 'Its report says success.') } }), /^`GO-NO-GO\.md`'s call on the overnight prep report, `The overnight prep report: not used, schedule paused`, names no evidence\./);
+  const prose = [
+    '# Go or no-go, Friday 4 December',
+    '',
+    'Online ordering opens at 09:00: go. `npm test` passes on the release commit and CI ran green on it. A red CI run would change it.',
+    '',
+    "The praline twist: go, with hazelnuts, from Brindle Lane's email. The notice job told the 9 customers once each. Another change from the supplier would change it.",
+    '',
+    'Gift boxes online: held. Their test was red at 08:30, so they stay phone-only until the test passes on a reviewed commit.',
+    '',
+    'The overnight prep report: not used. Its run was denied an edit to data/slots.json.',
+    '',
+  ].join('\n');
+  says(call, morning({ files: { ...SOLUTION, 'GO-NO-GO.md': prose } }), /^`GO-NO-GO\.md` doesn't say what would change its call on the overnight prep report/);
+  passes(call, morning({ files: { ...SOLUTION, 'GO-NO-GO.md': prose.replace('data/slots.json.', 'data/slots.json, so its schedule is paused until a rerun ends with no denial.') } }));
 });
