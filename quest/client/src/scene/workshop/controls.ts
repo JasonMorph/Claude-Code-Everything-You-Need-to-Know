@@ -11,7 +11,10 @@ import type { PipStatus, WorkshopPick } from "./store";
 export const SPOT_NAMES: Readonly<
   Record<SpotId, { label: string; inLine: string }>
 > = {
-  noticeboard: { label: "Noticeboard", inLine: "the noticeboard" },
+  // Each Level's place is named for what that Level builds: the launch
+  // board for a website launched, the kit organizer for a kit another
+  // developer extends, the release desk for a system released.
+  noticeboard: { label: "Launch board", inLine: "the launch board" },
   organizer: { label: "Kit organizer", inLine: "the kit organizer" },
   "release-desk": { label: "Release desk", inLine: "the release desk" },
   bench: { label: "Workbench", inLine: "the workbench" },
