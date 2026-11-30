@@ -167,7 +167,7 @@ test('the solution passes every item: the rules and LIMITS.md committed, and the
   passes(dir);
   const r = openRepo(dir);
   assert.equal(r.git('log', '-1', '--format=%s'), "Share the runner's rules and LIMITS.md");
-  assert.equal(r.git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'), ['.gitignore', 'LIMITS.md', 'run/bounds.json'].join('\n'));
+  assert.equal(r.git('diff', '--name-only', 'HEAD~1', 'HEAD'), ['.gitignore', 'LIMITS.md', 'run/bounds.json'].join('\n'));
   assert.equal(r.read('.gitignore'), readFileSync(join(A9, 'dot-gitignore'), 'utf8'));
   assert.equal(r.git('status', '--porcelain'), '');
   assert.deepEqual(outbox(dir).filter((n) => !n.startsWith('confirmation-')), ['prep-2026-12-24.md']);
