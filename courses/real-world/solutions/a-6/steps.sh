@@ -1,18 +1,20 @@
 #!/bin/sh
-# a-6 (Fix-It): Claude drafts the limits card and corrects its overclaim,
-# then commits it beside the runner and its bounds, while the personal
-# settings file stays ignored. Sam's session is refused the roster by the
-# team's deny rule despite his own allow rule, and Sam's dry run for August
-# changes nothing. Then Kofi's call is saved as a dated note in summer/,
-# the refresh reruns for August with it, and the card says how a phone
-# change gets in. Each run is a real headless run of the runner as
-# prepared: no run record is written by hand. Runs in <copy>/project;
-# $SOLUTION holds this lesson's files.
-set -e
-cp "$SOLUTION/worked/fixit/summer/LIMITS.md" fixit/summer/LIMITS.md
-git add fixit/summer/LIMITS.md fixit/summer/run/refresh.sh fixit/summer/run/bounds.json
-git commit -q -m "Pack refresh: limits card"
-fixit/summer/run/refresh.sh "Refresh august.md from its sources. Change nothing else."
-cp "$SOLUTION/fixit/summer/august-kofi-call-2027-06-14.md" fixit/summer/august-kofi-call-2027-06-14.md
-fixit/summer/run/refresh.sh "Refresh august.md from its sources. Change nothing else."
-cp "$SOLUTION/fixit/summer/LIMITS.md" fixit/summer/LIMITS.md
+# a-6: Sam will run the release workflow too, so the runner's rules are
+# shared. run/bounds.json comes out of .gitignore and is committed with
+# LIMITS.md, which says what a run may do, what it may not and what it may
+# spend, when to stop one, a job its prompt didn't ask for included, and
+# what stays personal. The .gitignore line is taken out in place: the file
+# that leaves is a-9's, and no solution file may equal an earlier Lesson's
+# starting file. Then Sam's dry run, the prep report prompt inside
+# run/run.sh's bounds, is stopped at its third turn, before it runs
+# `node jobs/confirmations.js 2026-12-24`, which its prompt didn't ask for.
+# Runs in the practice copy, the project at its root; $SOLUTION holds this
+# lesson's files.
+set -eu
+grep -vx 'run/bounds.json' .gitignore > .gitignore.shared && mv .gitignore.shared .gitignore
+cp "$SOLUTION/LIMITS.md" LIMITS.md
+git add .gitignore run/bounds.json LIMITS.md
+git commit -q -m "Share the runner's rules and LIMITS.md"
+# What Sam's dry run left when it was stopped at its third turn: its first
+# turn's prep report.
+node jobs/prep-report.js 2026-12-24

@@ -1,0 +1,48 @@
+/* The kitchen list, printed on A4 at 05:00 and read at the bench. */
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: #1d1d1d;
+  background: #ffffff;
+  margin: 1.5rem;
+  max-width: 60rem;
+}
+
+table.totals {
+  border-collapse: collapse;
+  margin-bottom: 1.5rem;
+}
+
+.totals th,
+.totals td {
+  border: 1px solid #999999;
+  padding: 0.3rem 0.8rem;
+  text-align: left;
+}
+
+.order {
+  border: 1px solid #999999;
+  padding: 0.5rem 0.8rem;
+  margin: 0 0 0.75rem;
+  break-inside: avoid;
+}
+
+.order h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.order ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.contains {
+  display: block;
+  font-size: 0.85rem;
+}
+
+@media print {
+  body {
+    margin: 0;
+  }
+}

@@ -1,0 +1,6 @@
+exit status: 0
+result subtype: success
+turns: 2 (limit 25)
+estimated cost: $0.03 (limit $1.00)
+permission denials: 0
+outbox: 12 new files, 70 in all
