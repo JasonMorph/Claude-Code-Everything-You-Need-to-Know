@@ -184,6 +184,7 @@ badge: Advanced
 - beat: do
 - where: shell
 - verify: check 3 4
+- watching: the commit on GitHub's main and its run of test.yml
 - goal: "Push it, then follow GitHub's run of `test.yml` on that commit until it's green."
 - hint: "GitHub runs `test.yml` on each push to `main`."
 - hint: "Type `git push`, then `gh run list --workflow test.yml` for the run's number, and `gh run watch <number>`."
