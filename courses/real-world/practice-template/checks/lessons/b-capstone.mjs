@@ -12,11 +12,10 @@
 // was checked and that the ramp is still open.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { hoursList } from './b-1.mjs';
 import { everyItem } from './b-2.mjs';
 import { allergensMatch, pumpkinAsks, tracesStatement } from './b-6.mjs';
-import { OPEN, quote, timesIn, untouched } from './bakery.mjs';
-import { openSite } from './pages.mjs';
+import { clock, HOURS, hoursRows, OPEN, quote, timesIn, untouched } from './bakery.mjs';
+import { openSite, readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Block, Page } from './pages.mjs' */
@@ -97,6 +96,31 @@ function noticeGaps(page) {
   return { gaps, line: /** @type {Block} */ (about[0]).line };
 }
 
+// Each day the home page's hours list must give, by the words that name it,
+// with the sheet's hours and lines, as b-1's hours list reads them.
+const DAYS = [
+  { name: 'Tuesday to Friday', test: /\b(?:tues|wednes|thurs|fri)day\b/i, ...HOURS.weekdays, at: `lines ${HOURS.weekdays.lines}` },
+  { name: 'Saturday', test: /\bsaturday\b/i, ...HOURS.saturday, at: `line ${HOURS.saturday.line}` },
+  { name: 'Sunday', test: /\bsunday\b/i, ...HOURS.sunday, at: `line ${HOURS.sunday.line}` },
+];
+
+/** True when the home page's hours list gives Nadia's hours and Monday closed, or the hint. @param {string} html */
+function hoursListRight(html) {
+  const rows = hoursRows(readPage(html)).filter((row) => !/\bbrunch\b/i.test(row.text));
+  for (const day of DAYS) {
+    const given = rows.filter((row) => day.test.test(row.text) && timesIn(row.text).length >= 2);
+    const says = day.at.startsWith('lines') ? '' : 's';
+    if (given.length === 0) return `The hours list no longer gives ${day.name}'s hours. ${capital(day.at)} of \`${HOURS_FILE}\` give${says} them: ${clock(day.open)} to ${clock(day.close)}.`;
+    for (const row of given) {
+      const [open, close] = timesIn(row.text);
+      if (open?.minutes !== day.open || close?.minutes !== day.close)
+        return `The hours list gives ${day.name} as "${quote(row.text)}" (line ${row.line} of \`${HOME}\`). ${capital(day.at)} of \`${HOURS_FILE}\` say${says} ${clock(day.open)} to ${clock(day.close)}.`;
+    }
+  }
+  if (!rows.some((row) => /\bmonday\b/i.test(row.text) && /\bclosed\b/i.test(row.text))) return `The hours list no longer says Monday is closed. Line ${HOURS.monday.line} of \`${HOURS_FILE}\` says it is: put it back.`;
+  return true;
+}
+
 /** @type {Item} */
 export const factsRight = {
   text: "the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice",
@@ -104,7 +128,7 @@ export const factsRight = {
     const home = repo.read(HOME);
     if (home === null) return missing(HOME);
     if (untouched(repo, HOME, home)) return `\`${HOME}\` hasn't changed yet. Lines 7 to 11 of \`${BRIEF}\` list what the four pages must say: start with the hours, from lines 7 to 13 of \`${HOURS_FILE}\`.`;
-    const hours = hoursList.check(repo);
+    const hours = hoursListRight(home);
     if (hours !== true) return hours;
     const site = openSite(repo.read);
     const pages = sitePages(site);
