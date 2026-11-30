@@ -198,7 +198,7 @@
       "steps": "course/steps/i-8.md",
       "check": "i-8",
       "folder": "copy",
-      "slow": [],
+      "slow": [0],
       "optional": true
     },
     {
