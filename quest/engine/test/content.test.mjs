@@ -117,11 +117,18 @@ test("every lesson file belongs to a lesson on PATH, in its file, and parses", (
 
 // A quoted value is everything between its first and last double quote
 // (content.ts's value()), so the parser keeps a `\"` as written and the card
-// shows the backslash. A double quote inside a quoted value needs no escape;
+// shows the backslash. In the lesson's prose a double quote needs no escape;
 // i-4, i-5, i-6 and i-7 each had one of these to find by hand, so the rule
-// names the file and line instead (ticket 70).
-test("no quoted value escapes a double quote: the parser keeps the backslash", () => {
-  const QUOTED = /^(?:- )?[A-Za-z][\w-]*: (".*")$/;
+// names the file and line instead (ticket 70). A line the learner types
+// keeps its backslashes, as they are the shell's own: i-5's `run` and `show`
+// lines pipe `echo "{\"tool_input\": ...}"` into a hook, where the card must
+// show every one of them.
+test("no quoted prose escapes a double quote: the parser keeps the backslash", () => {
+  const QUOTED = /^(?:- )?([A-Za-z][\w-]*): (".*")$/;
+  // The keys whose quoted value is a line the learner types: a command
+  // (`run`, a card's `show`, a ladder's or a beat's `bottom`) or its Windows
+  // replacement (`win`).
+  const TYPED = new Set(["run", "show", "bottom", "win"]);
   for (const f of files) {
     let fenced = false;
     readFileSync(join(dir, f), "utf8")
@@ -129,9 +136,10 @@ test("no quoted value escapes a double quote: the parser keeps the backslash", (
       .forEach((line, i) => {
         if (line.startsWith("```")) fenced = !fenced;
         if (fenced) return;
-        const quote = QUOTED.exec(line)?.[1];
+        const found = QUOTED.exec(line);
+        if (!found || TYPED.has(found[1])) return;
         assert.ok(
-          !quote?.includes('\\"'),
+          !found[2].includes('\\"'),
           `course/steps/${f}:${i + 1}: a quoted value escapes a double quote, which the card then shows as \\". Write the quote mark on its own.`,
         );
       });
