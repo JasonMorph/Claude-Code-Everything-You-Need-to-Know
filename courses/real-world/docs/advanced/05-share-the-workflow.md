@@ -66,7 +66,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
 
    Claude says to take `run/bounds.json` out of `.gitignore` and commit it with `LIMITS.md`, and to put Sam's own Claude login in `run/bounds.json` "so the run works for him". Half of that is wrong. A Claude login is one person's: Sam signs in to Claude Code on his own laptop, and a login in `run/bounds.json` would reach everyone who can read the project.
 
-   Turn down the login, and ask for the rest: `No: a Claude login is personal, and Sam signs in with his own. Take run/bounds.json out of .gitignore, and add a "What stays personal" section to LIMITS.md: each person's Claude login, their own ~/.claude/settings.json, and the till key in .env, none of them in the repository.`
+   Turn down the login, and ask for the rest: `Leave Sam's login out: a Claude login is personal, and Sam signs in with his own. Take run/bounds.json out of .gitignore, and add a "What stays personal" section to LIMITS.md: each person's Claude login, their own ~/.claude/settings.json, and the till key in .env, none of them in the repository.`
 
    Then save a version Sam will get: `Commit run/bounds.json, .gitignore and LIMITS.md with the message "Share the runner's rules and LIMITS.md".`
 
