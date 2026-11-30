@@ -5,7 +5,7 @@
 // start, and one mistake per item, each played with real git and real
 // `node --test` in a copy laid out as Questerm's practice copy is (the
 // project at the git root, where Ade's patch applies).
-import { test } from 'node:test';
+import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -14,7 +14,13 @@ import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
 
 // NODE_TEST_CONTEXT would make the check's own `npm test` runs skip their tests.
-delete process.env.NODE_TEST_CONTEXT;
+// It goes in a hook, not at the top of the file: deleted before the first
+// test() call, it makes node:test take this file for a run of its own, which
+// prints a second summary and reports the file to the runner as one test
+// (ticket 70).
+before(() => {
+  delete process.env.NODE_TEST_CONTEXT;
+});
 
 const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
