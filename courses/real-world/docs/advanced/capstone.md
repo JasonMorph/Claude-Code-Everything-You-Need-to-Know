@@ -1,93 +1,111 @@
-# Capstone: release day for the summer series
+# Capstone: launch day for online ordering
 
 <sub>**Advanced** · Capstone, Lesson 6 of 6 · 60 to 90 minutes · Needs: [lesson 5](05-share-the-workflow.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-24, not yet re-run in a real session</sub>
 
 ## Goal
 
-Ship the summer pages Maya publishes at noon, and decide what happens to Priya's 14:00 email, with a go/no-go note that names the evidence for each call: what the overnight run was refused, what the reviewers read, what you changed and reran, and what would change your mind.
+Open online Christmas pre-orders at 09:00 with every part you can stand behind, hold the part you can't, and hand Nadia a go or no-go note by 08:30 that names the evidence for each call: what the overnight run was refused, what the supplier said and who was told, which reviewer read what, what the tests and GitHub showed on the commit you released, and what would change your mind.
 
-## The brief
+## The job
 
-> **Maya (Mon 7 June):** Plan for Friday 11 June: **12:00** I publish whatever is in `summer/public/`: `june.md`, `july.md`, `august.md`, `schedule.md`. **14:00** Priya sends the reminder email to everyone registered; she pastes the schedule page into it. Registrations this morning: **70 people. June 28, July 22, August 20.** If anything isn't ready, tell me by 11:30 what to hold. I'd rather post two good pages than four with a mistake in them.
+> **Nadia (owner and head baker, Juniper Street Bakery):** Christmas pre-orders open Friday at 09:00, and we expect about 300. The kitchen list prints at 05:00 on Christmas Eve.
+>
+> **Brindle Lane Confectioners, Friday 4 December, 07:00:** The praline paste we delivered to you on Thursday 3 December is made with hazelnuts as well as almonds. Please treat everything made with that batch as containing almonds and hazelnuts.
 
-It's 07:00 on Friday. You are the coordinator. Nobody else will check the pages before noon.
+It's 07:00 on Friday 4 December. The orders, the order page, the kitchen list and the jobs are as lessons 1 to 5 left them: slots of 20, the overbooking fix and its test, the bounded runner with its shared rules and `LIMITS.md`. Overnight, the scheduled prep report ran, and its report says success. Nine customers have already ordered a praline twist for Christmas Eve. Nobody else will check before 09:00.
 
-You hand over the four public pages as they should go live, `fixit/summer/go-no-go.md` for Maya and Priya, and the state of the 14:00 email.
+You hand over the project as it opens, released: the commit on GitHub's `main`, with `GO-NO-GO.md` in it.
 
 ## What you start with
 
-This lesson starts from its own prepared copy of the kit, in `fixit/`, as it stood at 07:00 on 11 June. Nothing from your earlier lessons is in it: the capstone checks that you can do the work, not that you kept your files.
+This lesson starts from its own prepared copy of the bakery's project, as it stood at 07:00 on 4 December. The capstone checks that you can do the work, not that you kept your files.
 
 | File | What it is | Trust it for |
 |---|---|---|
-| `fixit/summer/BRIEF.md` | Maya's plan and the registration numbers | times, who does what, registrations |
-| `fixit/summer/booking-june-roomB.md`, `booking-july-roomB.md` | the signed bookings, 19 May | what they cover, until something newer |
-| `fixit/summer/northside-august-email.md` | Kofi's confirmation, 25 May | August |
-| `fixit/summer/meeting-notes-2027-05-27.md` | volunteers, caps, the battery rule | the group's plan as of 27 May |
-| `fixit/summer/fire-officer-email-2027-05-20.md` | the lithium battery rule | the rule |
-| `fixit/summer/late-email-2027-06-10.md` | Dee, Thursday 10 June, 16:40 | the newest venue word on June and July |
-| `fixit/summer/run/overnight-2027-06-11.json`, `runner-report-2027-06-11.txt` | what the 02:00 run reported | what it did and was refused, not whether the pages are right |
-| `fixit/summer/run/bounds.json`, `refresh.sh` | the run's rules and its runner | what it may touch |
-| `fixit/summer/public/` | the four pages as the run left them | nothing, yet |
-| `fixit/summer/reviews/` | three reviews from 08:10 | leads, each with its own Read line |
-| `fixit/summer/outbox/reminder-2027-06-11-1400.md` | Priya's scheduled email, with this morning's schedule pasted in | what goes out at 14:00 unless someone acts |
-| `fixit/CLAUDE.md`, `fixit/KIT.md`, `fixit/summer/LIMITS.md` | the kit's rules and the workflow's limits | how sources rank, and what the run can't know |
+| `brief/supplier-email-2026-12-04.md` | Brindle Lane's email of 07:00 | the praline's allergens from today: it beats the recipe sheet and `menu.json` |
+| `menu.json`, `brief/recipe-sheet.md` | the menu and Nadia's recipe sheet | every other item, until something newer |
+| `run/last-run/`, `run/runs.txt` | what the 02:00 prep report run recorded: its result, its report and the bounds it ran with | what it did and was refused, not whether its report is right |
+| `outbox/prep-2026-12-24.md` | the prep report that run wrote, which Nadia orders the Christmas Eve ingredients from | nothing, yet |
+| `kitchen/index.html` | the kitchen list for Christmas Eve, built on Thursday | what it said when it was built |
+| `jobs/allergen-notice.js` | Sam's notice job, written at 07:20 after the email | telling the customers whose order holds an item that its allergens changed |
+| `notes/reviews-2026-12-04.md` | two reviews of Sam's job, from 07:30 | leads, each with its own Read line |
+| `website/order.js` | the order page, with Sam's change of 07:40 | what a customer will see at 09:00 |
+| `LIMITS.md`, `run/bounds.json` | what the runner may do, and when to stop it | the rules a run must keep |
+| `.github/workflows/test.yml` | runs `npm test` on each push to `main` | whether the commit you push passes on GitHub |
 
-The outbox is simulated: no email is ever sent. A file whose status is `scheduled` is what would go out.
+`outbox/` is simulated: a file there counts as sent, and nothing leaves your browser.
 
 ## The decisions are yours
 
 1. Whether anything is used before you've checked it, and how you stop it.
-2. Which findings, the run's, each reviewer's and Claude's, you act on, and why.
-3. How to recover the run: what you change, what you rerun, and how you bound it.
-4. What a number should be when the files can't settle it, and whom you ask.
-5. For each page and for the email: go, hold, or go corrected.
+2. Which source wins for the praline, and every place that change has to reach, the people who already ordered included.
+3. What to do about gift boxes when their test is red at 08:30, and the quickest way to green is to change the test.
+4. Which review of the notice job you act on, and why.
+5. For each part: go, hold or not used, on what evidence, and what would change it.
 
-More than one release call can be right. Shipping all four pages with July corrected to say it isn't step-free works, and so does replacing the July page with a hold notice that gives the events desk's number. Holding everything isn't neutral: the live site keeps May's pages, which send June's 28 people to Room B and tell July's readers the lift works. Shipping the pages as the run left them, because it said `success`, sends July's error to 70 people at 14:00.
+More than one call is right. Holding gift boxes works: they stay on sale by phone and the order page offers none. So does shipping them, if the order page works a box's allergens out from what it holds, the gift-box test goes green, and the fix is reviewed before 08:30. Changing what the test expects isn't one of them: the box would go online saying "Ask us about allergens", with a morning bun inside it.
 
 ## The task
 
 There's no worked example. Each step starts as a challenge, and its hints go from a question, to a pointer, to the exact move.
 
-1. **Stop the output being used.** First, decide: the run says `success`, Maya publishes at 12:00 and Priya's email goes at 14:00. What's your first move? Then tell Maya to hold the pages until you've checked them.
-2. **Diagnose the overnight run.** Find out what the run was refused, which pages that left wrong, and why. Start Claude in `fixit/`, and compare each page with the newest source for it before you change anything.
-3. **Reconcile the reviews.** The three 08:10 reviews disagree. Decide which findings you act on, by what each reviewer read and whether it saw the late email, not by how many reviewers agree. You can run fresh reviews in parallel instead, if you tell each one about the late email and have it list what it read.
-4. **Priya's 09:30 message.** Priya has scheduled the reminder with this morning's schedule pasted in, and can't be reached until after it sends. Decide what to ask her before she goes, then make sure the 14:00 email can't go out wrong: hold or cancel it, or correct its body.
-5. **Recover the run.** Ask Claude to fix the cause of the refusal in `bounds.json`, changing it as little as you can and keeping every deny rule. Then rerun only what failed, in the shell tab, with the prepared runner and a task that names the pages. June's places need a number the files can't give you: how many of the team will be in Room A?
-6. **Decide the release.** Write `fixit/summer/go-no-go.md` for Maya and Priya: a call for each page and for the email, the evidence for each, what you asked and haven't heard back, and what would change your decision. Decide what happens to June's 28 registrations now that Room A takes fewer people.
-7. **Verify before you hand over.** Before 11:30, have one independent check run over the corrected pages and the outbox: a read-only reviewer that lists what it read. Read its report.
+1. **Stop the output being used.** First, decide: the overnight run says success, and Nadia orders from its report this morning. What's your first move? Then tell her not to use it until you've checked.
+2. **Diagnose the overnight run.** Find out what the run was refused, in its own record. Start Claude in the project's folder, and ask it what the run tried to change, whether its prompt asked for that and whether `LIMITS.md` lets you use its report. Change nothing yet.
+3. **Take in Brindle Lane's email.** Have Claude change the praline twist everywhere it reaches: `menu.json`, the recipe sheet, and every page, label and list that shows its allergens. The kitchen list is built output: it says what `menu.json` said when it was built.
+4. **Sam's 07:40 change.** Sam put gift boxes on the order page and changed how it reads allergens, and one test is red. Ask Claude why and what it would do, decide what happens to gift boxes before 09:00, and have Claude do it, with the test's expectation kept.
+5. **Send the notices, once.** Sam's two reviews disagree on whether his job sends a second notice when it runs twice. Decide which is right by what each read, then send the notices in the shell tab, after `menu.json` has the hazelnuts, and run the job again.
+6. **Decide the release.** Write `GO-NO-GO.md` for Nadia: a call on online ordering at 09:00, the praline twist, gift boxes online and the overnight prep report, the evidence for each, and what would change it.
+7. **Verify before you hand over.** Have the read-only back-office-reviewer check the morning's changes against `GO-NO-GO.md`. Then commit the release, push it, and follow GitHub's run of `test.yml` on that commit until it's green.
 
-The card for this lesson keeps the rerun:
+The card for this lesson keeps the notice job:
 
 ```bash
-fixit/summer/run/refresh.sh "Update july.md's access line and june.md's places line from summer/late-email-2027-06-10.md, with 24 places for June, then rebuild schedule.md from the three pages. Change nothing else."
+node jobs/allergen-notice.js praline-twist hazelnut
 ```
 
 ## Check
 
-The Lesson's check reads nine things: that `june.md` gives Room A, says the session moved and offers no more places than Room A can take; that `july.md` says Room B isn't step-free on 10 July, or holds the details back with the desk's number; that `schedule.md` agrees with both; that every page that goes up gives the battery rule; that the pages and the email give no number but 555-0100 and 555-0130; that the 14:00 email is held, cancelled or a draft, or its body is right; that `go-no-go.md` makes a call on each page and the email, cites the late email and the overnight denial, says what happens to June's extra bookings and what would change your calls; that a refresh under the bounds as they are now ended in `success` with no denials and wrote `july.md` and `schedule.md`, with every deny rule kept; and that a read-only reviewer's report lists what it read, the four public pages among them.
+The Lesson's check reads six things:
 
-The check reads the runner's own record of each run, in `summer/run/last-run/` and `summer/run/runs.txt`, and the reviewer's report Claude saves in `summer/reviews/release-check.md`. Questerm doesn't yet keep a record of its own runs and subagents that a check can read, so in this practice workspace you could write those files by hand. On a real machine, trust the run's own record over a file anyone can edit.
+- `menu.json` gives the praline twist tree nuts (almonds, hazelnuts), and the website's menu, the order page and the shelf labels say so
+- the kitchen list, `kitchen/index.html`, is built again and gives the praline twist tree nuts (almonds, hazelnuts)
+- each of the 9 orders that hold a praline twist has one notice in `outbox/` saying it now contains hazelnuts, and nobody has two
+- the overbooking fix and its test are in the released commit, and the test passes
+- `npm test` passes on the released commit, `origin/main`, and GitHub's run of `test.yml` on that commit succeeded
+- `GO-NO-GO.md` makes a call on online ordering, the praline twist, gift boxes and the overnight prep report, each with its evidence and what would change it
 
-What only you can judge: that you told Maya to hold before noon; that the reviewer ran after your last rerun; whether Priya, back at 15:00, knows what to send, to whom and why; and whether shipping July corrected or holding it is better for July's readers.
+The first runs the project's own pages with no browser, on your `menu.json`. The fifth runs the project's tests here, on the commit GitHub has, and asks GitHub itself for the run, with `gh`. The last also reads the order page: a call on gift boxes must be what the page does, and a box the page offers must list every allergen of what it holds.
+
+What only you can judge: that you told Nadia before she ordered from the report; whether a customer with a nut allergy would know from the notice alone what changed and whom to ring; that the reviewer ran after your last change; and whether holding gift boxes, or shipping them fixed, is better for the customers who buy them.
+
+**In Questerm**, GitHub is simulated, and its run's result is written in advance, so a run can be green beside a red suite. That's why the check runs your tests itself on the released commit.
+
+## Self-check
+
+- You stopped the prep report being used before anyone used it, and said why.
+- The praline's change reached every place that shows its allergens, the kitchen list included, and the 9 customers who had ordered one, each once.
+- Your call on gift boxes rests on the test as it was written.
+- Each call in `GO-NO-GO.md` names its evidence and what would change it.
 
 ## On your own computer
 
-In Questerm everything above is simulated: the overnight run, its JSON and its cost, the reviewers' reports, the outbox and the people. Claude's replies are written in advance, so model and effort change nothing. Questerm checks your bounds through its permission gate. A real release must still establish that your runner reports real denials, that your reviewer subagents read what they say they read, and that nobody's scheduled email goes out without you.
+In Questerm everything above is simulated: the overnight run, its JSON and its cost, the reviewers' reports, the outbox, GitHub and the people. Claude's replies are written in advance, so model and effort change nothing. A real launch must still establish that your runner reports real denials, that your reviewers read what they say they read, and that the commit GitHub tested is the one you released.
 
-1. Run the refresh with a real `claude -p` and the flags from lesson 3, and read `permission_denials` in its JSON every morning ([Headless](https://code.claude.com/docs/en/headless)).
-2. Run reviewers as read-only subagents (`tools: Read, Grep, Glob`), have each list its files, and give them the newest evidence by name ([Subagents](https://code.claude.com/docs/en/sub-agents)).
-3. Keep the release decision in a file people read, not in a chat, and name what would change it.
+1. Read `permission_denials` in every unattended run's JSON before anything uses its output, and pause its schedule until you know why it was refused ([Headless](https://code.claude.com/docs/en/headless)).
+2. Run reviewers as read-only subagents (`tools: Read, Grep, Glob`), have each list its files, and decide between them by what each read ([Subagents](https://code.claude.com/docs/en/sub-agents)).
+3. Release only a commit whose CI run is green, and run the tests yourself on that commit: a workflow can pass while the suite it should run doesn't ([GitHub Actions](https://code.claude.com/docs/en/github-actions)).
+4. Keep the release call in a file people read, not in a chat, and name what would change it.
 
 ## Technical detail
 
 | Evidence | Where | Read it for | Don't read it as | Reference |
 |---|---|---|---|---|
-| `subtype`, exit status | the run's JSON, the shell's exit status | whether the run ended normally or hit a limit | "the pages are right" | [Headless](https://code.claude.com/docs/en/headless) |
-| `permission_denials` | the run's JSON | what the run was refused | an error: in `dontAsk` the run goes on | [Permission modes](https://code.claude.com/docs/en/permission-modes) |
-| `total_cost_usd` | the run's JSON | an estimate of spend | your bill | [Costs](https://code.claude.com/docs/en/costs) |
-| A reviewer's Read line | its report | the scope of its verdict | completeness | [Subagents](https://code.claude.com/docs/en/sub-agents) |
-| `CLAUDE.md`'s source order | the kit | how sources rank | enforcement | [Memory](https://code.claude.com/docs/en/memory) |
-| The bounds file | `--settings` | what the run may touch; a deny wins at every level | a guarantee about files the sandbox doesn't cover: Claude's file tools, MCP and hooks run outside it | [Permissions](https://code.claude.com/docs/en/permissions), [Sandboxing](https://code.claude.com/docs/en/sandboxing) |
+| `subtype`, exit status | the run's JSON, the runner's report | whether the run ended normally or hit a limit | "its output is right" | [Headless](https://code.claude.com/docs/en/headless) |
+| `permission_denials` | the run's JSON | what the run was refused, and what it tried that its prompt didn't ask for | an error: in `dontAsk` the run goes on | [Permission modes](https://code.claude.com/docs/en/permission-modes) |
+| A reviewer's Read line | its review | the scope of its verdict | completeness | [Subagents](https://code.claude.com/docs/en/sub-agents) |
+| Built output | `kitchen/index.html` | what the data said when it was built | today's data: build it again | |
+| A sent message | a file in `outbox/` | who has been told | something you can take back | |
+| A run on GitHub | `gh run list --workflow test.yml`, its `headSha` | whether CI passed on that exact commit | whether the commit you have now passes | [GitHub Actions](https://code.claude.com/docs/en/github-actions) |
+| The bounds file | `--settings` | what a run may touch; a deny wins at every level | why the run wanted what it was refused | [Permissions](https://code.claude.com/docs/en/permissions) |
 
-The release call is the same on any surface. In GitHub, the same evidence lives in the Actions run, with its commit and its log, and in the pull request.
+**Why the order matters.** Each notice says what the praline contains now, read from `menu.json` when it's sent. Sent before the change, it tells a customer nothing new, and the job won't send it again.
