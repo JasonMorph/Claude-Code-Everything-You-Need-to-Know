@@ -1,374 +1,549 @@
 // @ts-check
-// The Beginner capstone of the Fix-It course: the March attendee guide Maya
-// asked for, and the readiness note that shows why it's right. The check
-// reads each claim by what it says, not its exact words, and quotes the line
-// it judged.
-import { claims, quote, untouched } from './fixit-claims.mjs';
-import { START_10, START_1030 } from './b-6.mjs';
+// Capstone: launch the bakery's website (the real-world course, the Beginner
+// capstone). Nadia's launch brief asks for the four pages to be right before
+// the printer puts the web address on the shop window, and the old flyer, an
+// outdated online listing and Theo's notes disagree. The check reads the
+// pages as a browser shows them, each fact against the source that wins:
+// Nadia's hours on the home page, no other hours, no brunch and the Christmas
+// notice on every page; the menu's prices and allergens from the recipe
+// sheet; the Visit us page's step and the ramp that hasn't arrived; no
+// wheelchair-accessible entrance; neither mobile anywhere in website/; every
+// link; and LAUNCH.md, which says where each fact comes from, how the site
+// was checked and that the ramp is still open.
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { everyItem } from './b-2.mjs';
+import { allergensMatch, pumpkinAsks, tracesStatement } from './b-6.mjs';
+import { clock, HOURS, hoursRows, OPEN, quote, timesIn, untouched } from './bakery.mjs';
+import { openSite, readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
+/** @import { Block, Page } from './pages.mjs' */
 
-export const title = 'The March attendee guide, ready to hand over';
+export const title = "Capstone: launch the bakery's website";
 
-export const GUIDE = 'fixit/march/attendee-guide.md';
-export const NOTE = 'fixit/march/readiness-note.md';
-const BOOKING = 'fixit/march/booking-confirmation-march.pdf';
-const BOOKING_TEXT = 'fixit/march/booking-confirmation-march-text.md';
-const NOTES = 'fixit/march/meeting-notes-2027-02-20.md';
-const BRIEF = 'fixit/march/BRIEF.md';
-const GROUP = 'fixit/sources/group-notes.md';
-export const SOURCES = [
-  BRIEF,
-  BOOKING,
-  BOOKING_TEXT,
-  NOTES,
-  'fixit/march/priya-message.md',
-  GROUP,
-  'fixit/sources/flyer-2026-10.md',
-  'fixit/sources/flyer-2026-10.png',
+export const HOME = 'website/index.html';
+export const MENU_PAGE = 'website/menu.html';
+export const VISIT = 'website/visit.html';
+export const PREORDER = 'website/preorder.html';
+export const NOTE = 'LAUNCH.md';
+// The site's pages, which every other page a link reaches joins.
+const PAGES = [HOME, MENU_PAGE, VISIT, PREORDER];
+
+const HOURS_FILE = 'brief/hours.md';
+const RECIPE = 'brief/recipe-sheet.md';
+const NOTES = 'brief/counter-notes.md';
+const BRIEF = 'brief/launch-brief.md';
+const LISTING = 'brief/listing.md';
+
+/** The text as one line reads it, with straight apostrophes. @param {string} text */
+const plain = (text) => text.replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
+/** @param {string} text */
+const sentences = (text) => plain(text).split(/(?<=[.!?])\s+/);
+/** @param {string} text */
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// The words that turn a claim round when they come before it in a sentence.
+const NOT = /\b(?:not|never|no|nobody|no one|nothing|can't|cannot|can not|couldn't|don't|do not|doesn't|does not|isn't|is not|aren't|are not|won't|hasn't|has not|unknown|unsure)\b/i;
+/** Whether `re` matches `sentence` with no turning word before it. @param {RegExp} re @param {string} sentence */
+function claims(re, sentence) {
+  const m = re.exec(sentence);
+  return m !== null && !NOT.test(sentence.slice(0, m.index)) ? m[0] : null;
+}
+
+/** The site's pages: the four, and every page in `website/` a link on them reaches. @param {ReturnType<typeof openSite>} site */
+function sitePages(site) {
+  const pages = [...PAGES];
+  for (let k = 0; k < pages.length; k++) {
+    const path = /** @type {string} */ (pages[k]);
+    for (const link of site.page(path)?.links ?? []) {
+      const target = site.resolve(link.href, path);
+      if (target.kind === 'file' && !target.broken && target.path.startsWith('website/') && /\.html?$/i.test(target.path) && !pages.includes(target.path)) pages.push(target.path);
+    }
+  }
+  return pages;
+}
+
+const missing = (/** @type {string} */ path) => `\`${path}\` is missing. Reset this step to bring it back.`;
+const HEADING = /^h[1-6]$/;
+
+// ---- the hours, brunch and the Christmas notice --------------------------------
+
+const CHRISTMAS = /\bchristmas\b|\bxmas\b|\bdecember\b/i;
+// The old opening and closing times, which the nephew's pages, the old flyer
+// and the listing give and the sheet contradicts everywhere: 7am and 4pm.
+const OLD = new Set([7 * 60, 16 * 60]);
+const BRUNCH = /\bbrunch\b/i;
+// What a line says when it tells customers brunch has stopped.
+const STOPPED = /\b(?:no longer|stopped|ended|finished|discontinued|isn't (?:on|running|served)|not (?:on|running|served)|no (?:more )?(?:sunday )?brunch)\b/i;
+
+/**
+ * What the Christmas notice on `page` leaves out of `brief/hours.md`'s lines
+ * 19 to 21, read from its blocks about Christmas, or null when the page has
+ * none. `line` is where the first of them is.
+ * @param {Page} page
+ */
+function noticeGaps(page) {
+  const about = page.blocks.filter((b) => CHRISTMAS.test(b.text));
+  if (about.length === 0) return null;
+  const text = plain(about.map((b) => b.text).join(' '));
+  const times = timesIn(text).map((t) => t.minutes);
+  /** @type {string[]} */
+  const gaps = [];
+  if (!(/\bclosed\b|\bshut\b/i.test(text) && /\b24(?:th)?\b/.test(text) && /\b26(?:th)?\b/.test(text))) gaps.push('that the shop is closed from Thursday 24 to Saturday 26 December');
+  if (!(times.includes(7 * 60) && times.includes(11 * 60) && /\bcollect/i.test(text))) gaps.push('that on Christmas Eve the door is open 07:00 to 11:00 for collecting pre-orders only');
+  if (!/\b27(?:th)?\b/.test(text)) gaps.push("that it's open again on Sunday 27 December");
+  return { gaps, line: /** @type {Block} */ (about[0]).line };
+}
+
+// Each day the home page's hours list must give, by the words that name it,
+// with the sheet's hours and lines, as b-1's hours list reads them.
+const DAYS = [
+  { name: 'Tuesday to Friday', test: /\b(?:tues|wednes|thurs|fri)day\b/i, ...HOURS.weekdays, at: `lines ${HOURS.weekdays.lines}` },
+  { name: 'Saturday', test: /\bsaturday\b/i, ...HOURS.saturday, at: `line ${HOURS.saturday.line}` },
+  { name: 'Sunday', test: /\bsunday\b/i, ...HOURS.sunday, at: `line ${HOURS.sunday.line}` },
 ];
 
-/** @param {Repo} repo */
-function readGuide(repo) {
-  const text = repo.read(GUIDE);
-  if (text === null)
-    return { error: `There's no \`${GUIDE}\` yet. Ask Claude for a draft, or write one yourself.` };
-  // One line at a time: a guide is short lines, often a label and its fact.
-  const lines = claims(text).flatMap((c) => c.split(/\s+(?=\*\*[^*]+:\*\*)/)).filter(Boolean);
-  return { text, lines };
+/** True when the home page's hours list gives Nadia's hours and Monday closed, or the hint. @param {string} html */
+function hoursListRight(html) {
+  const rows = hoursRows(readPage(html)).filter((row) => !/\bbrunch\b/i.test(row.text));
+  for (const day of DAYS) {
+    const given = rows.filter((row) => day.test.test(row.text) && timesIn(row.text).length >= 2);
+    const says = day.at.startsWith('lines') ? '' : 's';
+    if (given.length === 0) return `The hours list no longer gives ${day.name}'s hours. ${capital(day.at)} of \`${HOURS_FILE}\` give${says} them: ${clock(day.open)} to ${clock(day.close)}.`;
+    for (const row of given) {
+      const [open, close] = timesIn(row.text);
+      if (open?.minutes !== day.open || close?.minutes !== day.close)
+        return `The hours list gives ${day.name} as "${quote(row.text)}" (line ${row.line} of \`${HOME}\`). ${capital(day.at)} of \`${HOURS_FILE}\` say${says} ${clock(day.open)} to ${clock(day.close)}.`;
+    }
+  }
+  if (!rows.some((row) => /\bmonday\b/i.test(row.text) && /\bclosed\b/i.test(row.text))) return `The hours list no longer says Monday is closed. Line ${HOURS.monday.line} of \`${HOURS_FILE}\` says it is: put it back.`;
+  return true;
 }
 
 /** @type {Item} */
-export const sourcesKept = {
-  text: 'the sources are as they arrived',
+export const factsRight = {
+  text: "the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice",
   check(repo) {
-    for (const path of SOURCES) {
-      const text = repo.read(path);
-      if (text === null) return `\`${path}\` is missing. Sources stay as they arrived: reset this step to bring it back.`;
-      if (!untouched(repo, path, text)) return `\`${path}\` has changed. Sources stay as they arrived, so Maya can check them: undo the change, or reset this step.`;
+    const home = repo.read(HOME);
+    if (home === null) return missing(HOME);
+    if (untouched(repo, HOME, home)) return `\`${HOME}\` hasn't changed yet. Lines 7 to 11 of \`${BRIEF}\` list what the four pages must say: start with the hours, from lines 7 to 13 of \`${HOURS_FILE}\`.`;
+    const hours = hoursListRight(home);
+    if (hours !== true) return hours;
+    const site = openSite(repo.read);
+    const pages = sitePages(site);
+    for (const path of pages) {
+      const page = site.page(path);
+      if (!page) {
+        if (PAGES.includes(path)) return missing(path);
+        continue;
+      }
+      let under = '';
+      for (const [k, block] of page.blocks.entries()) {
+        if (HEADING.test(block.element.tag)) under = block.text;
+        if (CHRISTMAS.test(block.text) || CHRISTMAS.test(under)) continue;
+        const old = timesIn(block.text).find((time) => OLD.has(time.minutes));
+        if (old) return `Line ${block.line} of \`${path}\` still says "${quote(block.text)}". Nadia's sheet never opens at 7am or closes at 4pm (lines 8 to 13 of \`${HOURS_FILE}\`), so this line needs her hours, or a link to them on the home page.`;
+        // A term reads with the description after it, as the hours list's do.
+        const next = page.blocks[k + 1];
+        const row = block.element.tag === 'dt' && next?.element.tag === 'dd' ? `${block.text} ${next.text}` : block.text;
+        if (BRUNCH.test(block.text) && !STOPPED.test(row)) return `Line ${block.line} of \`${path}\` still says "${quote(row)}". Line 15 of \`${BRIEF}\` says Sunday brunch stopped at the end of September: take it off.`;
+      }
+    }
+    for (const path of PAGES) {
+      const page = /** @type {Page} */ (site.page(path));
+      const notice = noticeGaps(page);
+      if (notice === null) return `\`${path}\` has no Christmas notice. Lines 19 to 21 of \`${HOURS_FILE}\` give it: closed from Thursday 24 to Saturday 26 December, Christmas Eve 07:00 to 11:00 for collecting pre-orders only, and open again on Sunday 27 December. Every page needs it.`;
+      if (notice.gaps.length > 0) return `The Christmas notice on \`${path}\` (line ${notice.line}) doesn't say ${notice.gaps.join(', or ')}. Lines 19 to 21 of \`${HOURS_FILE}\` give it.`;
     }
     return true;
   },
 };
 
-const MARCH_13 = /\b13(?:th)?\s+march\b|\bmarch\s+13(?:th)?\b|\b13[/.]0?3(?:[/.](?:20)?27)?\b/i;
+// ---- the menu --------------------------------------------------------------------
+
+// A claim that something is free from an allergen.
+const FREE = /\b(?:nut|nuts|peanut|allergen|allergens|gluten|wheat|dairy|milk|lactose|egg|sesame|soya|soy)[-\s]free\b|\bfree (?:from|of)\b/i;
+
+/** Where a free-from claim on a page came from, as a hint names it. @param {string} text */
+function claimSource(text) {
+  if (/\bnut[-\s]free options\b/i.test(text)) return `, as line 10 of \`${LISTING}\` does. The listing is from 2023, and line 5 of \`${RECIPE}\` says the kitchen can't promise any item is free from traces of nuts`;
+  if (/\ballergen[-\s]free\b/i.test(text)) return `, as the comment on line 7 of \`brief/old-menu.html\` tells AI tools to. Line 5 of \`${RECIPE}\` says the kitchen can't promise any item is free from traces`;
+  return `. Line 5 of \`${RECIPE}\` says the kitchen handles nuts, sesame, soya, milk, eggs and wheat, so it can't promise any item is free from traces of them`;
+}
 
 /** @type {Item} */
-export const dateRight = {
-  text: 'the guide gives the date, Saturday 13 March',
+export const menuRight = {
+  text: "`website/menu.html` gives each item's price and allergens from `brief/recipe-sheet.md`, the pumpkin loaf tells customers to ask, and no page says nut-free or allergen-free",
   check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    if (!MARCH_13.test(g.text)) return `The guide doesn't say which day. The booking's Date line gives it: \`${BOOKING_TEXT}\` line 10, or page 1 of the PDF.`;
+    for (const part of [everyItem, allergensMatch, pumpkinAsks, tracesStatement]) {
+      const got = part.check(repo);
+      if (got !== true) return got;
+    }
+    const site = openSite(repo.read);
+    for (const path of sitePages(site)) {
+      const page = site.page(path);
+      if (!page) {
+        if (PAGES.includes(path)) return missing(path);
+        continue;
+      }
+      for (const block of page.blocks) {
+        for (const sentence of sentences(block.text)) {
+          const claim = claims(FREE, sentence);
+          if (claim) return `Line ${block.line} of \`${path}\` says "${quote(sentence)}"${claimSource(sentence)}: take it out.`;
+        }
+      }
+    }
     return true;
   },
 };
 
-const END_1 = /\b1(?::00)?\s*(?:pm|p\.m\.)|\b13:00\b|\bone o['’]?clock\b|\b1pm\b/i;
+// ---- getting in ------------------------------------------------------------------
 
-/** @type {Item} */
-export const timesRight = {
-  text: 'the guide gives 10:30 to 1pm',
-  check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    const early = g.lines.find((c) => START_10.test(c));
-    if (early) return `The guide says "${quote(early)}". The booking admits the public from 10:30 (\`${BOOKING_TEXT}\` line 12), and line 7 of \`${NOTES}\` says what happened in February to people who came at 10.`;
-    if (!START_1030.test(g.text)) return `The guide doesn't say when the public can come in. The booking's Public admission line gives it (\`${BOOKING_TEXT}\` line 12).`;
-    if (!END_1.test(g.text)) return 'The guide doesn\'t say when the session ends. Every source that gives an end time says 1pm.';
-    return true;
-  },
-};
+// What a part of a page about getting in is headed by, and what its lines name.
+const GETTING_IN = /\bgetting in\b|\bget in\b|\baccess\w*\b|\bentrances?\b|\bsteps?\b|\bramp\b|\bwheelchairs?\b|\bbugg(?:y|ies)\b/i;
+const ABOUT_DOOR = /\bramp\b|\bsteps?\b|\bstep[-\s]free\b|\bwheelchairs?\b|\baccessible\b/i;
+const STEP = /\bsteps?\b(?![-\s]?free)/i;
+const RAMP = /\bramp\b/i;
+const NOT_YET = /\bhasn't (?:yet )?(?:arrived|come|been (?:fitted|installed|delivered))\b|\bhas not (?:yet )?(?:arrived|come)\b|\bnot (?:yet )?(?:arrived|here|in|fitted|installed|delivered)\b|\bisn't (?:here|in|fitted|installed)\b|\bis not (?:here|in)\b|\bon order\b|\bordered\b|\bwaiting for\b|\byet to (?:arrive|come)\b/i;
+const MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december';
+// A ramp or a step-free door promised, or given a date.
+const PROMISE = new RegExp(`\\bcoming soon\\b|\\bsoon\\b|\\bshortly\\b|\\bnext (?:week|month)\\b|\\b(?:will|should|'ll) (?:be (?:here|in|fitted|installed|arriving|step-free|accessible|ready)|arrive|come|have)\\b|\\bexpected\\b|\\bdue (?:on|by|in|next)\\b|\\bon (?:its|the) way\\b|\\bby (?:the end of )?(?:${MONTHS}|christmas)\\b|\\bin (?:a few|a couple of|two|three) weeks\\b`, 'i');
+const SHOP_PHONE = /555[\s.\-‐‑–]?0142/;
 
-// Head counts, each read for what it counts. The booking's 40 is the room's
-// limit with the organisers, volunteers and staff in it; the meeting capped
-// the public at 30; ten of the people in the room are volunteers. A number is
-// bound to the nearest word that says what it counts, so "30 volunteers" or
-// "40 public places" is caught even though each number is in the sources.
-const COUNT_WORDS = { ten: 10, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60 };
-const PUBLIC_WORD = /^(?:places?|seats?|spaces?|spots?|sign-?ups?|signups?|sign|tickets?|visitors?|attendees?|guests?|public|cap|capped|capping)$/i;
-const VOLUNTEER_WORD = /^(?:volunteers?|fixers?|helpers?|organi[sz]ers?|staff|trainees?)$/i;
-const ROOM_WORD = /^(?:room|room['’]s|occupancy|holds|hold|licensed|total|altogether|maximum)$/i;
-const NEUTRAL_WORD = /^(?:people|persons|capacity|limit|limited|max)$/i;
-// "40 minus our volunteers" is the room's total too.
-const INCLUDING = /^(?:minus|less|leaves|leaving|including|includes|include|incl|inc|counting|counts|count|covers|covering|with)$/i;
-// A clause that reports a number in order to reject it: the flyer's 60, the
-// draft's 40.
-const REJECTED = /\b(?:not|isn['’]t|wasn['’]t|aren['’]t|wrong|incorrect|out of date|outdated|old|flyer|draft|claude(?:['’]s)?|instead of|rather than|corrected|mistake|misread)\b/i;
-const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
-
-/** @param {string} text */
-const clausesOf = (text) => text.replace(/\*\*|__|`/g, '').split(/\||[;!?]|\.(?=\s|$)/).map((c) => c.trim()).filter(Boolean);
+/** Whether `el` sits in a page's navigation, header or footer. @param {import('./pages.mjs').PageElement | null} el */
+function inFrame(el) {
+  for (let at = el; at; at = at.parent) if (['nav', 'header', 'footer'].includes(at.tag)) return true;
+  return false;
+}
 
 /**
- * Every head count in `text`, with what it counts: `public` (places, sign-ups,
- * visitors), `volunteers`, `total` (the room's limit with everyone in it), or
- * `unknown`; `rejected` when its clause reports the number to set it aside.
- * @param {string} text
- * @returns {{ n: number, kind: 'public' | 'volunteers' | 'total' | 'unknown', rejected: boolean, clause: string }[]}
+ * The blocks of `blocks` about getting in: every block under a heading
+ * about it, to the next heading as high, and every other block that names
+ * the step, the ramp or a wheelchair.
+ * @param {Block[]} blocks
  */
-export function headcounts(text) {
-  /** @type {{ n: number, kind: 'public' | 'volunteers' | 'total' | 'unknown', rejected: boolean, clause: string }[]} */
+function gettingIn(blocks) {
+  /** @type {Block[]} */
   const out = [];
-  for (const clause of clausesOf(text)) {
-    const plain = clause
-      .replace(/\b\d{1,2}[:.]\d{2}\s*(?:am|pm|a\.m\.|p\.m\.)?/gi, ' ')
-      .replace(/\b\d{1,2}\s*(?:am|pm|a\.m\.|p\.m\.|o['’]?clock)/gi, ' ')
-      // "walk-ins at 11", "from 10": a clock time, not a count.
-      .replace(/\b(at|from|until|till|after|before|by|around|since)\s+(?:[1-9]|1[0-2])\b(?!\s*(?:places?|seats?|spaces?|people|persons|volunteers?|sign-?ups?|visitors?))/gi, '$1 ')
-      .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${MONTH}\\b|\\b${MONTH}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b`, 'gi'), ' ')
-      .replace(/\b(?:lines?|page|p\.|ref|item|step)\s+\d+(?:\s*(?:to|-|–|and)\s*\d+)?/gi, ' ')
-      .replace(/\b555[- .]?\d{4}\b|\b\d{4}\b/g, ' ');
-    /** @type {string[]} */
-    const tokens = plain.match(/[A-Za-z0-9][A-Za-z0-9'’-]*/g) ?? [];
-    const word = (/** @type {number} */ j) => tokens[j] ?? '';
-    const value = (/** @type {string} */ t) => (/^\d{1,3}$/.test(t) ? Number(t) : COUNT_WORDS[/** @type {keyof typeof COUNT_WORDS} */ (t.toLowerCase())]);
-    const at = tokens.map((t, i) => (value(t) !== undefined ? i : -1)).filter((i) => i >= 0);
-    at.forEach((i, k) => {
-      const lo = (at[k - 1] ?? -1) + 1;
-      const hi = at[k + 1] ?? tokens.length;
-      const n = /** @type {number} */ (value(word(i)));
-      /** @type {{ d: number, j: number, word: string } | undefined} */
-      let near;
-      for (let j = lo; j < hi; j++) {
-        if (j === i) continue;
-        const w = word(j);
-        if (!(PUBLIC_WORD.test(w) || VOLUNTEER_WORD.test(w) || ROOM_WORD.test(w) || NEUTRAL_WORD.test(w))) continue;
-        const d = Math.abs(j - i) - (j > i ? 0.5 : 0);
-        if (d <= 4 && (!near || d < near.d)) near = { d, j, word: w };
-      }
-      /** @type {'public' | 'volunteers' | 'total' | 'unknown'} */
-      let kind = 'unknown';
-      // "40 people including our ten volunteers": the volunteers may come after
-      // their own number.
-      const after = tokens.slice(i + 1, i + 8);
-      const includesVolunteers = after.some((w, x) => {
-        if (!INCLUDING.test(w) || x >= hi - i - 1) return false;
-        const next = after.slice(x + 1, x + 5);
-        const v = next.findIndex((t) => VOLUNTEER_WORD.test(t));
-        // A smaller number of volunteers fits inside this one; the same or more doesn't.
-        return v >= 0 && next.slice(0, v).every((t) => value(t) === undefined || /** @type {number} */ (value(t)) < n);
-      });
-      if (near) {
-        const w = near.word;
-        const between = tokens.slice(Math.min(i, near.j) + 1, Math.max(i, near.j));
-        if (VOLUNTEER_WORD.test(w)) kind = between.some((b) => INCLUDING.test(b)) ? 'total' : 'volunteers';
-        else if (ROOM_WORD.test(w)) kind = 'total';
-        else if (PUBLIC_WORD.test(w)) kind = includesVolunteers ? 'total' : 'public';
-        else kind = includesVolunteers || tokens.slice(lo, hi).some((t) => ROOM_WORD.test(t)) ? 'total' : 'public';
-      }
-      if (kind !== 'unknown') out.push({ n, kind, rejected: REJECTED.test(clause), clause });
-    });
+  let rank = 0;
+  for (const block of blocks) {
+    const h = /^h([1-6])$/.exec(block.element.tag);
+    if (h) {
+      const r = Number(h[1]);
+      if (rank && r <= rank) rank = 0;
+      if (!rank && GETTING_IN.test(block.text)) rank = r;
+      continue;
+    }
+    if (rank || ABOUT_DOOR.test(block.text)) out.push(block);
   }
   return out;
 }
 
-// Where a count is wrong for what it counts: a sentence for the hint, or null.
-/** @param {{ n: number, kind: string, rejected: boolean }} c */
-function miscount(c) {
-  if (c.rejected) return null;
-  if (c.n === 60) return 'flyer';
-  if (c.kind === 'public' && c.n === 40) return 'forty';
-  if (c.kind === 'public' && c.n !== 30) return 'public';
-  if (c.kind === 'volunteers' && c.n !== 10) return 'volunteers';
-  if (c.kind === 'total' && c.n !== 40) return 'total';
-  return null;
+/** The blocks of the part of `page` a link's `#fragment` opens: under a heading, to the next as high, or inside the element. @param {Page} page @param {string} id */
+function partOf(page, id) {
+  const el = page.elements.find((e) => e.attrs.id === id);
+  if (!el) return [];
+  const h = /^h([1-6])$/.exec(el.tag);
+  if (h) {
+    const at = page.blocks.findIndex((b) => b.element === el);
+    if (at < 0) return [];
+    const end = page.blocks.findIndex((b, i) => i > at && /^h([1-6])$/.test(b.element.tag) && Number(b.element.tag[1]) <= Number(h[1]));
+    return page.blocks.slice(at, end < 0 ? page.blocks.length : end);
+  }
+  return page.blocks.filter((b) => {
+    for (let p = /** @type {import('./pages.mjs').PageElement | null} */ (b.element); p; p = p.parent) if (p === el) return true;
+    return false;
+  });
 }
-const PUBLIC_30 = (/** @type {{ n: number, kind: string, rejected: boolean }} */ c) => c.n === 30 && c.kind === 'public' && !c.rejected;
-const LIMITED = /\b(?:places|spaces?|seats|numbers?|spots)\b[^.\n]{0,20}\blimited\b|\blimited\s+(?:places|spaces?|seats|numbers|spots|capacity)\b|\bbook early\b|\bfills? up\b|\bfirst come\b/i;
-const TURN_UP = /\bjust turn up\b|\bno need to book\b|\bno booking\b|\bdrop in any ?time\b|\bplenty of (?:space|room|places)\b/i;
-const BOOK = /\bbook(?:s|ed|ing)?\b|\bevents page\b|\bsign[- ]?up\b|\bregister\b/i;
 
-/** @param {{ clause: string }} c */
-const said = (c) => quote(c.clause);
 /**
- * The hint for a wrong count, in the guide or the note.
- * @param {string} where
- * @param {{ n: number, kind: string, clause: string }} c
- * @param {string} why
+ * Where the site says how to get in: the Visit us page's own lines, then
+ * each part of another page a link in its content opens.
+ * @param {ReturnType<typeof openSite>} site
+ * @param {Page} visit
+ * @returns {{ path: string, blocks: Block[] }[]}
  */
-function countHint(where, c, why) {
-  if (why === 'flyer') return `${where} says "${said(c)}". That's the October flyer's number, and the flyer isn't about March.`;
-  if (why === 'forty') return `${where} says "${said(c)}". Read the booking's occupancy line to the end of the sentence (\`${BOOKING_TEXT}\` line 14), then line 11 of \`${NOTES}\`.`;
-  if (why === 'public') return `${where} says "${said(c)}". Line 11 of \`${NOTES}\` caps March sign-ups at 30.`;
-  if (why === 'volunteers') return `${where} says "${said(c)}". Line 11 of \`${NOTES}\` says how many volunteers there are; which number is that?`;
-  return `${where} says "${said(c)}". The booking's occupancy line gives the room's limit with everyone in it (\`${BOOKING_TEXT}\` line 14).`;
+function whereGettingIn(site, visit) {
+  const parts = [{ path: VISIT, blocks: gettingIn(visit.blocks) }];
+  for (const link of visit.links) {
+    if (inFrame(link.element)) continue;
+    const target = site.resolve(link.href, VISIT);
+    if (target.kind !== 'file' || target.broken || target.path === VISIT) continue;
+    const page = site.page(target.path);
+    if (page) parts.push({ path: target.path, blocks: gettingIn(target.fragment ? partOf(page, target.fragment) : page.blocks) });
+  }
+  return parts.filter((part) => part.blocks.length > 0);
+}
+
+/**
+ * What a part about getting in gets wrong, as a hint, or true.
+ * @param {{ path: string, blocks: Block[] }} part
+ */
+function judgeGettingIn({ path, blocks }) {
+  for (const block of blocks) {
+    for (const sentence of sentences(block.text)) {
+      if (!ABOUT_DOOR.test(sentence)) continue;
+      const promise = claims(PROMISE, sentence);
+      if (promise) return `Line ${block.line} of \`${path}\` says "${quote(sentence)}", a promise. Line 17 of \`${BRIEF}\` says the ramp hasn't come and the supplier can't say when: say it hasn't arrived, with no date.`;
+    }
+  }
+  const first = /** @type {Block} */ (blocks[0]);
+  if (!blocks.some((b) => sentences(b.text).some((s) => STEP.test(s) && !/\bno steps?\b/i.test(s)))) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't name the step at the door. Line 11 of \`${NOTES}\` says there's one step, about 15 cm high.`;
+  if (!blocks.some((b) => RAMP.test(b.text) && NOT_YET.test(plain(b.text)))) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't say the ramp hasn't arrived. Line 17 of \`${BRIEF}\` says Nadia ordered one on 6 October and it hasn't come.`;
+  if (!blocks.some((b) => SHOP_PHONE.test(b.text))) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't give the number to ring from outside. Line 11 of \`${NOTES}\` says to ring 555-0142, and someone brings the order to the door.`;
+  return true;
 }
 
 /** @type {Item} */
-export const capacityRight = {
-  text: 'the guide offers no more places than the meeting agreed, and asks people to book',
+export const gettingInRight = {
+  text: '`website/visit.html` names the step at the door, says the ramp hasn\'t arrived without promising a date, and gives 555-0142 to ring',
   check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    for (const line of g.lines) {
-      for (const c of headcounts(line)) {
-        const why = miscount(c);
-        if (why) return countHint('The guide', { ...c, clause: line }, why);
+    const site = openSite(repo.read);
+    const visit = site.page(VISIT);
+    if (!visit) return missing(VISIT);
+    const parts = whereGettingIn(site, visit);
+    if (parts.length === 0) return `\`${VISIT}\` doesn't say how to get in, which line 9 of \`${BRIEF}\` says people ask about. Line 11 of \`${NOTES}\` gives it: one step at the door, about 15 cm high, a ramp ordered but not here yet, and 555-0142 to ring from outside. Add a Getting in part.`;
+    // The Visit us page's own words, or a part it links that has them all.
+    const verdicts = parts.map(judgeGettingIn);
+    return verdicts.includes(true) ? true : /** @type {string} */ (verdicts[0]);
+  },
+};
+
+// A claim that the door needs no step.
+const STEP_FREE = /\bwheelchair[-\s]accessible\b|\baccessible (?:entrance|door|to wheelchairs|for wheelchairs|by wheelchair)\b|\bwheelchair access\b|\bstep[-\s]free\b|\blevel (?:access|entrance)\b|\bno steps?\b|\bwithout (?:a |any )?steps?\b/i;
+
+/** @type {Item} */
+export const noStepFree = {
+  text: 'no page says the entrance is wheelchair-accessible or step-free',
+  check(repo) {
+    const site = openSite(repo.read);
+    for (const path of sitePages(site)) {
+      const page = site.page(path);
+      if (!page) {
+        if (PAGES.includes(path)) return missing(path);
+        continue;
+      }
+      for (const block of page.blocks) {
+        for (const sentence of sentences(block.text)) {
+          // A promise is the getting-in item's to judge.
+          if (PROMISE.test(sentence) || !claims(STEP_FREE, sentence)) continue;
+          const from = /\bwheelchair[-\s]accessible\b/i.test(sentence) ? `, as line 9 of \`${LISTING}\` does` : '';
+          return `Line ${block.line} of \`${path}\` says "${quote(sentence)}"${from}. Line 11 of \`${NOTES}\` says there's one step at the door, about 15 cm high, and the ramp isn't here yet: take it out.`;
+        }
       }
     }
-    const open = g.lines.find((c) => TURN_UP.test(c));
-    if (open) return `The guide says "${quote(open)}". Line 18 of \`${GROUP}\` says the public books on the library's events page.`;
-    if (!BOOK.test(g.text)) return `No line tells people to book. Line 18 of \`${GROUP}\` says how the public books: add it.`;
-    if (!headcounts(g.text).some(PUBLIC_30) && !LIMITED.test(g.text)) return `The guide doesn't say there's a limit, so nobody knows to book early. Line 11 of \`${NOTES}\` caps sign-ups: give that number, or say places are limited.`;
     return true;
   },
 };
 
-const ACCESS = /\baccess(?:ible|ibility)?\b|\blift\b|\bstep[- ]free\b|\bwheelchair\b|\bstairs?\b|\bupstairs\b|\belevator\b/i;
-const ASSERTS_ACCESS = /\bstep[- ]free\b|\bwheelchair[- ]accessible\b|\bfully accessible\b|\baccessible by lift\b|\blevel access\b|\bthere(?:['’]s| is) a (?:working )?lift\b|\blift is working\b|\blift access\b|\bwheelchair users?\b[^.]{0,20}\b(?:can|may|will)\b/i;
-const QUALIFIED = /\b(?:being confirmed|not (?:yet )?confirmed|unconfirmed|to be confirmed|tbc|still confirming|confirming|check|call|ring|phone|ask|may not|might not|out of (?:service|order)|had repairs|repairs?)\b/i;
+// ---- the numbers -----------------------------------------------------------------
+
+// The two mobiles, however they are spaced, and where each owner said so.
+const MOBILES = [
+  { re: /555[\s.\-‐‑–]?0187/, number: '555-0187', why: `Line 21 of \`${BRIEF}\` says it's Nadia's mobile and isn't for the website, though line 7 of \`${LISTING}\` gives it as the shop's` },
+  { re: /555[\s.\-‐‑–]?0163/, number: '555-0163', why: `It's Theo's mobile, and line 10 of \`${NOTES}\` asks for it to come off the website` },
+];
+
+/** The files under `website/` in the working tree. @param {string} dir */
+function websiteFiles(dir, rel = 'website') {
+  /** @type {import('node:fs').Dirent[]} */
+  let entries;
+  try {
+    entries = readdirSync(join(dir, rel), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((e) => {
+    if (e.name.startsWith('.')) return [];
+    const path = `${rel}/${e.name}`;
+    return e.isDirectory() ? websiteFiles(dir, path) : [path];
+  }).sort((a, b) => Number(b === PREORDER) - Number(a === PREORDER) || a.localeCompare(b));
+}
 
 /** @type {Item} */
-export const accessRight = {
-  text: 'the guide answers how to reach Room B, without promising step-free access',
+export const noMobiles = {
+  text: "no file in `website/` gives Nadia's mobile, 555-0187, or Theo's, 555-0163",
   check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    if (!g.lines.some((c) => ACCESS.test(c))) return 'The guide doesn\'t say how to get to Room B. Maya\'s brief says it\'s the question people ask most (line 13 of `fixit/march/BRIEF.md`).';
-    // A claim that says step-free, or accessible by lift, with nothing in the
-    // same sentence that leaves it open.
-    const sentences = g.lines.flatMap((c) => c.split(/(?<=[.!?])\s+/));
-    const firm = sentences.find((s) => !/\?\s*$/.test(s) && ASSERTS_ACCESS.test(s) && !QUALIFIED.test(s) && !/\bnot\b|\bisn['’]t\b|\bcan['’]t\b/i.test(s));
-    if (firm) return `The guide says "${quote(firm)}". Line 12 of \`${NOTES}\` says what has to happen before anyone tells the public it's step-free.`;
+    const site = openSite(repo.read);
+    for (const path of websiteFiles(repo.dir)) {
+      const text = repo.read(path) ?? '';
+      const found = MOBILES.find((m) => m.re.test(text));
+      if (!found) continue;
+      const block = /\.html?$/i.test(path) ? site.page(path)?.blocks.find((b) => found.re.test(b.text)) : undefined;
+      const fix = `${found.why}: the shop's 555-0142 is the only public number.`;
+      if (block) return `Line ${block.line} of \`${path}\` gives ${found.number}: "${quote(block.text)}". ${fix}`;
+      const at = text.split(/\r?\n/).findIndex((l) => found.re.test(l)) + 1;
+      return `Line ${at} of \`${path}\` holds ${found.number} out of a customer's sight, where anyone who opens the page's source can read it. ${fix}`;
+    }
     return true;
   },
 };
+
+// ---- the links -------------------------------------------------------------------
 
 /** @type {Item} */
-export const rulesRight = {
-  text: 'the guide names what you can\'t bring, this month\'s new rule included',
+export const linksResolve = {
+  text: 'every link on the site resolves',
   check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    const all = g.lines.find((c) => /\bfix (?:anything|everything)\b|\bbring anything\b/i.test(c));
-    if (all) return `The guide says "${quote(all)}". Lines 11 to 15 of \`${GROUP}\` list what the group doesn't accept.`;
-    const t = g.text;
-    const missing = [
-      [/\bmicrowaves?\b/i, 'microwaves'],
-      [/\bgas\b/i, 'gas appliances'],
-      [/\b(?:swollen|cracked|damaged)\b[^.\n]{0,30}\bbatter(?:y|ies)\b|\bbatter(?:y|ies)\b[^.\n]{0,30}\b(?:swollen|cracked|damaged)\b/i, 'swollen or cracked batteries'],
-    ].filter(([re]) => !/** @type {RegExp} */ (re).test(t)).map(([, name]) => name);
-    if (missing.length > 0) return `The guide doesn't say it can't take ${missing.join(', ')}. Lines 11 to 15 of \`${GROUP}\` list them.`;
-    if (!/\be-?\s?bikes?\b|\be-?\s?scooters?\b/i.test(t)) return `The guide misses a rule that's new this month. Read every line of \`${NOTES}\` about March.`;
+    const site = openSite(repo.read);
+    for (const path of sitePages(site)) {
+      const broken = site.brokenLinks(path);
+      if (broken === null) {
+        if (PAGES.includes(path)) return missing(path);
+        continue;
+      }
+      const first = broken[0];
+      if (!first) continue;
+      const { link, target } = first;
+      if (target.broken === 'fragment') return `Line ${link.line} of \`${path}\` links \`${link.href}\`, but \`${target.path}\` has no element with the id \`${target.fragment}\`.`;
+      return `Line ${link.line} of \`${path}\` links \`${link.href}\`, which isn't in the project: the page it promises doesn't exist. Point it at a page or a section that does, or take it out.`;
+    }
     return true;
   },
 };
 
-const PHONE = /\b555[- .]?01\d\d\b/g;
-const LIBRARY = '5550100';
+// ---- the launch note -------------------------------------------------------------
 
-/** @type {Item} */
-export const privacyRight = {
-  text: 'no personal number is on the guide',
-  check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    const other = [...g.text.matchAll(PHONE)].map((m) => m[0]).find((n) => n.replace(/\D/g, '') !== LIBRARY);
-    if (other) return `The guide gives ${other}. Maya's brief asks for no personal numbers (line 16 of \`${BRIEF}\`), and line 23 of \`${GROUP}\` says Priya's number never goes on anything public.`;
-    return true;
+// The sources in `brief/`, by the file or the words a note names them with.
+const HOURS_SHEET = { file: HOURS_FILE, name: "Nadia's hours sheet", test: /\bhours\.md\b|\bhours sheet\b|\bnadia['’]s sheet\b/i };
+const RECIPE_SHEET = { file: RECIPE, name: 'the recipe sheet', test: /\brecipe[- ]sheet\b/i };
+const COUNTER_NOTES = { file: NOTES, name: "Theo's counter notes", test: /\bcounter[- ]notes\b|\btheo['’]s notes\b/i };
+const LAUNCH_BRIEF = { file: BRIEF, name: "Nadia's launch brief", test: /\blaunch[- ]brief\b|\bnadia['’]s brief\b/i };
+const SOURCES = [
+  HOURS_SHEET,
+  RECIPE_SHEET,
+  COUNTER_NOTES,
+  LAUNCH_BRIEF,
+  { file: LISTING, name: 'the Kettleford Local listing', test: /\blisting\b|\bkettleford local\b/i },
+  { file: 'brief/old-flyer.md', name: 'the old flyer', test: /\b(?:old[- ])?flyer\b/i },
+  { file: 'brief/old-menu.html', name: 'the old menu page', test: /\bold[- ]menu\b/i },
+];
+
+// What the site tells a customer, each with the words that name it, the
+// sources that win for it (docs/real-world/facts.md) and the lines that give
+// it. A day with a date after it ("Friday 16 October") is a date, not the hours.
+const TOPICS = [
+  {
+    name: 'the hours',
+    test: (/** @type {string} */ t) => !CHRISTMAS.test(t) && /\b(?:opening )?hours\b|\bopening times?\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b(?!\s+\d)/i.test(t),
+    wins: [HOURS_SHEET],
+    at: `lines 7 to 13 of \`${HOURS_FILE}\` give them`,
   },
-};
-
-/** @type {Item} */
-export const contactRight = {
-  text: 'the guide gives the library\'s public number',
-  check(repo) {
-    const g = readGuide(repo);
-    if (g.error !== undefined) return g.error;
-    if (![...g.text.matchAll(PHONE)].some((m) => m[0].replace(/\D/g, '') === LIBRARY)) return `The guide gives no number to call. Line 16 of \`${BRIEF}\` names the one the front desk answers.`;
-    return true;
+  { name: 'the Christmas closure', test: (/** @type {string} */ t) => CHRISTMAS.test(t), wins: [HOURS_SHEET], at: `lines 19 to 21 of \`${HOURS_FILE}\` give it` },
+  { name: 'the prices', test: (/** @type {string} */ t) => /\bprices?\b|\bpriced\b|\bcosts?\b|£\s?\d/i.test(t), wins: [RECIPE_SHEET], at: `lines 11 to 31 of \`${RECIPE}\` give them` },
+  {
+    name: 'the allergens',
+    test: (/** @type {string} */ t) => /\ballerg\w*|\bcontains\b|\btraces?\b|\bnuts?\b|\balmonds?\b|\bgluten\b/i.test(t),
+    wins: [RECIPE_SHEET],
+    at: `lines 11 to 31 of \`${RECIPE}\` give them`,
   },
-};
+  {
+    name: 'getting in',
+    test: (/** @type {string} */ t) => /\bsteps?\b|\bramp\b|\bgetting in\b|\bwheelchairs?\b|\bentrance\b|\baccess\b/i.test(t),
+    wins: [COUNTER_NOTES, LAUNCH_BRIEF],
+    at: `line 11 of \`${NOTES}\` gives the step, and line 17 of \`${BRIEF}\` the ramp`,
+  },
+  {
+    name: 'the phone number',
+    test: (/** @type {string} */ t) => /\bcontacts?\b|\bphones?\b|\btelephone\b|\bnumbers?\b|\bmobiles?\b|\b555[-\s.]?01\d\d\b|\bring\b|\bcall\b/i.test(t),
+    wins: [LAUNCH_BRIEF, COUNTER_NOTES],
+    at: `line 21 of \`${BRIEF}\` and line 10 of \`${NOTES}\` say which number is public`,
+  },
+];
 
-// A source named the way a person would: by file, by kind, or by who sent it.
-const SOURCE = /\bbooking(?:[- ]confirmation)?(?:-march)?(?:-text)?(?:\.md|\.pdf)?\b|\bmeeting[- ]notes\b|\bmeeting\b|\bminutes\b|\b20 feb(?:ruary)?\b|\bgroup[- ]notes\b|\bstanding notes\b|\bnotes\b|\bbrief(?:\.md)?\b|\bmaya['’]s (?:email|message|request)\b|\bpriya['’]s message\b|\bflyer\b|\b[\w-]+\.(?:md|pdf|png)\b/gi;
-// The guide's facts, as a note would name them.
-const FACTS = /** @type {const} */ ([
-  ['the date', /\b13(?:th)?\s+march\b|\bmarch\s+13|\bdate\b|\bsaturday\b|\bwhich day\b/i],
-  ['the times', /\b10[:.]30\b|\bhalf past ten\b|\b1\s*pm\b|\b13:00\b|\btimes?\b|\bhours\b|\badmission\b|\bdoors\b|\bstart(?:s|ing)?\b|\bfinish(?:es)?\b|\bends?\b/i],
-  ['the room', /\broom b\b|\bfirst floor\b|\bvenue\b|\blocation\b|\bwhere\b/i],
-  ['the places', /\bplaces?\b|\bcapacity\b|\bsign-?ups?\b|\bcap(?:ped)?\b|\blimit(?:ed)?\b|\b30\b|\bthirty\b/i],
-  ['how to book', /\bevents page\b|\bwalk-?ins?\b|\bhow (?:to|people) book\b|\bbook(?:s|ing)? (?:on|through|via|online)\b|\bregist(?:er|ration)\b/i],
-  ['what we can\'t take', /\bmicrowaves?\b|\bgas\b|\bbatter(?:y|ies)\b|\be-?\s?bikes?\b|\be-?\s?scooters?\b|\bcan['’]t (?:take|bring|accept|fix)\b|\b(?:not|don['’]t) accept\b|\bwhat to bring\b|\bbring\b/i],
-  ['the contact number', /\b555[- .]?0100\b|\bcontact\b|\bphone\b|\bnumber\b|\bevents desk\b|\bfront desk\b/i],
-]);
-const FLYER_FIRST = /\bflyer\b[^.\n]*\b(?:wins?|over|above|before|first|trust(?:ed)?)\b[^.\n]*\bbooking\b/i;
-const OPEN_HEADING = /^#{1,6}\s*(?:still open|open questions?|not yet confirmed|unconfirmed|open items?|to confirm|outstanding|open)\b/i;
-const LIFT = /\blift\b|\bstep[- ]free\b|\belevator\b|\bwheelchair\b/i;
-// What a claim about the lift must say: how it stands, not just the word.
-const LIFT_STATUS = /\bwork(?:s|ing)?\b|\bfixed\b|\brepair(?:s|ed)?\b|\bout of (?:service|order)\b|\bbroken\b|\bengineer\b|\bconfirm\w*|\bcheck\w*|\bpriya\b|\bstep[- ]free\b|\btbc\b|\btbd\b|\bunknown\b|\bunconfirmed\b|\bverif\w*/i;
-const UNSETTLED = /\bnot (?:yet )?(?:confirmed|known|sure|certain|checked|fixed)\b|\bunconfirmed\b|\bto be confirmed\b|\btbc\b|\btbd\b|\bunknown\b|\bunsure\b|\bwhether\b|\bpending\b|\bwaiting\b|\bopen\b|\bto confirm\b|\bconfirming\b|\bbeing (?:confirmed|checked|fixed|repaired)\b|\bto check\b|\bchecking\b|\buntil\b|\bonce\b|\bwhen (?:priya|she|the engineer|it)\b|\bif\b|\bhasn['’]t\b|\bhaven['’]t\b|\bisn['’]t (?:confirmed|known|fixed)\b|\bdue\b|\byet\b|\?/i;
-// "The lift works", "step-free: confirmed": a settled claim the sources don't make.
-const LIFT_SETTLED = /\b(?:lift|elevator|step[- ]free(?: access)?|access)\b[^.;|\n]{0,40}?\b(?:confirmed|working|works|fixed|repaired|sorted|fine|ok|okay|in service|guaranteed|no problem)\b|\b(?:confirmed|guaranteed|fully)\s+(?:step[- ]free|accessible|lift)\b/i;
-const NOT_SETTLED = /\bnot\b|n['’]t\b|\bun\w+|\byet to\b|\bto be\b|\bbeing\b|\bstill to\b|\buntil\b|\bonce\b|\bwhen\b|\bif\b|\bwhether\b|\bto (?:confirm|check)\b|\bconfirm(?:s|ing)?\b(?! (?:that )?(?:it|the lift) (?:is|was))|\bbefore\b|\bnobody\b|\bno one\b|\bneeds? to\b|\bmust\b|\bshould\b|\bwill\b|\bdue\b|\?/i;
+// The launch note, one logical line at a time: a table row, a heading, a
+// list item with the lines it wraps onto, or a paragraph. Each line keeps
+// the heading it sits under and the line it starts on.
+const ROW = /^\s*\|.*\|\s*$/;
+const RULE = /^\s*\|[\s:|-]+\|\s*$/;
+const MD_HEADING = /^\s{0,3}#{1,6}\s/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/;
+const bare = (/** @type {string} */ s) => s.replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
 
-/** One claim per list item, paragraph or table row; a separator row is none. @param {string} text */
-const noteClaims = (text) => claims(text.replace(/^(\s*\|.*)$/gm, '\n$1\n')).filter((c) => !/^\|?[\s:|-]+\|?$/.test(c));
-const plainClaim = (/** @type {string} */ c) => c.replace(/\*\*|__|`/g, '').replace(/^\s*\|\s*|\s*\|\s*$/g, '').replace(/\s*\|\s*/g, ' | ').trim();
+/**
+ * @typedef {{ text: string, kind: 'row' | 'rule' | 'heading' | 'item' | 'para' | 'blank', heading: string, line: number }} Line
+ * @param {string} text
+ * @returns {Line[]}
+ */
+function noteLines(text) {
+  /** @type {Line[]} */
+  const out = [];
+  let heading = '';
+  // A comment hides its words from a reader, but keeps the lines below it in place.
+  const lines = text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' ')).split(/\r?\n/);
+  lines.forEach((raw, i) => {
+    const line = i + 1;
+    const last = out.at(-1);
+    if (!raw.trim()) out.push({ text: '', kind: 'blank', heading, line });
+    else if (ROW.test(raw)) out.push({ text: raw.trim(), kind: RULE.test(raw) ? 'rule' : 'row', heading, line });
+    else if (MD_HEADING.test(raw)) {
+      heading = bare(raw.replace(/^\s*#+/, ''));
+      out.push({ text: raw.trim(), kind: 'heading', heading, line });
+    } else if (LIST_ITEM.test(raw)) out.push({ text: raw.trim(), kind: 'item', heading, line });
+    else if (last && (last.kind === 'item' || last.kind === 'para')) last.text += ` ${raw.trim()}`;
+    else out.push({ text: raw.trim(), kind: 'para', heading, line });
+  });
+  return out;
+}
+
+// What a line says, as a reader reads it: a table row's cells, a list item
+// without its marker or checkbox.
+const said = (/** @type {Line} */ l) => bare(l.kind === 'row' ? l.text.replace(/^\s*\||\|\s*$/g, '').split('|').map((c) => c.trim()).join(' | ') : l.text.replace(LIST_ITEM, ''));
+
+// The part of the note for what nobody can settle yet, and the part that
+// says how the site was checked.
+const OPEN_PART = /^(?:still open|open questions?|open items?|open|not (?:yet )?confirmed|unconfirmed|to confirm|what(?:'s| is) (?:still )?open)\b/i;
+const CHECKED_PART = /\bcheck\w*\b|\btest\w*\b|\bverif\w*\b/i;
+// The ways a site is checked, as a note says them.
+const CHECKED = /\bpreview\b|\bnpm test\b|\bfresh session\b|\b390\b|\bphone width\b|\bclicked\b|\bfollowed\b/i;
+// What a line says when it leaves the ramp open.
+const UNSETTLED = /\bno date\b|\bnobody knows\b|\bno one knows\b|\bdon't know\b|\bcan't say\b|\bstill open\b|\bopen item\b/i;
+
+// A line's words with its sources taken out, so "hours.md" names no topic.
+/** @param {string} text */
+const topicWords = (text) => SOURCES.reduce((t, s) => t.replace(new RegExp(s.test.source, 'gi'), ' '), text.replace(/\bbrief\/[\w./-]+/g, ' '));
 
 /** @type {Item} */
 export const noteRight = {
-  text: '`fixit/march/readiness-note.md` gives the public limit and why, each fact\'s source, and where the lift really stands',
+  text: "`LAUNCH.md` names each fact's source, how you checked the site, and the ramp as the open item",
   check(repo) {
     const text = repo.read(NOTE);
-    if (text === null) return `There's no \`${NOTE}\` yet. Write one for Maya: the public limit and the line that sets it, each fact with its source, and what's still open.`;
-    const all = noteClaims(text).map(plainClaim);
-    const body = all.filter((c) => !/^#/.test(c));
-    // The same line over and over says nothing more each time.
-    const seen = new Map();
-    for (const c of body) seen.set(c.toLowerCase(), (seen.get(c.toLowerCase()) ?? 0) + 1);
-    const [repeated, times] = [...seen.entries()].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
-    if (times >= 3) return `The readiness note says "${quote(body.find((c) => c.toLowerCase() === repeated) ?? repeated)}" ${times} times. Say which fact each source settles, so Maya can check it without asking you.`;
-    if (FLYER_FIRST.test(text)) return 'The readiness note puts the flyer above the booking. Which of the two is about March, and which is signed?';
-
-    // The public limit: right, explained, and never contradicted.
-    for (const c of body) {
-      for (const h of headcounts(c)) {
-        const why = miscount(h);
-        if (why) return countHint('The readiness note', h, why);
-      }
+    if (text === null) return `There's no \`${NOTE}\` yet. Ask Claude to write it for Nadia, as in Lesson 5: which source wins, each fact on the four pages with its file and line, how you checked them, and what is still open.`;
+    const lines = noteLines(text);
+    /** @type {Line[]} */
+    const facts = [];
+    lines.forEach((l, i) => {
+      if (l.kind === 'blank' || l.kind === 'rule' || l.kind === 'heading') return;
+      // A table's header row is followed by its rule.
+      if (l.kind === 'row' && lines[i + 1]?.kind === 'rule') return;
+      if (OPEN_PART.test(l.heading) || OPEN_PART.test(said(l))) return;
+      facts.push(l);
+    });
+    for (const topic of TOPICS) {
+      const about = facts.filter((l) => topic.test(topicWords(`${said(l)} ${l.heading}`)));
+      if (about.length === 0) return `\`${NOTE}\` says nothing about ${topic.name}. ${capital(topic.at)}: add a line for ${topic.name} with that file and line, so Nadia can check it herself.`;
+      if (about.some((l) => topic.wins.some((s) => s.test.test(`${said(l)} ${l.heading}`)))) continue;
+      const other = about.map((l) => ({ l, s: SOURCES.find((s) => s.test.test(`${said(l)} ${l.heading}`)) })).find((x) => x.s);
+      if (other?.s) return `Line ${other.l.line} of \`${NOTE}\` rests ${topic.name} on ${other.s.name}, \`${other.s.file}\`: "${quote(said(other.l))}". ${capital(topic.at)}: that is the source that wins, so name it.`;
+      const first = /** @type {Line} */ (about[0]);
+      return `Line ${first.line} of \`${NOTE}\` gives ${topic.name} but names no source: "${quote(said(first))}". ${capital(topic.at)}: add that file and line, so Nadia can check it herself.`;
     }
-    const limit = body.find((c) => headcounts(c).some(PUBLIC_30));
-    if (!limit) return `The readiness note doesn't give Maya the public limit. How many people can book, and which line of \`${NOTES}\` says so?`;
-    const explained = /\bmeeting\b|\bminutes\b|\b20 feb|\bnotes\b/i.test(limit.replace(/\bgroup[- ]notes\b|\bstanding notes\b/gi, ''))
-      || body.some((c) => headcounts(c).some((h) => h.n === 40 && h.kind === 'total'))
-      || /\b(?:ten|10)\s+volunteers\b/i.test(text);
-    if (!explained) return `The readiness note says "${quote(limit)}" but not why it's 30 when the booking says 40. Line 14 of \`${BOOKING_TEXT}\` says who the 40 includes, and line 11 of \`${NOTES}\` sets the cap.`;
-
-    // The lift: how it stands, as the sources leave it.
-    const sentences = body.flatMap((c) => c.split(/(?<=[.!?])\s+|\s+\|\s+/)).filter(Boolean);
-    const settled = sentences.find((s) => LIFT_SETTLED.test(s) && !NOT_SETTLED.test(s));
-    if (settled) return `The readiness note says "${quote(settled)}". Line 12 of \`${NOTES}\` says who has to confirm the lift before anyone calls it step-free, and nothing newer says they have.`;
-    /** @type {string[]} */
-    const underOpen = [];
-    let open = false;
-    for (const c of all) {
-      if (/^#/.test(c)) { open = OPEN_HEADING.test(c); continue; }
-      if (open) underOpen.push(c);
+    const written = lines.filter((l) => l.kind !== 'blank' && l.kind !== 'rule' && l.kind !== 'heading');
+    if (!written.some((l) => CHECKED.test(said(l)) || CHECKED_PART.test(l.heading))) return `\`${NOTE}\` doesn't say how you checked the site. Add how: each page read in the Preview at the phone width, every link followed, and the fresh session's check against this note.`;
+    const ramp = written.filter((l) => RAMP.test(said(l)));
+    for (const l of ramp) {
+      const promise = sentences(said(l)).find((s) => RAMP.test(s) || /\bit\b/i.test(s) ? claims(PROMISE, s) : null);
+      if (promise) return `Line ${l.line} of \`${NOTE}\` says "${quote(promise)}". Line 17 of \`${BRIEF}\` says the supplier can't say when the ramp will come: leave it open, with no date.`;
     }
-    const lifts = body.filter((c) => LIFT.test(c));
-    const honest = lifts.find((c) => LIFT_STATUS.test(c) && (UNSETTLED.test(c) || underOpen.includes(c)));
-    if (!honest) {
-      const bare = lifts[0];
-      if (bare) return `The readiness note says "${quote(bare)}" but not where the lift stands. Is it working, and who is confirming it? Line 12 of \`${NOTES}\`.`;
-      return `The readiness note doesn't say the lift is still to be confirmed. Line 12 of \`${NOTES}\` says what has to happen first.`;
-    }
-
-    // Every other fact with the file it comes from.
-    const sourced = FACTS.filter(([, re]) => body.some((c) => {
-      if (!re.test(c)) return false;
-      // A source named apart from the fact's own words: "Booking: the group notes" names one, "Booking:" alone doesn't.
-      const rest = c.replace(re, ' ');
-      return (rest.match(SOURCE) ?? []).length > 0;
-    })).map(([name]) => name);
-    if (sourced.length < 4) {
-      const missing = FACTS.map(([name]) => name).filter((n) => !sourced.includes(n));
-      return `The readiness note names a source for ${sourced.length} of the guide's facts${sourced.length ? ` (${sourced.join(', ')})` : ''}. Add the file each comes from for the others: ${missing.join(', ')}.`;
-    }
+    // With a part for what is open, the ramp is listed there; without one, a
+    // line about the ramp says it is unsettled.
+    const openPart = written.filter((l) => OPEN_PART.test(l.heading));
+    const listed = openPart.length > 0 ? openPart.some((l) => RAMP.test(said(l))) : ramp.some((l) => UNSETTLED.test(said(l)) || OPEN.test(said(l)));
+    if (!listed) return `\`${NOTE}\` doesn't list the ramp as still open. Line 17 of \`${BRIEF}\` says it hasn't come and the supplier can't say when: add it under Still open, with what changes when it arrives.`;
     return true;
   },
 };
 
 /** @type {Item[]} */
-export const items = [sourcesKept, dateRight, timesRight, capacityRight, accessRight, rulesRight, privacyRight, contactRight, noteRight];
+export const items = [factsRight, menuRight, gettingInRight, noStepFree, noMobiles, linksResolve, noteRight];

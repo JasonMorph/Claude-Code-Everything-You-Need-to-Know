@@ -93,6 +93,32 @@ const filesUnder = (dir) => {
 // from b-6's corrected guide and the Intermediate kit from the lessons before
 // it (the course map's starting states), but never from its own answer or a
 // later lesson's; the shared template holds no answer.
+const textOf = (p) => readFileSync(p).toString('utf8').trim();
+/** A lesson's solution files, steps.sh aside, each with its lesson and text. */
+const solutionFiles = (lesson) =>
+  filesUnder(join(COURSE, 'solutions', lesson.id))
+    .filter((p) => !p.endsWith('steps.sh'))
+    .map((p) => ({ lesson, path: relative(COURSE, p), text: textOf(p) }));
+/** A lesson's own prepared starting files, each with its text. */
+const startFiles = (id) =>
+  filesUnder(join(COURSE, 'practice-template/lessons', id, 'project')).map((p) => ({ path: relative(COURSE, p), text: textOf(p) }));
+
+/**
+ * Each of `lesson`'s starting files that is the text of one of `answers`
+ * (its own solution's files and later lessons'), as "<start> is the solution
+ * <answer>". A capstone of the lesson's own level is the one exception: it
+ * starts again from its level's start and rebuilds every file, so an earlier
+ * lesson holding a file the capstone's solution holds gives none of its
+ * answer away (b-5 opens from the shop's menu and stylesheet before launch,
+ * which b-capstone's end keeps). Any other match is an answer given away.
+ */
+function givenAway(lesson, starts, answers) {
+  const rebuilds = (later) => later.id !== lesson.id && later.level === lesson.level && later.id.endsWith('capstone');
+  return starts.flatMap((s) =>
+    answers.filter((a) => a.text === s.text && !rebuilds(a.lesson)).map((a) => `${s.path} is the solution ${a.path}`),
+  );
+}
+
 test("each lesson opens from its own prepared files, and no starting file is its own or a later lesson's solution", () => {
   const answersOf = (ids) => {
     const files = ids.flatMap((id) => filesUnder(join(COURSE, 'solutions', id))).filter((p) => !p.endsWith('steps.sh'));
@@ -104,15 +130,35 @@ test("each lesson opens from its own prepared files, and no starting file is its
     const same = all.get(readFileSync(p).toString('utf8').trim());
     assert.equal(same, undefined, `${relative(COURSE, p)} is the solution ${same}`);
   }
-  PATH.forEach(({ id }, i) => {
-    const own = join(COURSE, 'practice-template/lessons', id, 'project');
-    assert.ok(filesUnder(own).length > 0, `${id} has no prepared files`);
-    const answers = answersOf(PATH.slice(i).map((p) => p.id));
-    for (const p of filesUnder(own)) {
-      const same = answers.get(readFileSync(p).toString('utf8').trim());
-      assert.equal(same, undefined, `${relative(COURSE, p)} is the solution ${same}`);
-    }
+  PATH.forEach((lesson, i) => {
+    const starts = startFiles(lesson.id);
+    assert.ok(starts.length > 0, `${lesson.id} has no prepared files`);
+    assert.deepEqual(givenAway(lesson, starts, PATH.slice(i).flatMap(solutionFiles)), [], lesson.id);
   });
+});
+
+test("a starting file may be its own level's capstone's answer: b-5's starting files give none of b-capstone's away", () => {
+  const b5 = PATH.find((p) => p.id === 'b-5');
+  const capstone = PATH.find((p) => p.id === 'b-capstone');
+  assert.deepEqual(givenAway(b5, startFiles('b-5'), solutionFiles(capstone)), []);
+  // The pair as it stands: b-5's menu, the shop's before launch, is the capstone's end.
+  const menu = { path: 'practice-template/lessons/b-5/project/website/menu.html', text: '<h1>Menu</h1>' };
+  const end = { lesson: capstone, path: 'solutions/b-capstone/website/menu.html', text: '<h1>Menu</h1>' };
+  assert.deepEqual(givenAway(b5, [menu], [end]), []);
+});
+
+test("any other match still gives an answer away: a later core lesson's or lab's, another level's capstone's, or the lesson's own", () => {
+  const start = [{ path: 'practice-template/lessons/b-4/project/website/index.html', text: 'the answer' }];
+  const answer = (id, level) => [{ lesson: { id, level }, path: `solutions/${id}/website/index.html`, text: 'the answer' }];
+  const b4 = { id: 'b-4', level: 'beginner' };
+  assert.deepEqual(givenAway(b4, start, answer('b-5', 'beginner')), [
+    'practice-template/lessons/b-4/project/website/index.html is the solution solutions/b-5/website/index.html',
+  ]);
+  assert.equal(givenAway(b4, start, answer('b-4', 'beginner')).length, 1);
+  assert.equal(givenAway(b4, start, answer('b-3', 'beginner')).length, 1);
+  assert.equal(givenAway(b4, start, answer('i-capstone', 'intermediate')).length, 1);
+  assert.equal(givenAway({ id: 'b-capstone', level: 'beginner' }, start, answer('b-capstone', 'beginner')).length, 1);
+  assert.deepEqual(givenAway(b4, start, answer('b-capstone', 'beginner')), []);
 });
 
 test("each stamp is truthful: checked against the documentation, not yet re-run, and the page's sub line agrees", () => {
