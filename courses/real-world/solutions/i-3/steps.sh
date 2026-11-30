@@ -1,13 +1,13 @@
 #!/bin/sh
-# i-3 lab: five-whys gets its own high effort and the changelog skill haiku at
-# low effort; Sun-hee's change, a malformed percent escape reported as a
-# broken link, is made with its test, /changelog writes its entry, and the
-# change, its entry and both skills are committed together.
+# i-3 lab: the notes say what Claude's first answer was missing, the fixture
+# with its 12:00 order and slotsFor, and not a bigger model; the changelog
+# skill gets haiku at low effort; /changelog writes its entry, and the notes,
+# the skill and the entry are committed together. The code is not changed.
+# Runs in the practice copy, the project at its root; $SOLUTION holds this
+# lesson's files.
 set -eu
-cp "$SOLUTION/.claude/skills/five-whys/SKILL.md" .claude/skills/five-whys/SKILL.md
+cp "$SOLUTION/notes/slot-crash.md" notes/slot-crash.md
 cp "$SOLUTION/.claude/skills/changelog/SKILL.md" .claude/skills/changelog/SKILL.md
-cp "$SOLUTION/src/check-links.js" src/check-links.js
-cp "$SOLUTION/test/links.test.js" test/links.test.js
 cp "$SOLUTION/CHANGELOG.md" CHANGELOG.md
-git add .claude/skills/five-whys/SKILL.md .claude/skills/changelog/SKILL.md src/check-links.js test/links.test.js CHANGELOG.md
-git commit -q -m "Report a malformed percent escape as a broken link, with its changelog entry and each skill's settings"
+git add notes/slot-crash.md .claude/skills/changelog/SKILL.md CHANGELOG.md
+git commit -q -m "Give the changelog skill cheaper settings, with its entry and the notes on why the slot list crashed"

@@ -1,13 +1,13 @@
 ---
 name: changelog
-description: Adds a one-line entry for the uncommitted change to the link checker to CHANGELOG.md. Use when the user asks for a changelog entry.
+description: Writes one line in CHANGELOG.md for the change in the diff. Run it with /changelog before a commit.
 model: haiku
 effort: low
 disable-model-invocation: true
 ---
 
-Read the uncommitted change to the link checker with `git diff -- src test`. Add one list item (`- `) at the top of `## Unreleased` in CHANGELOG.md that says what changed for someone who runs the checker. Change no other file.
+# The changelog line
 
-## Why these settings
-
-The input is an exact diff and I review the one line it writes, so a small model at low effort is enough.
+1. Run `git diff HEAD` and read every file it changes.
+2. Write one line at the top of `## Unreleased` in `CHANGELOG.md`, starting `- `: what the change does for Sam and Theo, in plain words, and nothing the diff doesn't do.
+3. Change no other file, and don't commit: Sam reads the line before the commit.
