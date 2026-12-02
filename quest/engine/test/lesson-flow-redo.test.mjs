@@ -830,6 +830,17 @@ test("a second session, the browser and long waits: the grammar (103)", () => {
     /wait: long, or the page's words in quotes/,
   );
   bad("- wait: long", "- wait: long\n- wait: long", /a second wait line/);
+  // Every other single-valued key: a second line would quietly win.
+  bad(
+    "- wait: long",
+    "- wait: long\n- done-label: it's saved\n- done-label: it's done",
+    /a second done-label line on one beat/,
+  );
+  bad(
+    "- wait: long",
+    "- wait: long\n- where: shell\n- where: claude",
+    /a second where line on one beat/,
+  );
   bad(
     "terminals: [terminal claude, claude-2, shell]",
     "terminals: [terminal claude, claude-2, editor]",

@@ -1134,7 +1134,11 @@ export function parseLesson(
           : {}),
       });
       // The rest of BEAT_KEYS, camel-cased: verify is its line's text here.
-    } else (beat as Record<string, unknown>)[camel(key)] = v.text;
+      // Each holds one value, so a second line would quietly replace it.
+    } else {
+      if (camel(key) in beat) fail(i, `a second ${key} line on one beat`);
+      (beat as Record<string, unknown>)[camel(key)] = v.text;
+    }
   }
   for (const [table, at] of tableLines)
     if (!table.rows.length)
