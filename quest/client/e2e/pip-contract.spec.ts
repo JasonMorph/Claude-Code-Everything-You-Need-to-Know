@@ -1172,12 +1172,12 @@ test("in Idle under reduced motion Pip holds his head still", async ({
   ).toBeLessThan(0.5);
 });
 
-// The eyes' smallest and largest drawn area over 3.4 s, sampled every other
-// frame (a blink lasts 10 frames) with the rig drawn once per sample: longer
-// than the widest gap between two blinks, 193 frames across the Blink loop's
-// end.
+// The eyes' smallest and largest drawn area over 6 s, sampled every other
+// frame (a blink holds closed for 2 of its 13 frames) with the rig drawn once
+// per sample: longer than the widest gap between two blinks, 343 frames
+// across the Blink loop's end.
 async function eyeArea(page: Page) {
-  const areas = (await eyesTrace(page, 105, 2, true)).map(
+  const areas = (await eyesTrace(page, 180, 2, true)).map(
     (found) => found.pixels,
   );
   return { least: Math.min(...areas), most: Math.max(...areas) };
