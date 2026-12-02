@@ -102,8 +102,28 @@ export function restoreSettings({
 }: { motion?: boolean; fullOrStatic?: boolean } = {}): void {
   setAttribute("theme", readTheme());
   if (fullOrStatic) {
-    setAttribute("motion", readMotion() === "reduce" ? "reduce" : "full");
+    setFullOrStatic();
     return;
   }
   setAttribute("motion", motion ? readMotion() : "system");
+}
+
+function setFullOrStatic(): void {
+  setAttribute("motion", readMotion() === "reduce" ? "reduce" : "full");
+}
+
+/**
+ * For a mount with only Full motion and Static: puts a choice another tab
+ * stores on this page's <html> too, as restoreSettings would; writes
+ * nothing. Returns the stop.
+ */
+export function followStoredMotion(): () => void {
+  const changed = (event: StorageEvent) => {
+    // A null key is the whole storage cleared.
+    if (event.key === MOTION_KEY || event.key === null) setFullOrStatic();
+  };
+  window.addEventListener("storage", changed);
+  return () => {
+    window.removeEventListener("storage", changed);
+  };
 }

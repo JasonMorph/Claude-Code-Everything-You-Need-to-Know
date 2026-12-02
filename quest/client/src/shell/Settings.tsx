@@ -1,13 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Segmented";
-import {
-  applyMotion,
-  applyTheme,
-  type MotionChoice,
-  readMotion,
-} from "../lib/settings";
-import { useThemeChoice } from "../lib/page";
+import { applyMotion, applyTheme } from "../lib/settings";
+import { useMotionChoice, useThemeChoice } from "../lib/page";
 import { useSlots } from "../mount/context";
 import { pageIndex } from "../pages/fetch";
 import { useSoundSwitch } from "../scene/sound/context";
@@ -64,9 +59,10 @@ export function SettingsBody({
 }: {
   onOpenPage: (path: string) => void;
 }) {
-  // Read from <html>, so the top bar's theme switch and this control agree.
+  // Read from <html>, so the top bar's theme switch and this control agree,
+  // and each shows what this page runs, not what another tab last stored.
   const theme = useThemeChoice();
-  const [motion, setMotion] = useState<MotionChoice>(readMotion);
+  const motion = useMotionChoice();
   const [release, setRelease] = useState<Release>({ state: "loading" });
   // Only a page with the Scene has sound to turn off.
   const sound = useSoundSwitch();
@@ -107,7 +103,6 @@ export function SettingsBody({
           options={FULL_OR_STATIC}
           value={motion === "reduce" ? "reduce" : "full"}
           onChange={(choice) => {
-            setMotion(choice);
             applyMotion(choice);
           }}
         />
@@ -118,7 +113,6 @@ export function SettingsBody({
           options={MOTIONS}
           value={motion}
           onChange={(choice) => {
-            setMotion(choice);
             applyMotion(choice);
           }}
         />

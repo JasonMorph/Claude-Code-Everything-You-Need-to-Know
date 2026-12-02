@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, createHashRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { QuestMotion } from "./components/QuestMotion";
-import { restoreSettings } from "./lib/settings";
+import { followStoredMotion, restoreSettings } from "./lib/settings";
 import { MountContext, type MountValue } from "./mount/context";
 import type { ClientMount } from "./mount/types";
 import { questRoutes } from "./routes";
@@ -49,11 +49,14 @@ export function mountQuest(root: HTMLElement, mount: ClientMount): () => void {
     throw new Error("Added routes need the browser router");
 
   // The stored theme and motion go on <html> before the first render, so Pip
-  // and the first screen start from them.
+  // and the first screen start from them. Full motion or Static also follows
+  // a choice made in another tab.
+  const fullOrStatic = mount.slots?.motionModes === "full-static";
   restoreSettings({
     motion: !(mount.slots?.settingsHide ?? []).includes("motion"),
-    fullOrStatic: mount.slots?.motionModes === "full-static",
+    fullOrStatic,
   });
+  const stopFollowing = fullOrStatic ? followStoredMotion() : () => undefined;
 
   const router =
     kind === "browser"
@@ -84,6 +87,7 @@ export function mountQuest(root: HTMLElement, mount: ClientMount): () => void {
   return () => {
     if (!mounted) return;
     mounted = false;
+    stopFollowing();
     reactRoot.unmount();
     router.dispose();
   };
