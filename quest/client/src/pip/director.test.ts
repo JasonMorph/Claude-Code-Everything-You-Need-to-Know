@@ -457,6 +457,48 @@ describe("Reactions", () => {
   });
 });
 
+describe("reduced motion with no Still Reactions (stillReactions false)", () => {
+  test("plays no Reaction: no page-load Greeting, no greet, no event's", () => {
+    const { director, at, send } = setup({
+      screen: "welcome",
+      reducedMotion: true,
+      stillReactions: false,
+    });
+    expect(director.model()).toMatchObject({ mode: "rest", reaction: null });
+    at(5_000);
+    expect(director.send({ type: "greet" }).reaction).toBeNull();
+    director.send({ type: "screen", screen: "step" });
+    expect(send(passed).reaction).toBeNull();
+    expect(send(firstLesson).reaction).toBeNull();
+  });
+
+  test("stops a Reaction playing when reduced motion comes on, and plays again once it is off", () => {
+    const { director, at } = setup({
+      screen: "welcome",
+      stillReactions: false,
+    });
+    expect(director.model().reaction).toMatchObject({ kind: "greeting" });
+    director.send({ type: "reducedMotion", on: true });
+    expect(director.model().reaction).toBeNull();
+    director.send({ type: "reducedMotion", on: false });
+    at(NOD_WINDOW_MS + 1);
+    expect(director.send({ type: "greet" }).reaction).toMatchObject({
+      kind: "greeting",
+    });
+  });
+
+  test("leaves full motion's Reactions and the default's Still ones as they were", () => {
+    expect(
+      setup({ screen: "welcome", stillReactions: false }).director.model()
+        .reaction,
+    ).toMatchObject({ kind: "greeting" });
+    expect(
+      setup({ screen: "welcome", reducedMotion: true }).director.model()
+        .reaction,
+    ).toMatchObject({ kind: "greeting" });
+  });
+});
+
 describe("Greeting", () => {
   test("plays on the first Welcome screen of a page load, once", () => {
     const { director, at } = setup({ screen: "welcome" });
