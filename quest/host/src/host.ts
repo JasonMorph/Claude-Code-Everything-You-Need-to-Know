@@ -118,11 +118,15 @@ export const HOST_ACTION_TYPES: readonly QuestActionType[] = [
 ];
 
 // The moments that stay pending until a tab shows them: a Lesson's first
-// completion, a Level complete, the course complete, and the notice that
-// the saved progress could not be read (ticket 213).
-const isNotice = (e: QuestEvent) =>
-  e.type === "notice" &&
-  (e.kind === "unreadable" || e.kind === "unreadable-kept");
+// completion, a Level complete, the course complete, the notice that the
+// saved progress could not be read (ticket 213), and the one that a
+// Lesson's starting files could not be laid (live Local, L5).
+const NOTICES: ReadonlySet<string> = new Set([
+  "unreadable",
+  "unreadable-kept",
+  "lesson-folder",
+]);
+const isNotice = (e: QuestEvent) => e.type === "notice" && NOTICES.has(e.kind);
 const isMilestone = (e: QuestEvent) =>
   (e.type === "lesson.completed" && e.firstTime) ||
   e.type === "level.completed" ||
@@ -421,6 +425,37 @@ export function createHost({
   // S1), each stamp the engine asks for is answered in this same turn, from
   // what is on disk now, and the save runs once after them, so the save
   // that records a Step's opening holds its baselines.
+  // A course whose Lessons each start from their own files: the Lesson on
+  // screen has its folder in project/ before a turn's looks and Checks run,
+  // and a Lesson started again starts from fresh files (lesson-folders.ts).
+  // False when it could not be laid: the caller says so once, and its
+  // Checks read project/ as it is. That Lesson is not tried again until
+  // another one comes on screen or it is started again, so a lay that keeps
+  // failing is not retried on every tick.
+  let unlaid: string | null = null;
+  function layLesson(
+    prev: EngineState | null,
+    item: EngineInput | null,
+  ): boolean {
+    const folders = adapters.lessons;
+    const now = state;
+    if (!folders || !now) return true;
+    const restarted =
+      item?.type === "lesson.restart" &&
+      JSON.stringify(prev?.progress[item.lesson]) !==
+        JSON.stringify(now.progress[item.lesson]);
+    if (!restarted && unlaid === now.lesson) return true;
+    try {
+      if (restarted) folders.reset(item.lesson);
+      else folders.show(now.lesson);
+      unlaid = null;
+      return true;
+    } catch {
+      unlaid = now.lesson;
+      return false;
+    }
+  }
+  const LAY_FAILED = { type: "notice", kind: "lesson-folder" } as const;
   function reduceTurn(item: EngineInput): QuestEvent[] {
     const prev = state as EngineState;
     const before = saveInStep ? JSON.stringify(inStepNow()) : null;
@@ -432,6 +467,7 @@ export function createHost({
       } as EngineInput);
     const r = stamp(state as EngineState, item);
     state = r.state;
+    if (!layLesson(prev, item)) input(LAY_FAILED);
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a wrapped engine may leave events out
     const events = [...(r.events ?? [])];
     let effects = r.effects;
@@ -921,6 +957,7 @@ export function createHost({
         ...(restored?.engine ? { inStep: restored.engine } : {}),
       });
       state = first;
+      const laid = layLesson(null, null);
       revision = 1;
       placeRevision = 1;
       place = placeOf(first);
@@ -948,6 +985,7 @@ export function createHost({
           type: "notice",
           kind: unreadable === "moved" ? "unreadable" : "unreadable-kept",
         });
+      if (!laid) input(LAY_FAILED);
       return snapshot();
     },
     // The watchers, the tick and the poll, then what --dir and the saved

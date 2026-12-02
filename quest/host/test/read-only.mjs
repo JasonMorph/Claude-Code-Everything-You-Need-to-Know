@@ -113,11 +113,46 @@ export function valuesOnly(text) {
   return out;
 }
 
+// The lesson folders (live Local, L5) lay a Lesson's starting files: the
+// one file besides the store that may write, and the one that may run git
+// other than read-only, with init, add and commit only, through
+// execFileSync("git", ...) and its own git() helper.
+const LAY_IMPORT =
+  /import\s*\{\s*execFileSync\s*\}\s*from\s*["']node:child_process["']/g;
+const LAY_GIT = /(?<![.\w$])execFileSync\s*\(\s*["']git["']/g;
+const LAY_PROCESS = /(?<![.\w$])execFileSync\b/g;
+const LAY_COMMANDS = /(?<![.\w$])git\(\s*["']([^"']+)["']/g;
+const LAY_ALLOWED = new Set(["init", "add", "commit"]);
+
+function layFindings(text, say) {
+  if (LOADERS.test(text)) say("loads a module by a name it computes");
+  if (count(CHILD_PROCESS, text) !== count(LAY_IMPORT, text))
+    say("reaches child_process another way than execFileSync by name");
+  if (
+    count(LAY_PROCESS, text) !==
+    count(LAY_IMPORT, text) + count(LAY_GIT, text)
+  )
+    say("runs execFileSync with another program than git");
+  if (
+    /(?<![.\w$])(spawn|spawnSync|execSync|exec|execFile|fork)\s*\(/.test(text)
+  )
+    say("starts a process another way than execFileSync");
+  for (const [, command] of text.matchAll(LAY_COMMANDS))
+    if (!LAY_ALLOWED.has(command)) say(`runs git ${command}`);
+  if (count(KILL, text)) say("signals a process");
+  if (PROCESS_HANDED.test(text))
+    say("hands process on, where what it calls can't be read");
+}
+
 // The findings for `files` ([{ path, text }], paths from the repository's
-// root, with forward slashes). `store` is the one file that may write.
+// root, with forward slashes). `store` is the one file that may write, and
+// `lays` the one that lays lesson folders.
 export function readOnlyFindings(
   files,
-  { store = "quest/host/src/store.ts" } = {},
+  {
+    store = "quest/host/src/store.ts",
+    lays = "quest/host/src/lesson-folders.ts",
+  } = {},
 ) {
   const found = [];
   for (const { path, text: source } of files) {
@@ -126,6 +161,11 @@ export function readOnlyFindings(
     if (NET_SPECIFIER.test(text)) say("imports a network module");
     for (const re of NET_CALLS)
       if (re.test(text)) say(`uses the network (${re.source})`);
+    if (path === lays) {
+      layFindings(text, say);
+      if (NEWER_NODE.test(text)) say("needs a newer Node than 22");
+      continue;
+    }
 
     const blanked = [...ALLOWED_CALLS, ALLOWED_SPAWN].reduce(
       (t, re) => t.replace(re, ""),

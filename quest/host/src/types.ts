@@ -1,3 +1,4 @@
+import type { LessonFolders } from "./lesson-folders.ts";
 // The host's adapters and interface, as types only (ticket 209). Real
 // adapters (real.ts) and fake ones (fake.ts) share these shapes.
 import type {
@@ -171,6 +172,8 @@ export interface Adapters {
   stop(): void;
   /** Answers stamp effects in the same turn (seam S1); none by default. */
   stamps?: Stamps | undefined;
+  /** Lays each Lesson's own starting files in project/ (lesson-folders.ts); none for a course whose Lessons share one. */
+  lessons?: LessonFolders | null | undefined;
   /** The real adapters' registry, for tests. */
   children?: Pick<Children, "size">;
 }
@@ -338,4 +341,6 @@ export interface RealOptions {
   askGit?: (root: string) => Promise<[string | null, string]>;
   runCheck?: RunCheck;
   runProbe?: RunProbe;
+  /** Where each Lesson's own starting files are, as <id>/project/; none for the guide's course. */
+  lessons?: string;
 }

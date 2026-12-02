@@ -57,11 +57,13 @@ const OWN_SPANS = new Set([
   ".practice",
   ".practice/",
   ".practice/learn.json",
+  ".practice/lessons/",
   "learn.json.unreadable",
   ".gitignore",
   "git init",
   "mkdir .practice",
   "npm run learn",
+  "project/",
 ]);
 
 /** What a string states that the app's words never may (copy.ts's rule). */

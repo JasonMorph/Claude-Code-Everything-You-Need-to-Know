@@ -30,6 +30,9 @@ const started = await start({
   // The repo's compiled course (npm run course:compile), read as the
   // template's.
   courseRoot: join(repo, "practice-template"),
+  // Each Lesson's own starting files, in a course that has them (Fix-It, in
+  // npm run live's tree); the guide's own course has none.
+  lessons: join(repo, "practice-template/lessons"),
   argv: process.argv.slice(3),
   env: process.env,
   platform: process.platform,

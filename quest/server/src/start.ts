@@ -33,6 +33,8 @@ export interface StartOptions {
   root: string;
   /** Where the course is read from: the copy, or the repo's template in development. */
   courseRoot?: string;
+  /** Where each Lesson's own starting files are (<id>/project/), for a course that has them. */
+  lessons?: string;
   argv: readonly string[];
   /** Where a relative --dir is from: npm's INIT_CWD, else the process's. */
   cwd?: string;
@@ -65,6 +67,7 @@ export interface Started {
 export async function start({
   root,
   courseRoot = root,
+  lessons,
   argv,
   env,
   cwd = env.INIT_CWD ?? process.cwd(),
@@ -109,7 +112,12 @@ export async function start({
   }
 
   const course = loadCourse(courseRoot);
-  const adapters = realAdapters({ root, env, platform });
+  const adapters = realAdapters({
+    root,
+    env,
+    platform,
+    ...(lessons === undefined ? {} : { lessons }),
+  });
   const saved = adapters.store.load();
   let ahead: FolderLook | undefined;
   if (dir !== undefined) {

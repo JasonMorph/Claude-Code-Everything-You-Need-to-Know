@@ -118,6 +118,28 @@ test("a planted network call, a planted process and a planted write each fail th
   );
 });
 
+// spec: never-runs-claude
+test("the lesson folders may write and run git init, add and commit, and nothing more", () => {
+  const LAYS = "quest/host/src/lesson-folders.ts";
+  const real = readFileSync(at(LAYS), "utf8");
+  assert.deepEqual(planted(real, LAYS), []);
+  for (const plant of [
+    'fetch("https://example.com");\n',
+    'import { spawn } from "node:child_process";\nspawn("curl", []);\n',
+    'execFileSync("curl", ["x"]);\n',
+    'git("push", "origin", "main");\n',
+    'git("config", "--global", "user.name", "x");\n',
+  ])
+    assert.notDeepEqual(planted(`${real}\n${plant}`, LAYS), [], plant);
+  assert.notDeepEqual(
+    planted(
+      'import { execFileSync } from "node:child_process";\nexecFileSync("git", ["init"]);\n',
+    ),
+    [],
+    "no other file may",
+  );
+});
+
 // The three planted breaks, each in the real text of the files that run
 // effects: every one is found.
 const PLANTS = {
