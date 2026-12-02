@@ -8,7 +8,6 @@
 // still tier draws none of it. jsdom has no WebGL.
 import {
   act,
-  cleanup,
   fireEvent,
   screen,
   waitFor,
@@ -317,31 +316,74 @@ describe("the support cup's link", () => {
     vi.spyOn(document, "visibilityState", "get").mockImplementation(
       () => visibility,
     );
-    localStorage.removeItem("quest.support");
   });
 
-  test("once a Lesson is finished, it opens the mount's page in a new tab, its words beside the cup", async () => {
-    await onWelcome(fullCourse, SUPPORT);
+  /** The link's label, and its reach over the steam and the cup. */
+  const label = () =>
+    link()?.querySelector<HTMLElement>("[data-support-label]") ?? null;
+  const reach = () => link()?.lastElementChild ?? null;
+  const shown = () => link()?.hasAttribute("data-shown") === true;
+
+  test("for every Learner, a fresh one too, it opens the mount's page in a new tab, its label hidden at rest", async () => {
+    const drawn = await onWelcome(course, SUPPORT);
     const a = link();
     expect(a).toHaveAttribute("href", SUPPORT.href);
     expect(a).toHaveAttribute("target", "_blank");
     expect(a).toHaveAttribute("rel", "noopener noreferrer");
-    expect(a).toHaveTextContent("Buy Pip a coffee");
+    expect(label()).toHaveTextContent("Buy Pip a coffee");
+    expect(shown()).toBe(false);
+    expect(drawn.lit?.()).toBe(false);
   });
 
-  test("none shows without the mount's support, nor before a Lesson is finished", async () => {
+  test("none shows without the mount's support", async () => {
     await onWelcome(fullCourse);
     expect(link()).toBeNull();
-    cleanup();
-    await onWelcome(course, SUPPORT);
-    expect(link()).toBeNull();
   });
 
-  test("followed, it keeps the cup alone, and Pip thanks the Learner only once the page has been hidden and shown again", async () => {
+  test("the pointer over the cup shows the label and lights the steam; crossing to the label keeps it, and it hides a moment after the pointer leaves both", async () => {
+    const drawn = await onWelcome(fullCourse, SUPPORT);
+    const cup = reach() as Element;
+    fireEvent.pointerEnter(cup, { pointerType: "mouse" });
+    expect(shown()).toBe(true);
+    expect(drawn.lit?.()).toBe(true);
+    // From the cup up to the label: out of the one, into the other.
+    fireEvent.pointerLeave(cup, { pointerType: "mouse" });
+    expect(shown()).toBe(true);
+    fireEvent.pointerEnter(label() as Element, { pointerType: "mouse" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(shown()).toBe(true);
+    fireEvent.pointerLeave(label() as Element, { pointerType: "mouse" });
+    expect(shown()).toBe(true);
+    await waitFor(() => {
+      expect(shown()).toBe(false);
+    });
+    expect(drawn.lit?.()).toBe(false);
+  });
+
+  test("a touch's first tap on the cup shows the label and keeps the page; a tap on the label opens it, and a tap elsewhere hides the label", async () => {
     await onWelcome(fullCourse, SUPPORT);
-    fireEvent.click(link() as HTMLElement);
-    expect(link()).toHaveAttribute("data-asked");
-    expect(link()).not.toHaveTextContent("Buy Pip a coffee");
+    const press = (el: Element) => {
+      fireEvent.pointerEnter(el, { pointerType: "touch" });
+      fireEvent.pointerDown(el, { pointerType: "touch" });
+      return fireEvent.click(el);
+    };
+    // fireEvent.click is false once the click's default was prevented.
+    expect(press(reach() as Element)).toBe(false);
+    expect(shown()).toBe(true);
+    expect(press(label() as Element)).toBe(true);
+    expect(shown()).toBe(true);
+    fireEvent.pointerDown(document.body, { pointerType: "touch" });
+    expect(shown()).toBe(false);
+  });
+
+  test("followed, Pip thanks the Learner only once the page has been hidden and shown again", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    fireEvent.pointerEnter(reach() as Element, { pointerType: "mouse" });
+    fireEvent.pointerDown(reach() as Element, { pointerType: "mouse" });
+    expect(fireEvent.click(reach() as Element)).toBe(true);
+    expect(label()).toHaveTextContent("Buy Pip a coffee");
     show("visible");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -354,7 +396,7 @@ describe("the support cup's link", () => {
     });
   });
 
-  test("the cup's glow and steam stay lit while the link keeps keyboard focus, the pointer gone", async () => {
+  test("keyboard focus shows the label and lights the steam, which stay while the link keeps focus, the pointer gone", async () => {
     const drawn = await onWelcome(fullCourse, SUPPORT);
     const a = link() as HTMLElement;
     // Tabbed to, so its focus is the keyboard's.
@@ -362,13 +404,19 @@ describe("the support cup's link", () => {
     act(() => {
       a.focus();
     });
+    expect(shown()).toBe(true);
     expect(drawn.lit?.()).toBe(true);
-    fireEvent.pointerEnter(a);
-    fireEvent.pointerLeave(a);
+    fireEvent.pointerEnter(a, { pointerType: "mouse" });
+    fireEvent.pointerLeave(a, { pointerType: "mouse" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(shown()).toBe(true);
     expect(drawn.lit?.()).toBe(true);
     act(() => {
       a.blur();
     });
+    expect(shown()).toBe(false);
     expect(drawn.lit?.()).toBe(false);
   });
 

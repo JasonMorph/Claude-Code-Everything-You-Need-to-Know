@@ -78,8 +78,8 @@ function useFollowed<T>(value: T): Followed<T> {
  * the still images. The workshop's parts on the page (Pip's bubble and
  * toolbar, the place tags, Explore, taps on the room) come with the
  * renderer, into the place the screen on show keeps for them. With the
- * mount's `support`, a cup steams on the shelf, and Welcome's room links
- * it once the Learner has finished a Lesson.
+ * mount's `support`, a cup steams on the workbench, and Welcome's room
+ * links it.
  */
 export function SceneView({
   screen,

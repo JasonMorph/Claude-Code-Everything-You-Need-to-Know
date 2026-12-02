@@ -290,15 +290,16 @@ export function lampGeometry(look: SceneLook, lamp: number): BufferGeometry {
 }
 
 /**
- * The support cup (SceneMount.support), on the shelf's lowest board just
- * right of the teal can and near the board's front, so the steam rising
- * from its lid clears the board above: where its foot stands, how tall it
- * is to the top of its lid, and how far the steam rises over the lid.
+ * The support cup (SceneMount.support), on the workbench's empty front
+ * right corner, right of and in front of the toaster and clear of the
+ * tools, so its steam rises in the open over the bench: where its foot
+ * stands, how tall it is to the top of its lid, and how far the steam
+ * rises over the lid.
  */
 export const CUP = {
-  x: 2.35,
-  y: 0.575,
-  z: -4.54,
+  x: 1.15,
+  y: 0.92,
+  z: 0.35,
   height: 0.36,
   steam: 0.62,
 } as const;
@@ -366,7 +367,7 @@ export function cupGeometry(look: SceneLook, colour: string): BufferGeometry {
 
 /**
  * The faint warm glow under the cup: the lamps' glow colour, unlit, laid
- * on the board and fading out from the cup, its opacity in its colours.
+ * on the bench and fading out from the cup, its opacity in its colours.
  */
 export function cupGlowGeometry(look: SceneLook): BufferGeometry {
   const glow = new Color(look.workshop.glow);
@@ -554,14 +555,11 @@ export const PLACE_ANCHORS: Readonly<Record<WorkshopPlaceId, V3>> = {
   "release-desk": [4.5, 1.25, 1.85],
 };
 
-/** How far forward the cup's steam leans as it leaves the lid, so it rises in front of the board above. */
-export const STEAM_LEAN = 0.13;
-
 /** Where the support cup's link hangs from: over its steam, where the steam has faded. */
 export const SUPPORT_ANCHOR: V3 = [
   CUP.x,
   CUP.y + CUP.height + CUP.steam * 0.85,
-  CUP.z + STEAM_LEAN,
+  CUP.z,
 ];
 
 /** The front of the support cup's foot, where the link's reach over the cup ends. */

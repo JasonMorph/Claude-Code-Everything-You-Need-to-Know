@@ -74,11 +74,11 @@ export interface SceneMount {
    */
   pip?: boolean;
   /**
-   * A support page the room asks for, once the Learner has finished a
-   * Lesson: a takeaway cup with steam rising from it on the workshop's
-   * shelf, and over it a link that opens the page in a new tab. Absent,
-   * the room draws no cup and asks for nothing; the client holds no page,
-   * words or colour of its own for it.
+   * A support page the room links: a takeaway cup with steam rising from
+   * it on the workshop's workbench, which shows a link over it on hover,
+   * focus or a first tap, opening the page in a new tab. Absent, the room
+   * draws no cup and asks for nothing; the client holds no page, words or
+   * colour of its own for it.
    */
   support?: SceneSupport;
 }
@@ -91,7 +91,7 @@ export interface SceneSupport {
   label: string;
   /** What Pip says, celebrating, when the page shows again after the link was followed. */
   thanks: string;
-  /** The cup's sleeve and the link's cup, and the whole link on hover and focus: a CSS hex colour. */
+  /** The cup's sleeve and the link's cup, and the whole label under the pointer and on focus: a CSS hex colour. */
   colour: string;
 }
 

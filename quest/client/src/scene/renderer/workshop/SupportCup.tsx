@@ -1,12 +1,14 @@
-// The support cup on the workshop's shelf (SceneMount.support): a
+// The support cup on the workshop's workbench (SceneMount.support): a
 // takeaway cup baked like the room, a faint warm glow under it, and steam
 // rising from its lid, so the coffee reads as hot at a glance. The steam
-// is a few soft ribbons the shader sways and fades, unlit and translucent,
-// facing the camera. The page's link over the cup sets the workshop's
-// hover flag, which brightens the glow and thickens the steam; the mesh
-// itself takes no pick. A desktop draws every frame anyway; a phone draws
-// on demand, so while Welcome shows its room the steam asks for frames at
-// a capped rate, and nowhere else.
+// is two soft plumes facing the camera, unlit and translucent: the shader
+// scrolls a soft noise up each one, so wisps leave the lid faint, rise
+// slowly, widen and curl, and fade out before the plume ends, each wisp on
+// its own unrepeating course. The page's link over the cup sets the
+// workshop's hover flag, which brightens the glow and thickens the steam;
+// the mesh itself takes no pick. A desktop draws every frame anyway; a
+// phone draws on demand, so while Welcome shows its room the steam asks
+// for frames at a capped rate, and nowhere else.
 import { useFrame, useThree } from "@react-three/fiber";
 import {
   memo,
@@ -31,46 +33,48 @@ import type { SceneLook, SceneTier, ScreenOnShow } from "../../../mount/types";
 import { SceneContext } from "../../context";
 import { workshopOf } from "../../workshop/store";
 import { mix } from "./bake";
-import { CUP, cupGeometry, cupGlowGeometry, STEAM_LEAN } from "./room";
+import { CUP, cupGeometry, cupGlowGeometry } from "./room";
 
 /**
- * The phone's frame rate for the steam while Welcome shows: enough for a
- * soft rise and sway, a quarter or so of a full-rate loop's frames.
+ * The phone's frame rate for the steam while Welcome shows: the slow rise
+ * moves about a pixel a frame there, so this reads as smooth.
  */
-export const STEAM_FPS = 18;
+export const STEAM_FPS = 30;
 
-/** Each wisp: where it leaves the lid across the cup, its phase, and how high it rises, as a share of CUP.steam. */
-const WISPS: readonly (readonly [number, number, number])[] = [
-  [-0.032, 0, 0.82],
-  [0.004, 0.37, 1],
-  [0.036, 0.71, 0.9],
+/** Each plume: where it leaves the lid across the cup, its noise's seed, and how high it rises, as a share of CUP.steam. */
+const PLUMES: readonly (readonly [number, number, number])[] = [
+  [-0.012, 0, 1],
+  [0.016, 0.61, 0.82],
 ];
-/** Rows along a wisp: enough for its sway to curve smoothly. */
+/** Rows along a plume and columns across it: enough for its sway to curve and its width to feather. */
 const ROWS = 24;
+const COLUMNS = 4;
 
-/** The wisps' ribbons, each a strip from the lid up; the shader places every vertex. */
+/** The plumes, each a grid from the lid up; the shader places every vertex. */
 function steamGeometry(): BufferGeometry {
   const positions: number[] = [];
   const uvs: number[] = [];
-  const wisps: number[] = [];
+  const plumes: number[] = [];
   const index: number[] = [];
-  for (const [across, phase, rise] of WISPS) {
+  for (const [across, seed, rise] of PLUMES) {
     const first = positions.length / 3;
     for (let row = 0; row <= ROWS; row++)
-      for (const side of [0, 1]) {
+      for (let column = 0; column <= COLUMNS; column++) {
         positions.push(0, 0, 0);
-        uvs.push(side, row / ROWS);
-        wisps.push(across, phase, rise * CUP.steam);
+        uvs.push(column / COLUMNS, row / ROWS);
+        plumes.push(across, seed, rise * CUP.steam);
       }
-    for (let row = 0; row < ROWS; row++) {
-      const a = first + row * 2;
-      index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
+    for (let row = 0; row < ROWS; row++)
+      for (let column = 0; column < COLUMNS; column++) {
+        const a = first + row * (COLUMNS + 1) + column;
+        const b = a + COLUMNS + 1;
+        index.push(a, a + 1, b, a + 1, b + 1, b);
+      }
   }
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(positions, 3));
   g.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  g.setAttribute("wisp", new Float32BufferAttribute(wisps, 3));
+  g.setAttribute("plume", new Float32BufferAttribute(plumes, 3));
   g.setIndex(index);
   return g;
 }
@@ -78,27 +82,22 @@ function steamGeometry(): BufferGeometry {
 const STEAM_VERTEX = /* glsl */ `
 uniform float time;
 uniform float hover;
-uniform float lean;
-attribute vec3 wisp;
-varying float along;
-varying float across;
-varying float phase;
+attribute vec3 plume;
+varying vec2 at;
+varying float seed;
 void main() {
   float v = uv.y;
-  phase = wisp.y * 6.2832;
-  float rise = wisp.z * (1.0 + 0.12 * hover);
-  float h = rise * v;
-  // A wave travelling up the wisp, growing as it rises, and a slow drift.
-  float sway = (0.006 + 0.07 * v) * sin(v * 6.5 - time * 2.3 + phase)
-    + 0.025 * v * sin(time * 0.6 + phase * 1.3);
-  // It leans forward off the lid, out from under the board above, then rises.
-  vec3 at = vec3(wisp.x + sway, h, lean * (1.0 - exp(-h / 0.07)));
-  vec4 view = modelViewMatrix * vec4(at, 1.0);
+  float h = plume.z * v * (1.0 + 0.1 * hover);
+  float t = time + plume.y * 40.0;
+  // A slow sway, out of step between the plumes, that grows as it rises.
+  float sway = v * v * (0.05 * sin(t * 0.31 + v * 1.7)
+    + 0.03 * sin(t * 0.19 + 2.1 - v * 2.3));
+  vec4 view = modelViewMatrix * vec4(plume.x + sway, h, 0.0, 1.0);
   // Its width faces the camera, widening as it rises.
-  view.x += (uv.x - 0.5) * mix(0.055, 0.13, v) * (1.0 + 0.35 * hover);
+  view.x += (uv.x - 0.5) * mix(0.08, 0.3, v) * (1.0 + 0.15 * hover);
   gl_Position = projectionMatrix * view;
-  along = v;
-  across = uv.x * 2.0 - 1.0;
+  at = uv;
+  seed = plume.y;
 }
 `;
 
@@ -107,24 +106,45 @@ uniform float time;
 uniform float hover;
 uniform vec3 colour;
 uniform float opacity;
-varying float along;
-varying float across;
-varying float phase;
+varying vec2 at;
+varying float seed;
+// Value noise over a 289-cell tile, so its cells stay small numbers however long the page runs.
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float noise(vec2 p) {
+  vec2 i = mod(floor(p), 289.0);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  vec2 j = mod(i + 1.0, 289.0);
+  return mix(
+    mix(hash(i), hash(vec2(j.x, i.y)), u.x),
+    mix(hash(vec2(i.x, j.y)), hash(j), u.x),
+    u.y
+  );
+}
 void main() {
-  // In over the lid, out toward the top.
-  float ends = smoothstep(0.0, 0.12, along) * (1.0 - smoothstep(0.5, 1.0, along));
-  // Puffs rising along it, and the wisp breathing in and out on its own.
-  float puffs = 0.72 + 0.28 * sin(along * 9.0 - time * 3.1 + phase * 1.7);
-  float breath = 0.78 + 0.22 * sin(time * 0.85 + phase);
-  float edge = 1.0 - across * across;
-  float a = ends * puffs * breath * edge * edge * opacity * (1.0 + 0.55 * hover);
+  // The noise rises through the plume, slowly, bent sideways by a slower
+  // noise of its own so its wisps curl as they go.
+  vec2 p = vec2((at.x - 0.5) * 1.6, at.y * 1.8 - time * 0.4) + seed * 31.0;
+  p.x += 0.9 * (noise(vec2(at.y * 1.3 - time * 0.21, seed * 7.0 + time * 0.05)) - 0.5);
+  float d = 0.62 * noise(p) + 0.38 * noise(p * 2.1 + vec2(5.2, 1.3));
+  // Over the lid the steam is one thin, steady stream; higher, it breaks into wisps.
+  d += 0.3 * (1.0 - smoothstep(0.0, 0.4, at.y));
+  d = smoothstep(mix(0.32, 0.24, hover), 0.78, d);
+  // Feathered sides, faint over the lid and gone before the plume ends.
+  float side = 1.0 - smoothstep(0.2, 1.0, abs(at.x - 0.5) * 2.0);
+  float ends = smoothstep(0.0, 0.1, at.y) * (1.0 - smoothstep(0.4, 0.92, at.y));
+  float a = d * side * ends * opacity * (1.0 + 0.35 * hover);
   gl_FragColor = vec4(colour, clamp(a, 0.0, 1.0));
   #include <colorspace_fragment>
 }
 `;
 
 /** How strongly the steam shows at rest, and the glow under the cup at rest and hovered. */
-const STEAM_OPACITY = 0.95;
+const STEAM_OPACITY = 0.8;
 const GLOW = { rest: 0.4, hover: 0.85 } as const;
 /** How fast the hover's brightening eases in and out, per second. */
 const HOVER_RATE = 8;
@@ -187,7 +207,6 @@ export const SupportCup = memo(function SupportCup({
           uniforms: {
             time: { value: 0 },
             hover: { value: 0 },
-            lean: { value: STEAM_LEAN },
             // The paper's warmth, near white, in each look.
             colour: { value: mix(look.workshop.paper, "#ffffff", 0.5) },
             opacity: { value: STEAM_OPACITY },

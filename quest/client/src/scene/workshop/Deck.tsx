@@ -4,7 +4,7 @@
 // loads them: Pip's bubble over his head and the live line that says what
 // he does, a tag over each Level's place, Pip's toolbar, Explore with its
 // stick, taps on the room itself and, with the mount's support, the link
-// over the steaming cup on the shelf. Every part is HTML on a surface over
+// over the steaming cup on the workbench. Every part is HTML on a surface over
 // the canvas, which stays aria-hidden and inert; each 3D move has a button
 // or a link. No key is caught but Explore's, and only while it is on; Tab
 // never is.
@@ -18,9 +18,11 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import type { LessonId } from "@quest/contract";
@@ -80,7 +82,7 @@ export interface WorkshopDeckProps {
   /** The 3D Pip stands in the room, so his bubble, his buttons and Explore come too. */
   pip: boolean;
   stations: readonly SceneStation[];
-  /** The mount's support page, which the room's cup links once a Lesson is finished. */
+  /** The mount's support page, which the room's cup links. */
   support?: SceneSupport;
 }
 
@@ -225,11 +227,7 @@ export function WorkshopDeck({
   );
   // Pip's bubble alone takes no taps: the screen it rides on keeps them.
   useRoomTaps(onTap, ready && kind !== "pip");
-  const thanks = useSupportThanks(support, say);
-  // The room asks only after value: once this browser has finished a Lesson.
-  const finished =
-    snapshot?.course.levels.some((l) => l.lessons.some((s) => s.complete)) ===
-    true;
+  const thanked = useSupportThanks(support, say);
 
   if (!ready) return null;
   return (
@@ -240,13 +238,7 @@ export function WorkshopDeck({
         <PlaceTags places={places} next={next} quiet={exploring} />
       )}
       {kind === "room" && support !== undefined && (
-        <SupportTag
-          support={support}
-          linked={finished}
-          asked={thanks.asked}
-          quiet={exploring}
-          onOpened={thanks.opened}
-        />
+        <SupportTag support={support} quiet={exploring} onOpened={thanked} />
       )}
       {pip &&
         kind !== "pip" &&
@@ -625,44 +617,22 @@ function PlaceTag({
   );
 }
 
-/** Where this browser keeps that the support link was followed, so the link goes quiet: its cup alone. */
-const SUPPORT_KEY = "quest.support";
-
-function readAsked(): boolean {
-  try {
-    return localStorage.getItem(SUPPORT_KEY) === "asked";
-  } catch {
-    return false;
-  }
-}
-
-function storeAsked(): void {
-  try {
-    localStorage.setItem(SUPPORT_KEY, "asked");
-  } catch {
-    // Storage refused: the link goes quiet for this page only.
-  }
-}
-
 /**
- * The support link's after: once followed, the link goes quiet in this
- * browser (`asked`), and the first time the page shows again after it was
- * hidden, as the new tab gives way, Pip celebrates where he stands and says
- * the mount's thanks, whether or not anything was given. Nothing moves him
- * before the tab opens.
+ * The support link's after: the first time the page shows again after the
+ * link was followed and the page hidden, as the new tab gives way, Pip
+ * celebrates where he stands and says the mount's thanks, whether or not
+ * anything was given. Nothing moves him before the tab opens. Gives what
+ * the link calls as it is followed.
  */
 function useSupportThanks(
   support: SceneSupport | undefined,
   say: (words: ReactNode) => void,
-): { asked: boolean; opened: () => void } {
+): () => void {
   const sendPip = usePipInput();
-  const [asked, setAsked] = useState(readAsked);
   /** Followed, then hidden: the page's next show thanks. */
   const after = useRef<"none" | "opened" | "hidden">("none");
   const opened = useCallback(() => {
     after.current = "opened";
-    storeAsked();
-    setAsked(true);
   }, []);
   const thanks = support?.thanks;
   useEffect(() => {
@@ -688,7 +658,7 @@ function useSupportThanks(
       if (timer !== null) clearTimeout(timer);
     };
   }, [thanks, sendPip, say]);
-  return { asked, opened };
+  return opened;
 }
 
 /** Black or white, whichever reads on `hex` (a CSS hex colour), by its relative luminance. */
@@ -709,59 +679,46 @@ function inkOn(hex: string): string {
     : "#fff";
 }
 
+/** How long the support link's label stays once the pointer has left the cup and the label, in ms: long enough to cross from one to the other. */
+const SUPPORT_LINGER_MS = 400;
+
 /**
  * The support link over the steaming cup on Welcome's room: a real link
- * that opens the mount's page in a new tab on the tap itself, hung over the
- * top of the steam, its transparent reach running down over the steam and
- * the cup, so a tap on the cup is the link's too; only its panel and its
- * reach take a pointer, never the rest of its box. Where Welcome's card
- * covers the spot over the steam, as on a short phone, it hangs under the
- * cup instead, its reach running up (reachOverCup). It asks quietly: the
- * cup's coffee in the support's colour and the words in a muted colour on
- * the page's surface (a phone shows the cup alone), and the whole link in
- * the support's colour on hover and keyboard focus, which brighten the
- * cup's glow and thicken its steam while either lasts. Followed once, it
- * keeps the cup alone; with Explore on, it steps back as the place tags do.
- * Until `linked` (a Lesson finished) there is no link, only the reach,
- * unseen: the place tags keep clear of the cup and its steam either way, as
- * a phone pins the kit organizer's tag at the page's edge right over the
- * shelf.
+ * that opens the mount's page in a new tab on the click itself. Its
+ * transparent reach runs over the steam and the cup, so the cup is the
+ * link's: a hand over it, and a click on it opens the page. Its label, the
+ * cup icon and the support's words on the page's surface, is hidden at
+ * rest and fades in over the steam while the pointer is over the cup or
+ * the label, or the link has keyboard focus, and out a moment after the
+ * pointer has left both; the label turns the support's colour under the
+ * pointer and on keyboard focus. A touch has no hover, so its first tap on
+ * the cup shows the label and keeps the page where it is, a tap on the
+ * label opens the page, and a tap anywhere else hides it. While the label
+ * shows, the cup's glow brightens and its steam thickens. Only the reach,
+ * and the label while it shows, take a pointer, never the rest of its box.
+ * Where Welcome's card covers the spot over the steam, as on a short
+ * phone, it hangs under the cup instead, its reach running up
+ * (reachOverCup). With Explore on, it steps back as the place tags do. The
+ * place tags keep clear of the cup and its steam, as a phone pins the kit
+ * organizer's tag at the page's edge.
  */
 function SupportTag({
   support,
-  linked,
-  asked,
   quiet,
   onOpened,
 }: {
   support: SceneSupport;
-  linked: boolean;
-  asked: boolean;
   quiet: boolean;
   onOpened: () => void;
 }): ReactNode {
   const workshop = useWorkshop();
   const ref = useAnchored<HTMLDivElement>("support", reachOverCup(workshop));
-  // Lit while the pointer is on the link or it has keyboard focus, as its yellow is.
-  const lit = useRef({ pointer: false, focus: false });
-  const light = useCallback(
-    (part: "pointer" | "focus", on: boolean) => {
-      lit.current[part] = on;
-      workshop.setSupportHover(lit.current.pointer || lit.current.focus);
-    },
-    [workshop],
-  );
-  useEffect(
-    () => () => {
-      workshop.setSupportHover(false);
-    },
-    [workshop],
-  );
+  const link = useRef<HTMLAnchorElement>(null);
+  const shown = useSupportShown(workshop, link);
   const hung = cx(
     "absolute bottom-[calc(var(--reach,0px)*-1)] left-0 flex w-max -translate-x-1/2 flex-col items-center",
     "data-[hang=below]:top-0 data-[hang=below]:bottom-auto data-[hang=below]:flex-col-reverse",
   );
-  const reach = "block h-[var(--reach,0px)] w-11";
   return (
     <div
       ref={ref}
@@ -774,71 +731,163 @@ function SupportTag({
         } as CSSProperties
       }
     >
-      {!linked ? (
-        <span aria-hidden="true" data-deck-clear="" className={hung}>
-          <span className={reach} />
-        </span>
-      ) : (
-        <a
-          href={support.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={`${support.label} (opens in a new tab)`}
-          data-support-tag=""
-          data-deck-clear=""
-          {...(asked ? { "data-asked": "" } : {})}
-          onClick={onOpened}
-          onPointerEnter={() => {
-            light("pointer", true);
-          }}
-          onPointerLeave={() => {
-            light("pointer", false);
-          }}
-          onFocus={(event) => {
-            light("focus", event.currentTarget.matches(":focus-visible"));
-          }}
-          onBlur={() => {
-            light("focus", false);
-          }}
+      <a
+        ref={link}
+        href={support.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${support.label} (opens in a new tab)`}
+        data-support-tag=""
+        data-deck-clear=""
+        {...(shown.on ? { "data-shown": "" } : {})}
+        onClick={(event) => {
+          if (shown.click()) onOpened();
+          else event.preventDefault();
+        }}
+        onPointerDown={shown.down}
+        onPointerEnter={shown.enter}
+        onPointerLeave={shown.leave}
+        onFocus={shown.focus}
+        onBlur={shown.blur}
+        className={cx(
+          hung,
+          "group no-underline outline-none data-[hang=none]:invisible",
+        )}
+      >
+        <span
+          data-support-label=""
           className={cx(
-            hung,
-            "group no-underline outline-none data-[hang=none]:invisible",
+            PANEL,
+            "flex min-h-11 min-w-11 translate-x-(--shift,0px) items-center justify-center gap-1.5 px-2.5 pr-3.5 text-sm font-semibold text-muted",
+            "pointer-events-none opacity-gone group-data-[shown]:pointer-events-auto group-data-[shown]:opacity-100",
+            "transition-[opacity,background-color,border-color,color,box-shadow] duration-(--duration-base) ease-out",
+            "hover:border-(--support) hover:bg-(--support) hover:text-(--support-ink)",
+            "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
+            "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
+            quiet ? "border-line shadow-none" : "border-line shadow-md",
           )}
         >
-          <span
-            className={cx(
-              PANEL,
-              "pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-sm font-semibold text-muted",
-              "transition-[background-color,border-color,color,box-shadow] duration-(--duration-fast) ease-out",
-              "group-hover:border-(--support) group-hover:bg-(--support) group-hover:text-(--support-ink)",
-              "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
-              "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
-              !asked && "md:pr-3.5",
-              quiet ? "border-line shadow-none" : "border-line shadow-md",
-            )}
-          >
-            <CupIcon />
-            {!asked && (
-              <span className="whitespace-nowrap max-md:hidden">
-                {support.label}
-              </span>
-            )}
-          </span>
-          {/* The reach over the steam and the cup: the link's, unseen. */}
-          <span
-            aria-hidden="true"
-            className={cx(reach, "pointer-events-auto")}
-          />
-        </a>
-      )}
+          <CupIcon />
+          <span className="whitespace-nowrap">{support.label}</span>
+        </span>
+        {/* The reach over the steam and the cup: the link's, unseen. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-auto block h-[var(--reach,0px)] w-11"
+        />
+      </a>
     </div>
   );
 }
 
 /**
- * The support link's fit: the top of the steam, kept inside the window's
- * sides, with its reach set to run from there to the cup's foot. The link
- * hangs over the steam (`data-hang="above"`) or, where a part the tags
+ * Whether the support link's label shows, and the link's handlers that
+ * say so: a hovering pointer over the cup or the label (and for
+ * SUPPORT_LINGER_MS after it leaves both), keyboard focus, or a touch's
+ * first tap on the cup until a tap elsewhere. It lights the cup's glow and
+ * steam through the workshop's hover flag while it shows. `click` says
+ * whether a click opens the page: all but a touch's tap while the label
+ * was hidden.
+ */
+function useSupportShown(
+  workshop: ReturnType<typeof useWorkshop>,
+  link: RefObject<HTMLAnchorElement | null>,
+) {
+  const [on, setOn] = useState(false);
+  /** Why it shows, the pointer's linger after it left, and the last press on the link: a touch's, and whether the label showed then. */
+  const state = useRef({
+    pointer: false,
+    focus: false,
+    tapped: false,
+    linger: null as ReturnType<typeof setTimeout> | null,
+    press: null as { touch: boolean; shown: boolean } | null,
+  });
+  const tell = useCallback(() => {
+    const { pointer, focus, tapped } = state.current;
+    const now = pointer || focus || tapped;
+    setOn(now);
+    workshop.setSupportHover(now);
+  }, [workshop]);
+  // A tap anywhere but the link hides a label a tap showed.
+  useEffect(() => {
+    if (!on) return;
+    const s = state.current;
+    const away = (event: PointerEvent) => {
+      if (!s.tapped) return;
+      if (event.target instanceof Node && link.current?.contains(event.target))
+        return;
+      s.tapped = false;
+      tell();
+    };
+    document.addEventListener("pointerdown", away);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+    };
+  }, [on, tell, link]);
+  useEffect(() => {
+    const s = state.current;
+    return () => {
+      if (s.linger !== null) clearTimeout(s.linger);
+      workshop.setSupportHover(false);
+    };
+  }, [workshop]);
+  const shows = () => {
+    const { pointer, focus, tapped } = state.current;
+    return pointer || focus || tapped;
+  };
+  const stopLinger = () => {
+    const s = state.current;
+    if (s.linger !== null) clearTimeout(s.linger);
+    s.linger = null;
+  };
+  return {
+    on,
+    enter: (event: ReactPointerEvent) => {
+      if (event.pointerType === "touch") return;
+      stopLinger();
+      state.current.pointer = true;
+      tell();
+    },
+    leave: (event: ReactPointerEvent) => {
+      if (event.pointerType === "touch") return;
+      stopLinger();
+      state.current.linger = setTimeout(() => {
+        state.current.linger = null;
+        state.current.pointer = false;
+        tell();
+      }, SUPPORT_LINGER_MS);
+    },
+    down: (event: ReactPointerEvent) => {
+      state.current.press = {
+        touch: event.pointerType === "touch",
+        shown: shows(),
+      };
+    },
+    click: (): boolean => {
+      const s = state.current;
+      const pressed = s.press;
+      s.press = null;
+      if (pressed?.touch !== true || pressed.shown) return true;
+      s.tapped = true;
+      tell();
+      return false;
+    },
+    focus: (event: ReactFocusEvent) => {
+      state.current.focus = event.currentTarget.matches(":focus-visible");
+      tell();
+    },
+    blur: () => {
+      state.current.focus = false;
+      tell();
+    },
+  };
+}
+
+/**
+ * The support link's fit: the top of the steam, with its reach set to run
+ * from there to the cup's foot and its label moved sideways (`--shift`) as
+ * far as keeps it inside the window's sides, the reach staying on the
+ * cup. The link hangs over the steam (`data-hang="above"`) or, where a part the tags
  * keep clear of covers that spot (Welcome's card on a short phone), under
  * the cup (`below`). Where such a part covers the cup's foot, so no cup is
  * seen, or neither spot is clear, the link hides (`none`) and takes no
@@ -854,12 +903,13 @@ function reachOverCup(
     el.style.setProperty("--reach", `${String(Math.round(foot - anchor.y))}px`);
     const hung = el.firstElementChild as HTMLElement | null;
     const half = (hung?.offsetWidth ?? 0) / 2;
-    const x = clamp(
-      anchor.x,
-      EDGE_PX + half,
-      window.innerWidth - EDGE_PX - half,
+    const x = anchor.x;
+    const label =
+      clamp(x, EDGE_PX + half, window.innerWidth - EDGE_PX - half) - half;
+    el.style.setProperty(
+      "--shift",
+      `${String(Math.round(label + half - x))}px`,
     );
-    // Before a finished Lesson there is only the reach: no link to hang.
     if (!(hung instanceof HTMLAnchorElement)) return { x, y: anchor.y };
     const tall =
       (hung.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
@@ -875,10 +925,10 @@ function reachOverCup(
     const seen = clear(cupX - 1, foot - 1, cupX + 1, foot);
     const above =
       anchor.y - tall >= EDGE_PX &&
-      clear(x - half, anchor.y - tall, x + half, anchor.y);
+      clear(label, anchor.y - tall, label + 2 * half, anchor.y);
     const below =
       foot + tall <= window.innerHeight - EDGE_PX &&
-      clear(x - half, foot, x + half, foot + tall);
+      clear(label, foot, label + 2 * half, foot + tall);
     hung.dataset.hang = !seen
       ? "none"
       : above
