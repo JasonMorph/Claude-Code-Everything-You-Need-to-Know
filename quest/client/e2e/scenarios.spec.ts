@@ -5,9 +5,15 @@
 // resume.
 import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { bar, heading, move, playTo, saveAt, saveBefore } from "./play.ts";
-import { practiceCopy, repoRoot, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  test,
+  practiceCopy,
+  repoRoot,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 import {
   courseLessons,
   expectStill,

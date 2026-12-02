@@ -15,6 +15,7 @@ import { dirAhead } from "./dir.ts";
 import { createStreams } from "./events.ts";
 import { codespaceUrl, localUrl, stopLine, type Env } from "./launch.ts";
 import { BASE_PORT, PORT_TRIES, listen, type TryListen } from "./listen.ts";
+import { createSession, type Session } from "./session.ts";
 import type { Statics } from "./statics.ts";
 
 export const USAGE = "Usage: npm run learn [-- --dir <folder>]";
@@ -56,13 +57,27 @@ export interface StartOptions {
   loadCourse: (root: string) => readonly CourseEntry[];
   /** Replaces the real listen, for a test. */
   probe?: (server: Server) => TryListen;
+  /**
+   * The terminal the app runs in: each line typed there (Enter) prints a
+   * fresh link, and opens it where the app opens its address.
+   */
+  input?: { on(event: "data", fn: (chunk: Buffer | string) => void): unknown };
 }
 
 export interface Started {
   server: Server;
   port: number;
   host: Host;
+  session: Session;
 }
+
+/** The fragment that carries a launch code: base64url only, which no shell or cmd splits. */
+export const linkTo = (address: string, code: string) =>
+  `${address}/#k-${code}`;
+
+/** The line under the first address, for a page that needs a fresh link. */
+export const FRESH_HINT =
+  "If the page asks for a fresh link, press Enter here.\n";
 
 export async function start({
   root,
@@ -85,6 +100,7 @@ export async function start({
   realAdapters,
   loadCourse,
   probe,
+  input,
 }: StartOptions): Promise<Started | null> {
   // A bare --dir, last or empty, is no folder: the app starts without it.
   const args = [...argv];
@@ -150,6 +166,7 @@ export async function start({
   const opened = Promise.withResolvers<undefined>();
   const bound: { port?: number } = {};
   const streams = createStreams();
+  const session = createSession();
   const app = createApp({
     health: () => ({ ok: true, instance: host.instance }),
     statics,
@@ -159,6 +176,7 @@ export async function start({
     ready: opened.promise,
     root,
     streams,
+    session,
     log: (line) => stderr.write(`${line}\n`),
   });
   const up = await listen({
@@ -202,14 +220,23 @@ export async function start({
   });
 
   // The address goes out as soon as the server listens, not after git: the
-  // page waits for its first snapshot (ticket 218).
+  // page waits for its first snapshot (ticket 218). It carries a launch code
+  // (session.ts), and Enter in this terminal gives a fresh one.
   if (announce) {
     const forwarded = codespaceUrl(env, port);
-    const local = localUrl(port);
-    stdout.write(
-      `${forwarded ?? `Claude Code Quest is running at ${local}`}\n`,
-    );
-    if (!forwarded && isTTY) openBrowser(local);
+    const address = forwarded ?? localUrl(port);
+    const announceLink = (first: boolean) => {
+      const link = linkTo(address, session.issue());
+      stdout.write(
+        `${first ? "Claude Code Quest is running at" : "A fresh link:"} ${link}\n`,
+      );
+      if (first) stdout.write(FRESH_HINT);
+      if (!forwarded && isTTY) openBrowser(link);
+    };
+    announceLink(true);
+    input?.on("data", (chunk) => {
+      if (!shutdown.done && String(chunk).includes("\n")) announceLink(false);
+    });
   }
 
   try {
@@ -223,8 +250,8 @@ export async function start({
     opened.resolve(undefined);
   }
   // A signal while git answered has already stopped everything.
-  if (shutdown.done) return { ...up, host };
+  if (shutdown.done) return { ...up, host, session };
   host.start();
   host.firstLook();
-  return { ...up, host };
+  return { ...up, host, session };
 }

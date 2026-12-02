@@ -217,7 +217,10 @@ export function PipStageProvider({ children }: { children: ReactNode }) {
 
   // Pip rests while the connection is lost; waiting for the first snapshot is not lost.
   const connection = useConnection();
-  const lost = connection === "reconnecting" || connection === "stopped";
+  const lost =
+    connection === "reconnecting" ||
+    connection === "stopped" ||
+    connection === "locked";
   useEffect(() => {
     stage.send({ type: "connection", lost });
   }, [stage, lost]);

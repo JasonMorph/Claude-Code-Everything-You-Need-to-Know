@@ -411,12 +411,39 @@ export function checkRuns({ copy, env }) {
   return { ok: problems.length === 0, problems };
 }
 
-/** The first `event: snapshot` frame's data from an SSE stream at `url`. */
-export async function firstSnapshot(url, deadlineMs = 10_000) {
+/**
+ * The session secret a printed link's launch code buys, claimed as the page
+ * claims it (quest/server/src/session.ts), or null for a link without one.
+ */
+export async function claimLink(link) {
+  const code = link === null ? null : /#k-([\w-]{22})$/.exec(link)?.[1];
+  if (code === undefined || code === null) return null;
+  const origin = new URL(link).origin;
+  const response = await fetch(`${origin}/api/session/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ code }),
+  });
+  const body = await response.json();
+  if (typeof body.secret !== "string")
+    throw new Error(`the launch code was refused: ${JSON.stringify(body)}`);
+  return body.secret;
+}
+
+/**
+ * The first `event: snapshot` frame's data from an SSE stream at `url`,
+ * with the session `secret` when the app asks for one.
+ */
+export async function firstSnapshot(url, deadlineMs = 10_000, secret = null) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deadlineMs);
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, {
+      signal: controller.signal,
+      ...(secret === null
+        ? {}
+        : { headers: { Authorization: `Bearer ${secret}` } }),
+    });
     if (response.status !== 200)
       throw new Error(`GET ${url} answered ${String(response.status)}`);
     const decoder = new TextDecoder();
@@ -474,7 +501,10 @@ export async function learnResumes({ repoRoot, copy, env }) {
   };
   const app = await startLearn(copy, { env, deadlineMs: 30_000 });
   try {
-    const have = placeOf(await firstSnapshot(`${app.url}/api/events`));
+    const secret = await claimLink(app.link);
+    const have = placeOf(
+      await firstSnapshot(`${app.url}/api/events`, undefined, secret),
+    );
     const problems = Object.keys(want)
       .filter((k) => JSON.stringify(have[k]) !== JSON.stringify(want[k]))
       .map(

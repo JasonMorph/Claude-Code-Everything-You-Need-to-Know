@@ -246,6 +246,10 @@ export const test = base.extend<{
     const shown = new Set<string>();
     if (shownMilestones)
       await context.exposeFunction("__questShownIds", () => [...shown]);
+    // A kept session secret (live/session.ts), so the page starts unlocked.
+    await context.addInitScript(() => {
+      localStorage.setItem("quest.session", "e2e");
+    });
     await context.addInitScript(installFakeStream, {
       manual: manualStream,
       routed,

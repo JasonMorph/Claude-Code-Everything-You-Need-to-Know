@@ -5,9 +5,15 @@
 // Lessons as the engine's rules say.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { bar, heading, lessonsBefore, move, saveAt } from "./play.ts";
-import { practiceCopy, repoRoot, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  test,
+  practiceCopy,
+  repoRoot,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 
 test.describe.configure({ mode: "parallel" });
 test.use({ viewport: { width: 1280, height: 900 } });

@@ -48,6 +48,7 @@ const NOTICES: Record<Connection, NoticeKind | null> = {
   connected: null,
   reconnecting: "reconnecting",
   stopped: "stopped",
+  locked: "locked",
 };
 
 /** Whether the page has waited WAITING_MS for its first snapshot and still waits. */

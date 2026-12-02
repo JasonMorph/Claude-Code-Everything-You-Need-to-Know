@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { Command } from "./Command";
 import { Icon } from "./Icon";
 
-export type NoticeKind = "reconnecting" | "stopped";
+export type NoticeKind = "reconnecting" | "stopped" | "locked";
 
 export interface NoticeProps {
   /** The connection notice to show, or null while connected. */
@@ -14,11 +14,14 @@ const RECONNECTING = "Reconnecting to Claude Code Quest.";
 const SAVED = "Your place is saved.";
 const STOPPED = "Claude Code Quest stopped. Start it again in your terminal:";
 const START = "npm run learn";
+const LOCKED =
+  "This page needs a fresh link. Press Enter in the terminal where Claude Code Quest runs, then open the link it prints.";
 
 /** What the notice's live region says for each kind: the strip's words. */
 const SAID: Record<NoticeKind, string> = {
   reconnecting: `${RECONNECTING} ${SAVED}`,
   stopped: `${STOPPED} ${START}`,
+  locked: LOCKED,
 };
 
 /**
@@ -50,6 +53,11 @@ export function Notice({ kind }: NoticeProps) {
                   <span>{RECONNECTING}</span>
                   <span className="text-muted">{SAVED}</span>
                 </>
+              ) : kind === "locked" ? (
+                <span className="flex min-w-0 items-start gap-2.5">
+                  <Icon name="pause" className="mt-0.5 text-wait" />
+                  <span>{LOCKED}</span>
+                </span>
               ) : (
                 <>
                   {/* The icon stays beside the sentence when the sentence wraps. */}

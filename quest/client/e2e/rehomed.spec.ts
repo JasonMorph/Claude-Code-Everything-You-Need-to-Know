@@ -4,9 +4,14 @@
 // again on Back and on a replay from the journey (rows 172, 611, 616); a
 // Check that goes on through a trip to the journey (rows 620, 742); and a
 // code block's line numbers and its long line shown whole (rows 386, 387).
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { actionsOf, bar, heading, move, saveAt, saveBefore } from "./play.ts";
-import { practiceCopy, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  test,
+  practiceCopy,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 
 test.describe.configure({ mode: "parallel" });
 test.use({ viewport: { width: 1280, height: 900 } });
@@ -210,7 +215,7 @@ test("a Check goes on through a trip to the journey, and its result is on the ca
       // check.run is held on its way while the Learner leaves.
       await page.route("**/api/actions", async (route) => {
         await new Promise((done) => setTimeout(done, 1_500));
-        await route.continue();
+        await route.fallback();
       });
       await checkAgain(page).click();
       // The fix lands while check.run is held, so the run finds it and passes.

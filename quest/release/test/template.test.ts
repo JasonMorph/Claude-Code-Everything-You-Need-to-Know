@@ -29,6 +29,7 @@ import {
   type Manifest,
 } from "../src/template.mjs";
 import { startLearn } from "../src/proof.mjs";
+import { claimLink, firstSnapshot } from "../src/upgrade.mjs";
 import { removeTemp, repoRoot, tempDir } from "./pages-fixture";
 import {
   REF,
@@ -542,6 +543,17 @@ describe("a tree from a real server bundle", () => {
     const app = await startLearn(out);
     const health = await fetch(`${app.url}/api/health`);
     expect(health.status).toBe(200);
+    // The stream asks for the session secret the printed link buys.
+    const refused = await fetch(`${app.url}/api/events`);
+    expect(refused.status).toBe(401);
+    const secret = await claimLink(app.link);
+    expect(secret).toMatch(/^[\w-]{43}$/);
+    const first = (await firstSnapshot(
+      `${app.url}/api/events`,
+      undefined,
+      secret,
+    )) as { revision?: unknown };
+    expect(typeof first.revision).toBe("number");
     const page = await fetch(`${app.url}/`);
     await page.arrayBuffer();
     expect(page.status).toBe(200);

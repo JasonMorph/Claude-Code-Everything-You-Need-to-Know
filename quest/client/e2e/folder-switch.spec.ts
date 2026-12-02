@@ -4,8 +4,13 @@
 // (folder.choose): on i-2's overview, its folder line; with i-2 open at a
 // Your turn step in a terminal, the waiting bubble (beat.watches) and the
 // step card's Where line. Each then names the new folder, none the old.
-import { expect, test, type Page } from "@playwright/test";
-import { practiceCopy, type PracticeCopy } from "./practice-copy.ts";
+import type { Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  practiceCopy,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 import { openLesson, saveAt, saveBefore } from "./play.ts";
 
 const folders = (copy: PracticeCopy) =>

@@ -25,6 +25,8 @@ export function stopProblems(stopped: Stopped): string[];
 
 export interface Learn {
   url: string;
+  /** The printed link with its launch code, unclaimed; null from an app without sessions. */
+  link: string | null;
   ms: number;
   stop(waitMs?: number): Promise<Stopped>;
   output(): string;

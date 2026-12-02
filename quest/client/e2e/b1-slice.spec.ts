@@ -1,9 +1,14 @@
 // The b-1 slice in the browser (221): the built app run in a fresh Practice
 // copy (practice-copy.ts), driven from Welcome to Lesson complete on the real
 // engine, host and server. One copy per test, each on its own free port.
-import { expect, test as base, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { actionsOf, bar, heading, playTo } from "./play.ts";
-import { practiceCopy, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  practiceCopy,
+  test as base,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 import { watch } from "./watch.ts";
 
 const test = base.extend<{ copy: PracticeCopy }>({
@@ -53,7 +58,7 @@ async function failThenPass(page: Page, copy: PracticeCopy, note: string) {
   // In flight, the button holds its pressed state; a double click posts once.
   await page.route("**/api/actions", async (route) => {
     await new Promise((done) => setTimeout(done, 400));
-    await route.continue();
+    await route.fallback();
   });
   const before = sent.filter((a) => a.type === "check.run").length;
   await check.dblclick();
@@ -76,7 +81,7 @@ async function failThenPass(page: Page, copy: PracticeCopy, note: string) {
   const written = Promise.withResolvers<undefined>();
   await page.route("**/api/actions", async (route) => {
     await written.promise;
-    await route.continue();
+    await route.fallback();
   });
   const asked = sent.length;
   await check.click();

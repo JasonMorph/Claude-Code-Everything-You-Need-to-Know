@@ -56,6 +56,8 @@ if (base !== null && statics) {
     stdout: process.stdout,
     stderr: process.stderr,
     exit: (code) => process.exit(code),
+    // Enter in the terminal prints a fresh link (session.ts).
+    input: process.stdin,
     // A terminal on either end: `npm run learn | tee log` still opens it,
     // and a spawned run with piped stdio (the smoke test, CI) never does.
     isTTY: process.stdin.isTTY || process.stdout.isTTY,

@@ -10,6 +10,7 @@ import {
   renderMounted,
   stubPageGlobals,
 } from "../test/mounted";
+import { SECRET_KEY } from "./live/session";
 import type { ClientMount } from "./mount/types";
 
 const step = snapshotOf(playing);
@@ -29,6 +30,8 @@ describe("the client mount", () => {
     root.id = "root";
     document.body.append(root);
     window.history.replaceState(null, "", "/#/journey");
+    // A secret kept from an earlier link (live/session.ts).
+    localStorage.setItem(SECRET_KEY, "kept");
     // main.tsx, through a mountQuest that keeps what it was given.
     const given: ClientMount[] = [];
     let stop: () => void = () => undefined;
@@ -50,7 +53,7 @@ describe("the client mount", () => {
       });
       expect(given).toHaveLength(1);
       expect(Object.keys(given[0] ?? {})).toEqual(["live"]);
-      expect(FakeEventSource.last.url).toBe("/api/events");
+      expect(FakeEventSource.last.url).toBe("/api/events?key=kept");
       act(() => {
         FakeEventSource.last.emit("snapshot", step);
       });
@@ -71,6 +74,59 @@ describe("the client mount", () => {
       vi.doUnmock("./mount");
       vi.unstubAllGlobals();
       window.history.replaceState(null, "", "/");
+      localStorage.clear();
+    }
+  });
+
+  test("the default mount claims the address's launch code, takes it out of the address, and keys the stream with its secret", async () => {
+    FakeEventSource.reset();
+    vi.stubGlobal("EventSource", FakeEventSource);
+    const claimed = fakeFetch((call) =>
+      call.url === "/api/session/claim"
+        ? { status: 200, body: { secret: "fresh" } }
+        : { status: 200, body: {} },
+    );
+    vi.stubGlobal("fetch", claimed.fetch);
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.append(root);
+    window.history.replaceState(null, "", "/#k-abcdefghijklmnopqrstuv");
+    let stop: () => void = () => undefined;
+    vi.resetModules();
+    vi.doMock("./mount", async (original) => {
+      const mount = await original<typeof import("./mount")>();
+      return {
+        ...mount,
+        mountQuest: (at: HTMLElement, options: ClientMount) => {
+          stop = mount.mountQuest(at, options);
+          return stop;
+        },
+      };
+    });
+    try {
+      await act(async () => {
+        await import("./main");
+      });
+      // StrictMode connects twice; the last stream is the page's.
+      await waitFor(() => {
+        expect(FakeEventSource.made.length).toBeGreaterThan(0);
+      });
+      expect(claimed.calls[0]).toMatchObject({
+        url: "/api/session/claim",
+        body: { code: "abcdefghijklmnopqrstuv" },
+      });
+      expect(window.location.href).not.toContain("k-");
+      expect(localStorage.getItem(SECRET_KEY)).toBe("fresh");
+      expect(FakeEventSource.last.url).toBe("/api/events?key=fresh");
+    } finally {
+      act(() => {
+        stop();
+      });
+      root.remove();
+      vi.doUnmock("./mount");
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", "/");
+      localStorage.clear();
     }
   });
 

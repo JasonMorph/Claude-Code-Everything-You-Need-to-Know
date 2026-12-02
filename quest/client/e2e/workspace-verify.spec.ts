@@ -7,7 +7,7 @@
 // see something wrong, and `show` puts it right.
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   KEY_NAMES,
   actionsOf,
@@ -16,7 +16,12 @@ import {
   heading,
   saveAt,
 } from "./play.ts";
-import { practiceCopy, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  test,
+  practiceCopy,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 import { courseLessons } from "./walk.ts";
 
 test.describe.configure({ mode: "parallel" });

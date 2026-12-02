@@ -58,9 +58,11 @@ export function bytesMoved(options: {
 }): StepResult;
 export function rewrittenTexts(copy: string): Record<string, string>;
 export function checkRuns(options: { copy: string; env: Env }): StepResult;
+export function claimLink(link: string | null): Promise<string | null>;
 export function firstSnapshot(
   url: string,
   deadlineMs?: number,
+  secret?: string | null,
 ): Promise<unknown>;
 export function placeOf(snap: unknown): {
   complete: string[];

@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { createHost, realAdapters } from "@quest/host";
 import { loadCourse } from "@quest/engine/course";
-import { start } from "./src/start.ts";
+import { linkTo, start } from "./src/start.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
 const given = process.argv[2];
@@ -70,6 +70,19 @@ if (started) {
   await vite.listen();
   vite.printUrls();
   const local = vite.resolvedUrls?.local[0];
-  if (local !== undefined)
+  if (local !== undefined) {
     console.log(`  Pip Playground: ${local}#/playground`);
+    // The app's own address, with a launch code (session.ts); Enter here
+    // prints a fresh one.
+    const app = local.replace(/\/$/, "");
+    const link = () => {
+      console.log(
+        `  Claude Code Quest: ${linkTo(app, started.session.issue())}`,
+      );
+    };
+    link();
+    process.stdin.on("data", (chunk) => {
+      if (String(chunk).includes("\n")) link();
+    });
+  }
 }

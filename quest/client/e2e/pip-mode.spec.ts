@@ -6,9 +6,9 @@
 // helpers from their modules (play.ts, practice-copy.ts).
 import { renameSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { bar, heading, saveAt } from "./play.ts";
-import { practiceCopy } from "./practice-copy.ts";
+import { expect, test, practiceCopy } from "./practice-copy.ts";
 
 test.use({ viewport: { width: 1280, height: 900 } });
 test.setTimeout(120_000);

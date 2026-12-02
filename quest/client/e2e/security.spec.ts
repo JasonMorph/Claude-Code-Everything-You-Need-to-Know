@@ -3,7 +3,8 @@
 // name. Every attempt must be refused or unreadable and change no revision.
 //
 // Out of scope here, with the reason:
-// - c, j: Model A sets no cookies, so there is no credential to ride along.
+// - c, j: Model A sets no cookies: the session secret goes in a header the
+//   page adds itself, so another site has no credential to ride along.
 // - k: tests Chrome itself; its server side is the form case (h) below.
 // - l: covered by quest/server's events.test.ts (the Sec-Fetch-Site refusal).
 // - m, n, o: a page cannot produce these requests; trust.test.ts covers them.
@@ -15,8 +16,13 @@
 //   trust.test.ts can fail if either is removed.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { chromium, expect, test, type Browser } from "@playwright/test";
-import { practiceCopy, type PracticeCopy } from "./practice-copy.ts";
+import { chromium, type Browser } from "@playwright/test";
+import {
+  expect,
+  practiceCopy,
+  test,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 
 // A codespace's variables would make the app trust a forwarded host.
 delete process.env.CODESPACE_NAME;
@@ -66,6 +72,7 @@ async function revision(): Promise<Mark> {
   const abort = new AbortController();
   const response = await fetch(`${copy.url}/api/events`, {
     signal: abort.signal,
+    headers: { Authorization: `Bearer ${copy.secret}` },
   });
   if (response.body === null) throw new Error("No stream");
   const decoder = new TextDecoder();
@@ -330,4 +337,54 @@ test("the app itself connects, and its own POST raises the revision", async ({
   await expect
     .poll(async () => (await revision()).revision)
     .toBeGreaterThan(before.revision);
+});
+
+// The session (live Local, L6), last: a second claim of one link ends every
+// secret, the tests' own too.
+test.describe("the session", () => {
+  const LOCKED = "This page needs a fresh link.";
+
+  test("a page with no secret of its own is locked, and reads nothing", async () => {
+    const page = await browser.newPage();
+    const answers: number[] = [];
+    page.on("response", (r) => {
+      if (new URL(r.url()).pathname.startsWith("/api/events"))
+        answers.push(r.status());
+    });
+    await page.goto(copy.url);
+    await expect(page.locator("[data-notice=locked]")).toContainText(LOCKED);
+    expect(answers.every((status) => status === 401)).toBe(true);
+    const unauthorized = await page.evaluate(
+      async () => (await fetch("/api/session")).status,
+    );
+    expect(unauthorized).toBe(401);
+    await page.close();
+  });
+
+  test("the printed link is claimed once, leaves the address, and connects", async () => {
+    const page = await browser.newPage();
+    await page.goto(copy.link);
+    // Connected: the screen's heading, whichever screen the Learner is on.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    expect(page.url()).not.toContain("#k-");
+    const kept = await page.evaluate(() =>
+      localStorage.getItem("quest.session"),
+    );
+    expect(kept).toMatch(/^[\w-]{43}$/);
+    await page.reload();
+    // Connected: the screen's heading, whichever screen the Learner is on.
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator("[data-notice=locked]")).toHaveCount(0);
+
+    // The same link again, from elsewhere: someone else had it, so every
+    // secret ends, and both pages are locked.
+    const other = await browser.newContext();
+    const second = await other.newPage();
+    await second.goto(copy.link);
+    await expect(second.locator("[data-notice=locked]")).toContainText(LOCKED);
+    await page.reload();
+    await expect(page.locator("[data-notice=locked]")).toContainText(LOCKED);
+    await other.close();
+    await page.close();
+  });
 });

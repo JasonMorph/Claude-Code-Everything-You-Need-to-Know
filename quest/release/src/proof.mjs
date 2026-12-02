@@ -271,7 +271,8 @@ export function replayPasses({
 /**
  * Starts `npm run --silent learn` in `dir` with QUEST_BASE_PORT=0 and piped
  * stdio (no TTY, so no browser opens), and resolves at the first
- * http://127.0.0.1:<port> on stdout. stop() sends SIGTERM to the whole process
+ * http://127.0.0.1:<port> line on stdout, with the launch code a live Local
+ * app prints after it (session.ts), unclaimed, as `link`. stop() sends SIGTERM to the whole process
  * group, as Ctrl+C does, because npm forwards a signal only to its own child:
  * on Linux that child is dash, which dies without passing it on and leaves the
  * server running. npm then re-raises the signal on itself, so its exit code
@@ -414,13 +415,16 @@ export function startLearn(
     }, deadlineMs);
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      const match = /http:\/\/127\.0\.0\.1:\d+/.exec(output);
+      // The whole line: an app with sessions prints its code after the port.
+      const match =
+        /(http:\/\/127\.0\.0\.1:\d+)(?:\/#k-([\w-]{22}))?\r?\n/.exec(output);
       if (match && !listening) {
         listening = true;
-        url = match[0];
+        url = match[1];
         clearTimeout(timer);
         done({
-          url: match[0],
+          url: match[1],
+          link: match[2] === undefined ? null : match[0].trim(),
           ms: performance.now() - started,
           stop,
           output: () => output,

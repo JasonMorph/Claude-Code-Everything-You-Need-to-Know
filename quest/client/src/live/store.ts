@@ -38,9 +38,12 @@ import {
 /**
  * `waiting` before the first snapshot of a connect, `connected` while the stream answers,
  * `reconnecting` once a drop has lasted NOTICE_MS, `stopped` once it has
- * lasted STOPPED_MS and a health request failed too.
+ * lasted STOPPED_MS and a health request failed too, `locked` once the
+ * transport says the app no longer knows this page (a fresh link is
+ * needed).
  */
-export type Connection = "waiting" | "connected" | "reconnecting" | "stopped";
+export type Connection =
+  "waiting" | "connected" | "reconnecting" | "stopped" | "locked";
 
 export interface LiveState {
   snapshot: Snapshot | null;
@@ -77,6 +80,13 @@ export interface LiveDeps extends Omit<StreamDeps, "EventSource"> {
    * say), whatever the stream's state; re-read on each `subscribe` call.
    */
   actionsOff?:
+    { get(): boolean; subscribe(fn: () => void): () => void } | undefined;
+  /**
+   * Where given, the page is locked out while `get()` is true: the stream
+   * closes and stays closed, and the connection is `locked`. It never
+   * unlocks; a fresh link loads the page again.
+   */
+  locked?:
     { get(): boolean; subscribe(fn: () => void): () => void } | undefined;
 }
 
@@ -266,6 +276,16 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
     }
     if (!up && droppedAt !== null && !closed) set({ connection: "stopped" });
   };
+  const isLocked = () => deps.locked?.get() === true;
+  const lockedChanged = () => {
+    if (!isLocked() || state.connection === "locked") return;
+    up = false;
+    stream?.close();
+    stream = null;
+    clearTimers();
+    droppedAt = null;
+    set({ connection: "locked", actionsEnabled: false });
+  };
   const failed = () => {
     flush();
     const now = deps.now();
@@ -375,14 +395,18 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
       closed = false;
       ledger = deps.shown();
       const unwatch = deps.actionsOff?.subscribe(offChanged);
-      stream = openStream(
-        { ...deps, EventSource },
-        { after: () => lastId, frame, failed, parked },
-      );
+      const unwatchLock = deps.locked?.subscribe(lockedChanged);
+      if (isLocked()) lockedChanged();
+      else
+        stream = openStream(
+          { ...deps, EventSource },
+          { after: () => lastId, frame, failed, parked },
+        );
       return () => {
         closed = true;
         up = false;
         unwatch?.();
+        unwatchLock?.();
         stream?.close();
         stream = null;
         clearTimers();

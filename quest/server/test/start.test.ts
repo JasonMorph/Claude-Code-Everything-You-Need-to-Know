@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadCourse } from "@quest/engine/course";
 import { BEGINNER_LINE } from "../src/dir.ts";
 import { tryListen } from "../src/listen.ts";
+import { FRESH_HINT } from "../src/start.ts";
 import { startWith, stopAll, type Kit } from "./start-kit.ts";
 
 const TEMPLATE = fileURLToPath(
@@ -188,7 +189,12 @@ describe("a git error at start", () => {
     const address = listening?.address();
     const port = typeof address === "object" && address ? address.port : 0;
     expect(stdout).toEqual([
-      `Claude Code Quest is running at http://127.0.0.1:${String(port)}\n`,
+      expect.stringMatching(
+        new RegExp(
+          `^Claude Code Quest is running at http://127\\.0\\.0\\.1:${String(port)}/#k-[\\w-]{22}\\n$`,
+        ),
+      ),
+      FRESH_HINT,
     ]);
     const response = await fetch(`http://127.0.0.1:${String(port)}/api/health`);
     expect(await response.json()).toEqual({
@@ -214,7 +220,7 @@ describe("a signal", () => {
       expect(kit.stdout.at(-1)).toBe(
         "Claude Code Quest stopped. To start it again, run npm run learn in /home/l/practice.\n",
       );
-      expect(kit.stdout).toHaveLength(2);
+      expect(kit.stdout).toHaveLength(3);
       expect(kit.exits).toEqual([0]);
     },
   );
