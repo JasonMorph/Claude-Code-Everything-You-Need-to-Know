@@ -367,7 +367,8 @@ describe("the support cup's link", () => {
     const press = (el: Element) => {
       fireEvent.pointerEnter(el, { pointerType: "touch" });
       fireEvent.pointerDown(el, { pointerType: "touch" });
-      return fireEvent.click(el);
+      // A tap's click counts one press.
+      return fireEvent.click(el, { detail: 1 });
     };
     // fireEvent.click is false once the click's default was prevented.
     expect(press(reach() as Element)).toBe(false);
@@ -375,6 +376,18 @@ describe("the support cup's link", () => {
     expect(press(label() as Element)).toBe(true);
     expect(shown()).toBe(true);
     fireEvent.pointerDown(document.body, { pointerType: "touch" });
+    expect(shown()).toBe(false);
+  });
+
+  test("a touch on the cup that never becomes a click, as a drag, leaves Enter on the link to open the page", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    // A drag the page took: the press is dropped, so a later click of no press is no first tap.
+    fireEvent.pointerDown(reach() as Element, { pointerType: "touch" });
+    fireEvent.pointerCancel(reach() as Element, { pointerType: "touch" });
+    expect(fireEvent.click(link() as Element, { detail: 1 })).toBe(true);
+    // A press left with neither a click nor a cancel: Enter's click, its detail 0, still opens the page.
+    fireEvent.pointerDown(reach() as Element, { pointerType: "touch" });
+    expect(fireEvent.click(link() as Element, { detail: 0 })).toBe(true);
     expect(shown()).toBe(false);
   });
 
@@ -442,6 +455,30 @@ describe("the support cup's link", () => {
     // Still placed over the cup, so the place tags keep clear of it.
     expect(placed?.dataset.anchored).toBe("shown");
     expect(placed?.style.transform).toBe("translate(800px, 200px)");
+  });
+
+  test("the place tags keep clear of the cup and its steam, never of the room its hidden label keeps", async () => {
+    // The kit organizer's tag stands at (700, 300). The link's box runs over it, as its hidden label's room does on a short phone; its reach, over the steam and the cup, stands beside it, then over it.
+    let reachBox = new DOMRect(780, 200, 40, 60);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.matches("a[data-support-tag]"))
+          return new DOMRect(650, 200, 170, 120);
+        if (this.matches("a[data-support-tag] > :last-child")) return reachBox;
+        return new DOMRect();
+      },
+    );
+    await onWelcome(fullCourse, SUPPORT);
+    const tag = document
+      .querySelector("a[data-place-tag=organizer]")
+      ?.closest<HTMLElement>("[data-anchored]");
+    expect(tag?.style.transform).toBe("translate(700px, 300px)");
+    reachBox = new DOMRect(680, 260, 40, 60);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    // Below the reach, its gap kept.
+    expect(tag?.style.transform).toBe("translate(700px, 328px)");
   });
 });
 

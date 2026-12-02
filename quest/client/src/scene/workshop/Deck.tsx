@@ -20,6 +20,7 @@ import {
   type CSSProperties,
   type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
@@ -699,8 +700,11 @@ const SUPPORT_LINGER_MS = 400;
  * Where Welcome's card covers the spot over the steam, as on a short
  * phone, it hangs under the cup instead, its reach running up
  * (reachOverCup). With Explore on, it steps back as the place tags do. The
- * place tags keep clear of the cup and its steam, as a phone pins the kit
- * organizer's tag at the page's edge.
+ * place tags keep clear of the reach, the cup and its steam, as a phone
+ * pins the kit organizer's tag at the page's edge, but not of the room the
+ * hidden label keeps: on a short phone that room would push every tag
+ * under the cup onto one row. The label shows only while asked for, over
+ * any tag under it.
  */
 function SupportTag({
   support,
@@ -738,13 +742,13 @@ function SupportTag({
         rel="noopener noreferrer"
         aria-label={`${support.label} (opens in a new tab)`}
         data-support-tag=""
-        data-deck-clear=""
         {...(shown.on ? { "data-shown": "" } : {})}
         onClick={(event) => {
-          if (shown.click()) onOpened();
+          if (shown.click(event)) onOpened();
           else event.preventDefault();
         }}
         onPointerDown={shown.down}
+        onPointerCancel={shown.cancel}
         onPointerEnter={shown.enter}
         onPointerLeave={shown.leave}
         onFocus={shown.focus}
@@ -758,7 +762,7 @@ function SupportTag({
           data-support-label=""
           className={cx(
             PANEL,
-            "flex min-h-11 min-w-11 translate-x-(--shift,0px) items-center justify-center gap-1.5 px-2.5 pr-3.5 text-sm font-semibold text-muted",
+            "group/label flex min-h-11 min-w-11 translate-x-(--shift,0px) items-center justify-center gap-1.5 px-2.5 pr-3.5 text-sm font-semibold text-muted",
             "pointer-events-none opacity-gone group-data-[shown]:pointer-events-auto group-data-[shown]:opacity-100",
             "transition-[opacity,background-color,border-color,color,box-shadow] duration-(--duration-base) ease-out",
             "hover:border-(--support) hover:bg-(--support) hover:text-(--support-ink)",
@@ -770,9 +774,10 @@ function SupportTag({
           <CupIcon />
           <span className="whitespace-nowrap">{support.label}</span>
         </span>
-        {/* The reach over the steam and the cup: the link's, unseen. */}
+        {/* The reach over the steam and the cup: the link's, unseen, and what the place tags keep clear of. */}
         <span
           aria-hidden="true"
+          data-deck-clear=""
           className="pointer-events-auto block h-[var(--reach,0px)] w-11"
         />
       </a>
@@ -787,7 +792,10 @@ function SupportTag({
  * first tap on the cup until a tap elsewhere. It lights the cup's glow and
  * steam through the workshop's hover flag while it shows. `click` says
  * whether a click opens the page: all but a touch's tap while the label
- * was hidden.
+ * was hidden. A click with no press of its own (`detail` 0, as Enter's)
+ * always opens it, and a press that never became a click (a drag, a
+ * scroll, a long press) is dropped, so neither leaves the next click taken
+ * for a first tap.
  */
 function useSupportShown(
   workshop: ReturnType<typeof useWorkshop>,
@@ -863,11 +871,15 @@ function useSupportShown(
         shown: shows(),
       };
     },
-    click: (): boolean => {
+    cancel: () => {
+      state.current.press = null;
+    },
+    click: (event: ReactMouseEvent): boolean => {
       const s = state.current;
       const pressed = s.press;
       s.press = null;
-      if (pressed?.touch !== true || pressed.shown) return true;
+      if (event.detail === 0 || pressed?.touch !== true || pressed.shown)
+        return true;
       s.tapped = true;
       tell();
       return false;
@@ -940,7 +952,7 @@ function reachOverCup(
   };
 }
 
-/** A takeaway cup: its outline in the link's colour, its coffee in the support's. */
+/** A takeaway cup: its outline in the link's colour, its coffee in the support's, or white where the label itself turns the support's colour (the pointer on the label, keyboard focus), never for a pointer over the cup alone. */
 function CupIcon(): ReactNode {
   return (
     <svg
@@ -950,7 +962,7 @@ function CupIcon(): ReactNode {
       className="h-6 w-auto flex-none"
     >
       <path
-        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover:fill-[#fff] group-focus-visible:fill-[#fff]"
+        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover/label:fill-[#fff] group-focus-visible:fill-[#fff]"
         d="M5.6 13.2 7.4 30a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8l1.8-16.8z"
       />
       <path
