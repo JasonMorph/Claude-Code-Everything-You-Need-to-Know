@@ -37,6 +37,8 @@ interface Drawn {
   commands: PipCommand[];
   pick: WorkshopPick;
   loads: number;
+  /** The workshop's support hover flag, which lights the cup's glow and steam, once drawn. */
+  lit?: () => boolean;
 }
 
 /** The 3D Pip standing in the room: he holds Pip, as WorkshopPip does once drawn. */
@@ -51,6 +53,7 @@ function sceneWith(drawn: Drawn, support?: SceneSupport): SceneMount {
     const hub = useContext(SceneContext);
     useEffect(() => {
       const workshop = workshopOf(hub);
+      drawn.lit = workshop.supportHover;
       const offCommands = workshop.onCommand((c) => drawn.commands.push(c));
       const offPick = workshop.setPick(() => drawn.pick);
       workshop.setAnchors({
@@ -349,6 +352,48 @@ describe("the support cup's link", () => {
     await waitFor(() => {
       expect(bubble()).toContain(SUPPORT.thanks);
     });
+  });
+
+  test("the cup's glow and steam stay lit while the link keeps keyboard focus, the pointer gone", async () => {
+    const drawn = await onWelcome(fullCourse, SUPPORT);
+    const a = link() as HTMLElement;
+    // Tabbed to, so its focus is the keyboard's.
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => {
+      a.focus();
+    });
+    expect(drawn.lit?.()).toBe(true);
+    fireEvent.pointerEnter(a);
+    fireEvent.pointerLeave(a);
+    expect(drawn.lit?.()).toBe(true);
+    act(() => {
+      a.blur();
+    });
+    expect(drawn.lit?.()).toBe(false);
+  });
+
+  test("where Welcome's card covers the spot over the steam it hangs under the cup; where the card hides the cup it hides, its reach still over the cup", async () => {
+    // The stand-in draws the top of the steam at (800, 200) and the cup's foot at (800, 260).
+    let cardFoot = 230;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return this.matches("[data-welcome-card]")
+          ? new DOMRect(0, 0, 1024, cardFoot)
+          : new DOMRect();
+      },
+    );
+    await onWelcome(fullCourse, SUPPORT);
+    const a = link() as HTMLElement;
+    const placed = a.closest<HTMLElement>("[data-anchored]");
+    expect(a.dataset.hang).toBe("below");
+    cardFoot = 300;
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(a.dataset.hang).toBe("none");
+    // Still placed over the cup, so the place tags keep clear of it.
+    expect(placed?.dataset.anchored).toBe("shown");
+    expect(placed?.style.transform).toBe("translate(800px, 200px)");
   });
 });
 

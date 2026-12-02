@@ -322,14 +322,13 @@ function useRoomTaps(onTap: (x: number, y: number) => void, on: boolean) {
 /**
  * Places an element at an anchor as the renderer draws it, frame by frame,
  * with no React render: its `transform`, and `data-anchored` (shown or
- * hidden) for its styles. `fit` may move the point, to keep it on screen,
- * or give none, which hides it.
+ * hidden) for its styles. `fit` may move the point, to keep it on screen.
  * With `offPage`, an anchor ahead of the camera but off the page shows
  * too, where `fit` brings it onto the page.
  */
 function useAnchored<T extends HTMLElement>(
   id: AnchorId,
-  fit: (anchor: Anchor, el: T) => { x: number; y: number } | null = (a) => a,
+  fit: (anchor: Anchor, el: T) => { x: number; y: number } = (a) => a,
   offPage = false,
 ) {
   const workshop = useWorkshop();
@@ -350,12 +349,7 @@ function useAnchored<T extends HTMLElement>(
         el.dataset.anchored = "hidden";
         return;
       }
-      const at = fitNow.current(anchor, el);
-      if (at === null) {
-        el.dataset.anchored = "hidden";
-        return;
-      }
-      const { x, y } = at;
+      const { x, y } = fitNow.current(anchor, el);
       el.dataset.anchored = "shown";
       el.style.transform = `translate(${String(x)}px, ${String(y)}px)`;
     };
@@ -404,7 +398,9 @@ function onScreen(anchor: Anchor, el: HTMLElement): { x: number; y: number } {
 /**
  * onScreen's point, moved off any part of the screen the tag keeps clear
  * of (clearOf), to its side nearer the anchor: below Welcome's card at a
- * phone's top, above it at a desktop's foot.
+ * phone's top, above it at a desktop's foot. A side that lands on another
+ * part (the support cup's column right under the card) gives way to one
+ * that does not; a part hidden with its anchor is nowhere on the page.
  */
 function clearOnScreen(
   anchor: Anchor,
@@ -415,18 +411,25 @@ function clearOnScreen(
   const half = (card?.offsetWidth ?? 0) / 2;
   const tall = card?.offsetHeight ?? 0;
   const gap = EDGE_PX / 2;
-  for (const part of clearOf(el)) {
-    const r = part.getBoundingClientRect();
-    const overlaps =
-      at.x + half > r.left - gap &&
-      at.x - half < r.right + gap &&
-      at.y > r.top - gap &&
-      at.y - tall < r.bottom + gap;
-    if (!overlaps) continue;
+  const parts = clearOf(el)
+    .filter((part) => part.closest("[data-anchored=hidden]") === null)
+    .map((part) => part.getBoundingClientRect());
+  const on = (r: DOMRect, y: number) =>
+    at.x + half > r.left - gap &&
+    at.x - half < r.right + gap &&
+    y > r.top - gap &&
+    y - tall < r.bottom + gap;
+  const inside = (y: number) =>
+    y - tall >= EDGE_PX && y <= window.innerHeight - EDGE_PX;
+  const free = (y: number) => inside(y) && !parts.some((r) => on(r, y));
+  for (const r of parts) {
+    if (!on(r, at.y)) continue;
     const below = r.bottom + gap + tall;
     const above = r.top - gap;
-    const fitsBelow = below <= window.innerHeight - EDGE_PX;
-    const fitsAbove = above - tall >= EDGE_PX;
+    const freeBelow = free(below);
+    const freeAbove = free(above);
+    const fitsBelow = freeBelow || (!freeAbove && inside(below));
+    const fitsAbove = freeAbove || (!freeBelow && inside(above));
     const goBelow =
       fitsBelow && (!fitsAbove || anchor.y >= (r.top + r.bottom) / 2);
     if (goBelow || fitsAbove) at.y = goBelow ? below : above;
@@ -710,15 +713,19 @@ function inkOn(hex: string): string {
  * The support link over the steaming cup on Welcome's room: a real link
  * that opens the mount's page in a new tab on the tap itself, hung over the
  * top of the steam, its transparent reach running down over the steam and
- * the cup, so a tap on the cup is the link's too. It asks quietly: the
+ * the cup, so a tap on the cup is the link's too; only its panel and its
+ * reach take a pointer, never the rest of its box. Where Welcome's card
+ * covers the spot over the steam, as on a short phone, it hangs under the
+ * cup instead, its reach running up (reachOverCup). It asks quietly: the
  * cup's coffee in the support's colour and the words in a muted colour on
  * the page's surface (a phone shows the cup alone), and the whole link in
- * the support's colour on hover and focus, which brighten the cup's glow
- * and thicken its steam. Followed once, it keeps the cup alone; with
- * Explore on, it steps back as the place tags do. Until `linked` (a Lesson
- * finished) there is no link, only the reach, unseen: the place tags keep
- * clear of the cup and its steam either way, as a phone pins the kit
- * organizer's tag at the page's edge right over the shelf.
+ * the support's colour on hover and keyboard focus, which brighten the
+ * cup's glow and thicken its steam while either lasts. Followed once, it
+ * keeps the cup alone; with Explore on, it steps back as the place tags do.
+ * Until `linked` (a Lesson finished) there is no link, only the reach,
+ * unseen: the place tags keep clear of the cup and its steam either way, as
+ * a phone pins the kit organizer's tag at the page's edge right over the
+ * shelf.
  */
 function SupportTag({
   support,
@@ -735,9 +742,12 @@ function SupportTag({
 }): ReactNode {
   const workshop = useWorkshop();
   const ref = useAnchored<HTMLDivElement>("support", reachOverCup(workshop));
-  const hover = useCallback(
-    (on: boolean) => {
-      workshop.setSupportHover(on);
+  // Lit while the pointer is on the link or it has keyboard focus, as its yellow is.
+  const lit = useRef({ pointer: false, focus: false });
+  const light = useCallback(
+    (part: "pointer" | "focus", on: boolean) => {
+      lit.current[part] = on;
+      workshop.setSupportHover(lit.current.pointer || lit.current.focus);
     },
     [workshop],
   );
@@ -747,8 +757,10 @@ function SupportTag({
     },
     [workshop],
   );
-  const hung =
-    "absolute bottom-[calc(var(--reach,0px)*-1)] left-0 -translate-x-1/2";
+  const hung = cx(
+    "absolute bottom-[calc(var(--reach,0px)*-1)] left-0 flex w-max -translate-x-1/2 flex-col items-center",
+    "data-[hang=below]:top-0 data-[hang=below]:bottom-auto data-[hang=below]:flex-col-reverse",
+  );
   const reach = "block h-[var(--reach,0px)] w-11";
   return (
     <div
@@ -777,26 +789,26 @@ function SupportTag({
           {...(asked ? { "data-asked": "" } : {})}
           onClick={onOpened}
           onPointerEnter={() => {
-            hover(true);
+            light("pointer", true);
           }}
           onPointerLeave={() => {
-            hover(false);
+            light("pointer", false);
           }}
-          onFocus={() => {
-            hover(true);
+          onFocus={(event) => {
+            light("focus", event.currentTarget.matches(":focus-visible"));
           }}
           onBlur={() => {
-            hover(false);
+            light("focus", false);
           }}
           className={cx(
             hung,
-            "group pointer-events-auto flex w-max flex-col items-center no-underline outline-none",
+            "group no-underline outline-none data-[hang=none]:invisible",
           )}
         >
           <span
             className={cx(
               PANEL,
-              "flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-sm font-semibold text-muted",
+              "pointer-events-auto flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-sm font-semibold text-muted",
               "transition-[background-color,border-color,color,box-shadow] duration-(--duration-fast) ease-out",
               "group-hover:border-(--support) group-hover:bg-(--support) group-hover:text-(--support-ink)",
               "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
@@ -813,7 +825,10 @@ function SupportTag({
             )}
           </span>
           {/* The reach over the steam and the cup: the link's, unseen. */}
-          <span aria-hidden="true" className={reach} />
+          <span
+            aria-hidden="true"
+            className={cx(reach, "pointer-events-auto")}
+          />
         </a>
       )}
     </div>
@@ -822,36 +837,56 @@ function SupportTag({
 
 /**
  * The support link's fit: the top of the steam, kept inside the window's
- * sides, with its reach set to run from there down to the cup's foot; none
- * where the screen's parts the tags keep clear of (Welcome's card on a
- * short phone) cover any of it, so it never takes focus out of sight.
+ * sides, with its reach set to run from there to the cup's foot. The link
+ * hangs over the steam (`data-hang="above"`) or, where a part the tags
+ * keep clear of covers that spot (Welcome's card on a short phone), under
+ * the cup (`below`). Where such a part covers the cup's foot, so no cup is
+ * seen, or neither spot is clear, the link hides (`none`) and takes no
+ * focus out of sight. Its reach is placed all the same, so the place tags
+ * keep clear of the cup and its steam.
  */
 function reachOverCup(
   workshop: ReturnType<typeof useWorkshop>,
-): (anchor: Anchor, el: HTMLElement) => { x: number; y: number } | null {
+): (anchor: Anchor, el: HTMLElement) => { x: number; y: number } {
   return (anchor, el) => {
     const cup = workshop.anchors().cup;
-    const reach = cup === undefined ? 0 : Math.max(0, cup.y - anchor.y);
-    el.style.setProperty("--reach", `${String(Math.round(reach))}px`);
-    const link = el.firstElementChild as HTMLElement | null;
-    const half = (link?.offsetWidth ?? 0) / 2;
-    const top = anchor.y + reach - (link?.offsetHeight ?? 0);
+    const foot = Math.max(anchor.y, cup?.y ?? anchor.y);
+    el.style.setProperty("--reach", `${String(Math.round(foot - anchor.y))}px`);
+    const hung = el.firstElementChild as HTMLElement | null;
+    const half = (hung?.offsetWidth ?? 0) / 2;
     const x = clamp(
       anchor.x,
       EDGE_PX + half,
       window.innerWidth - EDGE_PX - half,
     );
-    const covered = clearOf(el).some((part) => {
-      if (el.contains(part)) return false;
-      const r = part.getBoundingClientRect();
-      return (
-        x + half > r.left &&
-        x - half < r.right &&
-        top < r.bottom &&
-        anchor.y + reach > r.top
+    // Before a finished Lesson there is only the reach: no link to hang.
+    if (!(hung instanceof HTMLAnchorElement)) return { x, y: anchor.y };
+    const tall =
+      (hung.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+    const parts = clearOf(el)
+      .filter((part) => !el.contains(part))
+      .map((part) => part.getBoundingClientRect());
+    const clear = (left: number, top: number, right: number, bottom: number) =>
+      !parts.some(
+        (r) =>
+          left < r.right && right > r.left && top < r.bottom && bottom > r.top,
       );
-    });
-    return covered ? null : { x, y: anchor.y };
+    const cupX = cup?.x ?? anchor.x;
+    const seen = clear(cupX - 1, foot - 1, cupX + 1, foot);
+    const above =
+      anchor.y - tall >= EDGE_PX &&
+      clear(x - half, anchor.y - tall, x + half, anchor.y);
+    const below =
+      foot + tall <= window.innerHeight - EDGE_PX &&
+      clear(x - half, foot, x + half, foot + tall);
+    hung.dataset.hang = !seen
+      ? "none"
+      : above
+        ? "above"
+        : below
+          ? "below"
+          : "none";
+    return { x, y: anchor.y };
   };
 }
 
@@ -865,7 +900,7 @@ function CupIcon(): ReactNode {
       className="h-6 w-auto flex-none"
     >
       <path
-        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover:fill-white group-focus-visible:fill-white"
+        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover:fill-[#fff] group-focus-visible:fill-[#fff]"
         d="M5.6 13.2 7.4 30a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8l1.8-16.8z"
       />
       <path
