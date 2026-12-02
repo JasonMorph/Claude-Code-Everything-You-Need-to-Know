@@ -20,6 +20,7 @@
     "pip:turn": "node quest/client/pip/turn.ts",
     "pip:model": "node quest/client/pip/model/pip-model.ts",
     "dev": "npm run course:compile && node quest/server/dev.ts",
+    "live": "node quest/release/src/live-tree.mjs",
     "verify": "npm run guide:selftest && npm run guide && npm run typecheck && npm run lint && npm run test:quest && npm run test:checks && npm run test:starter",
     "template": "npm run template --workspace @quest/release --",
     "budgets": "npm run budgets --workspace @quest/release --",

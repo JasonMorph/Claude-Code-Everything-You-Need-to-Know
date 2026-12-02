@@ -14,4 +14,4 @@ The folder mirrors the guide's own layout:
 | `solutions/<id>/` | the author's solution, never in a learner's starting files |
 | `test/`, `tools/` | the course's own tests (`node --test courses/real-world/test/`), among them the checks of its sequence (`sequence.test.mjs`); the script that writes its Check index (`node courses/real-world/tools/index.mjs`); and the guide's shared course rules run on this course (`node courses/real-world/tools/course-rules.mjs`), which skip the rules written for the developer course alone |
 
-Questerm builds it as its one course, from a guide tree assembled with this course in place of the default one. The Local app (`npm run learn`) does not run it: it still reads `course/`.
+Questerm builds it as its one course, from a guide tree assembled with this course in place of the default one. In development the Local app plays it from the same kind of tree: `npm run live` assembles `build/live/` from the working tree, and `npm run live -- <script>` runs one of the repository's scripts there, such as `npm run live -- dev <practice-copy>`.
