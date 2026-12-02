@@ -555,10 +555,10 @@ export const PLACE_ANCHORS: Readonly<Record<WorkshopPlaceId, V3>> = {
   "release-desk": [4.5, 1.25, 1.85],
 };
 
-/** Where the support cup's link hangs from: over its steam, where the steam has faded. */
+/** Where the support cup's link hangs from: over its steam, where the steam thins out. */
 export const SUPPORT_ANCHOR: V3 = [
   CUP.x,
-  CUP.y + CUP.height + CUP.steam * 0.85,
+  CUP.y + CUP.height + CUP.steam * 0.75,
   CUP.z,
 ];
 

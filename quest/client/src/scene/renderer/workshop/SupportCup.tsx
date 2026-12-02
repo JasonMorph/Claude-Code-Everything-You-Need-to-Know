@@ -36,8 +36,9 @@ import { mix } from "./bake";
 import { CUP, cupGeometry, cupGlowGeometry } from "./room";
 
 /**
- * The phone's frame rate for the steam while Welcome shows: the slow rise
- * moves about a pixel a frame there, so this reads as smooth.
+ * The phone's frame rate for the steam while Welcome shows: every second
+ * refresh of a 60 Hz screen and every fourth at 120 Hz, so its frames come
+ * evenly, and the slow rise steps less than a pixel between them.
  */
 export const STEAM_FPS = 30;
 
@@ -144,7 +145,7 @@ void main() {
 `;
 
 /** How strongly the steam shows at rest, and the glow under the cup at rest and hovered. */
-const STEAM_OPACITY = 0.8;
+const STEAM_OPACITY = 0.88;
 const GLOW = { rest: 0.4, hover: 0.85 } as const;
 /** How fast the hover's brightening eases in and out, per second. */
 const HOVER_RATE = 8;
