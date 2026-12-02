@@ -239,9 +239,10 @@ export function WorkshopDeck({
       {kind === "room" && snapshot !== null && (
         <PlaceTags places={places} next={next} quiet={exploring} />
       )}
-      {kind === "room" && support !== undefined && finished && (
+      {kind === "room" && support !== undefined && (
         <SupportTag
           support={support}
+          linked={finished}
           asked={thanks.asked}
           quiet={exploring}
           onOpened={thanks.opened}
@@ -708,15 +709,20 @@ function inkOn(hex: string): string {
  * the page's surface (a phone shows the cup alone), and the whole link in
  * the support's colour on hover and focus, which brighten the cup's glow
  * and thicken its steam. Followed once, it keeps the cup alone; with
- * Explore on, it steps back as the place tags do.
+ * Explore on, it steps back as the place tags do. Until `linked` (a Lesson
+ * finished) there is no link, only the reach, unseen: the place tags keep
+ * clear of the cup and its steam either way, as a phone pins the kit
+ * organizer's tag at the page's edge right over the shelf.
  */
 function SupportTag({
   support,
+  linked,
   asked,
   quiet,
   onOpened,
 }: {
   support: SceneSupport;
+  linked: boolean;
   asked: boolean;
   quiet: boolean;
   onOpened: () => void;
@@ -735,6 +741,9 @@ function SupportTag({
     },
     [workshop],
   );
+  const hung =
+    "absolute bottom-[calc(var(--reach,0px)*-1)] left-0 -translate-x-1/2";
+  const reach = "block h-[var(--reach,0px)] w-11";
   return (
     <div
       ref={ref}
@@ -747,46 +756,60 @@ function SupportTag({
         } as CSSProperties
       }
     >
-      <a
-        href={support.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${support.label} (opens in a new tab)`}
-        data-support-tag=""
-        {...(asked ? { "data-asked": "" } : {})}
-        onClick={onOpened}
-        onPointerEnter={() => {
-          hover(true);
-        }}
-        onPointerLeave={() => {
-          hover(false);
-        }}
-        onFocus={() => {
-          hover(true);
-        }}
-        onBlur={() => {
-          hover(false);
-        }}
-        className="group pointer-events-auto absolute bottom-[calc(var(--reach,0px)*-1)] left-0 flex -translate-x-1/2 flex-col items-center no-underline outline-none"
-      >
-        <span
+      {!linked ? (
+        <span aria-hidden="true" data-deck-clear="" className={hung}>
+          <span className={reach} />
+        </span>
+      ) : (
+        <a
+          href={support.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${support.label} (opens in a new tab)`}
+          data-support-tag=""
+          data-deck-clear=""
+          {...(asked ? { "data-asked": "" } : {})}
+          onClick={onOpened}
+          onPointerEnter={() => {
+            hover(true);
+          }}
+          onPointerLeave={() => {
+            hover(false);
+          }}
+          onFocus={() => {
+            hover(true);
+          }}
+          onBlur={() => {
+            hover(false);
+          }}
           className={cx(
-            PANEL,
-            "flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-sm font-semibold text-muted",
-            "transition-[background-color,border-color,color,box-shadow] duration-(--duration-fast) ease-out",
-            "group-hover:border-(--support) group-hover:bg-(--support) group-hover:text-(--support-ink)",
-            "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
-            "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
-            !asked && "md:pr-3.5",
-            quiet ? "border-line shadow-none" : "border-line shadow-md",
+            hung,
+            "group pointer-events-auto flex w-max flex-col items-center no-underline outline-none",
           )}
         >
-          <CupIcon />
-          {!asked && <span className="max-md:hidden">{support.label}</span>}
-        </span>
-        {/* The reach over the steam and the cup: the link's, unseen. */}
-        <span aria-hidden="true" className="block h-[var(--reach,0px)] w-11" />
-      </a>
+          <span
+            className={cx(
+              PANEL,
+              "flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-sm font-semibold text-muted",
+              "transition-[background-color,border-color,color,box-shadow] duration-(--duration-fast) ease-out",
+              "group-hover:border-(--support) group-hover:bg-(--support) group-hover:text-(--support-ink)",
+              "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
+              "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
+              !asked && "md:pr-3.5",
+              quiet ? "border-line shadow-none" : "border-line shadow-md",
+            )}
+          >
+            <CupIcon />
+            {!asked && (
+              <span className="whitespace-nowrap max-md:hidden">
+                {support.label}
+              </span>
+            )}
+          </span>
+          {/* The reach over the steam and the cup: the link's, unseen. */}
+          <span aria-hidden="true" className={reach} />
+        </a>
+      )}
     </div>
   );
 }

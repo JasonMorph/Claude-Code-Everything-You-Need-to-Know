@@ -557,10 +557,10 @@ export const PLACE_ANCHORS: Readonly<Record<WorkshopPlaceId, V3>> = {
 /** How far forward the cup's steam leans as it leaves the lid, so it rises in front of the board above. */
 export const STEAM_LEAN = 0.13;
 
-/** Where the support cup's link hangs from: just over the top of its steam. */
+/** Where the support cup's link hangs from: over its steam, where the steam has faded. */
 export const SUPPORT_ANCHOR: V3 = [
   CUP.x,
-  CUP.y + CUP.height + CUP.steam + 0.04,
+  CUP.y + CUP.height + CUP.steam * 0.85,
   CUP.z + STEAM_LEAN,
 ];
 
