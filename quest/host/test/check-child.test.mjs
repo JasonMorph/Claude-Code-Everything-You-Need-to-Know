@@ -354,6 +354,7 @@ test(
     const env = childEnv({ NODE_TEST_CONTEXT: "child", PATH: "/bin" });
     assert.equal(env.GIT_OPTIONAL_LOCKS, "0");
     assert.equal(env.NO_COLOR, "1");
+    assert.equal(env.npm_config_update_notifier, "false");
     assert.equal(env.NODE_TEST_CONTEXT, undefined);
     assert.equal(env.PATH, "/bin");
     const r = await runCheck(root, "b-3", null);
@@ -402,4 +403,54 @@ test("each host's registry stops only its own children", async () => {
   assert.equal(two.size(), 1);
   two.stop();
   assert.equal(await b, "SIGTERM");
+});
+
+test("no child gets a credential or Claude Code's sign-in, and the rest stay", async () => {
+  const canary = "canary-0f1e2d3c";
+  const credentials = {
+    ANTHROPIC_API_KEY: canary,
+    ANTHROPIC_AUTH_TOKEN: canary,
+    ANTHROPIC_BASE_URL: canary,
+    CLAUDE_CODE_OAUTH_TOKEN: canary,
+    CLAUDE_CONFIG_DIR: canary,
+    CLAUDE_CODE_USE_BEDROCK: canary,
+    AWS_BEARER_TOKEN_BEDROCK: canary,
+    AWS_SECRET_ACCESS_KEY: canary,
+    GOOGLE_APPLICATION_CREDENTIALS: canary,
+    AZURE_OPENAI_KEY: canary,
+    GH_TOKEN: canary,
+    GITHUB_TOKEN: canary,
+    NPM_TOKEN: canary,
+    NODE_AUTH_TOKEN: canary,
+    OPENAI_API_KEY: canary,
+    MY_SERVICE_SECRET: canary,
+    DB_PASSWORD: canary,
+    BASH_ENV: canary,
+    ENV: canary,
+  };
+  const kept = {
+    PATH: "/bin",
+    HOME: "/home/learner",
+    LANG: "en_GB.UTF-8",
+    TZ: "UTC",
+    GIT_DIR: "x",
+  };
+  const env = childEnv({ ...credentials, ...kept });
+  for (const name of Object.keys(credentials))
+    assert.equal(env[name], undefined, `${name} is withheld`);
+  for (const [name, value] of Object.entries(kept))
+    assert.equal(env[name], value);
+
+  // A real child started with it sees none of them.
+  const seen = spawnSync(
+    process.execPath,
+    ["-e", "process.stdout.write(JSON.stringify(process.env))"],
+    { env: childEnv({ ...process.env, ...credentials }), encoding: "utf8" },
+  );
+  assert.equal(seen.status, 0);
+  assert.equal(
+    seen.stdout.includes(canary),
+    false,
+    "no credential reached the child",
+  );
 });
