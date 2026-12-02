@@ -50,7 +50,9 @@ export function mountQuest(root: HTMLElement, mount: ClientMount): () => void {
 
   // The stored theme and motion go on <html> before the first render, so Pip
   // and the first screen start from them.
-  restoreSettings();
+  restoreSettings({
+    motion: !(mount.slots?.settingsHide ?? []).includes("motion"),
+  });
 
   const router =
     kind === "browser"

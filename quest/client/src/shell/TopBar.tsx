@@ -16,6 +16,7 @@ import { summaryOf, useCourseSnapshot } from "../screens/lesson";
 import { SoundToggle } from "../scene/sound/SoundToggle";
 import { BrandMark } from "./BrandMark";
 import { SettingsBody } from "./Settings";
+import { ThemeToggle } from "./ThemeToggle";
 
 const NAV_LINK =
   "inline-flex h-8.5 items-center gap-1.75 rounded-md px-3 text-sm font-semibold text-muted no-underline " +
@@ -466,8 +467,9 @@ export function TopBar() {
           </Button>
         )}
         <SoundToggle />
+        <ThemeToggle />
         <IconButton
-          icon="gear"
+          icon="cog"
           label="Settings"
           aria-haspopup="dialog"
           onClick={() => {

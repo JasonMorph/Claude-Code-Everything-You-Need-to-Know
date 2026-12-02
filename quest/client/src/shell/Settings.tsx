@@ -6,9 +6,8 @@ import {
   applyTheme,
   type MotionChoice,
   readMotion,
-  readTheme,
-  type ThemeChoice,
 } from "../lib/settings";
+import { useThemeChoice } from "../lib/page";
 import { useSlots } from "../mount/context";
 import { pageIndex } from "../pages/fetch";
 import { useSoundSwitch } from "../scene/sound/context";
@@ -51,15 +50,16 @@ function releaseText(release: Release): string {
  * browser; the Work folders slot; Help, which opens the
  * reference pages in the page panel; and the release the pages came from,
  * read from the page index when the panel opens. A mount adds its own
- * sections after Work folders and may hide Work folders, the release and the
- * Codespace line.
+ * sections after Work folders and may hide Work folders, the release, the
+ * Codespace line and Motion.
  */
 export function SettingsBody({
   onOpenPage,
 }: {
   onOpenPage: (path: string) => void;
 }) {
-  const [theme, setTheme] = useState<ThemeChoice>(readTheme);
+  // Read from <html>, so the top bar's theme switch and this control agree.
+  const theme = useThemeChoice();
   const [motion, setMotion] = useState<MotionChoice>(readMotion);
   const [release, setRelease] = useState<Release>({ state: "loading" });
   // Only a page with the Scene has sound to turn off.
@@ -67,7 +67,7 @@ export function SettingsBody({
   const foldersId = useId();
   const helpId = useId();
   const { settingsSections = [], settingsHide = [] } = useSlots();
-  const shows = (part: "work-folders" | "release" | "codespace") =>
+  const shows = (part: (typeof settingsHide)[number]) =>
     !settingsHide.includes(part);
 
   useEffect(() => {
@@ -92,19 +92,20 @@ export function SettingsBody({
         options={THEMES}
         value={theme}
         onChange={(choice) => {
-          setTheme(choice);
           applyTheme(choice);
         }}
       />
-      <Segmented
-        legend="Motion"
-        options={MOTIONS}
-        value={motion}
-        onChange={(choice) => {
-          setMotion(choice);
-          applyMotion(choice);
-        }}
-      />
+      {shows("motion") && (
+        <Segmented
+          legend="Motion"
+          options={MOTIONS}
+          value={motion}
+          onChange={(choice) => {
+            setMotion(choice);
+            applyMotion(choice);
+          }}
+        />
+      )}
       {sound !== null && (
         <Segmented
           legend="Sound"

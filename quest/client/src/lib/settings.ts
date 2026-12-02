@@ -88,8 +88,14 @@ export function applySound(choice: SoundChoice): void {
   }
 }
 
-/** Puts the stored choices back on <html> before the first render; writes nothing. */
-export function restoreSettings(): void {
+/**
+ * Puts the stored choices back on <html> before the first render; writes
+ * nothing. A mount that offers no Motion choice (`motion: false`) leaves any
+ * stored one unread, so motion follows the system setting.
+ */
+export function restoreSettings({
+  motion = true,
+}: { motion?: boolean } = {}): void {
   setAttribute("theme", readTheme());
-  setAttribute("motion", readMotion());
+  setAttribute("motion", motion ? readMotion() : "system");
 }

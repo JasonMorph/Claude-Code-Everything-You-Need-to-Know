@@ -234,7 +234,10 @@ export interface ClientSlots {
   stepActionsStart?: ComponentType;
   /** In Settings, after Work folders and before Help. */
   settingsSections?: readonly ComponentType[];
-  settingsHide?: readonly ("work-folders" | "release" | "codespace")[];
+  /** Settings parts to leave out; "motion" also leaves a stored Motion choice unread. */
+  settingsHide?: readonly (
+    "work-folders" | "release" | "codespace" | "motion"
+  )[];
   /** At the end of the top bar's main nav. */
   topBarEnd?: ComponentType;
   /** In the top bar's main nav after Progress, drawn as Journey and Progress are. */

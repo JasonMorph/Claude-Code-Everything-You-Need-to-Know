@@ -189,6 +189,28 @@ describe("every slot where 5.10 places it", () => {
     expect(panel).not.toHaveTextContent("Codespace");
   });
 
+  test('settingsHide "motion" leaves Motion out of Settings and a stored Motion choice unread', async () => {
+    localStorage.setItem("quest.motion", "reduce");
+    try {
+      renderMounted(STEP, step, {
+        slots: { settingsHide: ["motion"] },
+      });
+      expect(document.documentElement).not.toHaveAttribute("data-motion");
+      await userEvent.click(
+        within(topBar()).getByRole("button", { name: "Settings" }),
+      );
+      const panel = await screen.findByRole("dialog", { name: "Settings" });
+      expect(
+        within(panel).getByRole("group", { name: "Theme" }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).queryByRole("group", { name: "Motion" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      localStorage.clear();
+    }
+  });
+
   test("topBarEnd ends the top bar's main nav", () => {
     renderMounted(STEP, step);
     const nav = within(topBar()).getByRole("navigation", { name: "Main" });
