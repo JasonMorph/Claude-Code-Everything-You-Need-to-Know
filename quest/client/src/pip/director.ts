@@ -188,6 +188,11 @@ export type DirectorInput =
    */
   | { type: "greet" }
   /**
+   * The Learner came back to the page after following its support link:
+   * activity that plays a Celebration where Pip stands, his thanks.
+   */
+  | { type: "thank" }
+  /**
    * Pip set off across the Scene, or arrived: activity, and while he travels
    * he neither rests nor sleeps. Only an arrival ends a travel, so the
    * renderer tells it through usePipTravel, which sends the arrival when the
@@ -543,6 +548,15 @@ const greeting: BrowserReaction = {
   eventType: null,
 };
 
+/** The thanks for following the support link: a Celebration, facing the Learner. */
+const thanks: BrowserReaction = {
+  kind: "celebration",
+  intensity: FULL,
+  gaze: null,
+  eventId: "thanks",
+  eventType: null,
+};
+
 /** The events that bring the check's lines. */
 const LINES_ARRIVE: ReadonlySet<EventEnvelope["type"]> = new Set([
   "check.progress",
@@ -682,6 +696,13 @@ export function directorReduce(
       next = offered === awake ? awake : { ...offered, greeted: true };
       break;
     }
+    case "thank":
+      next = offer(
+        active(s, now),
+        { ...thanks, eventId: `thanks.${String(now)}` },
+        now,
+      );
+      break;
     case "travel":
       next = { ...active(s, now), travelling: input.moving };
       break;

@@ -8,6 +8,7 @@
 // still tier draws none of it. jsdom has no WebGL.
 import {
   act,
+  cleanup,
   fireEvent,
   screen,
   waitFor,
@@ -17,6 +18,7 @@ import { useContext, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CourseView } from "@quest/contract";
 import {
+  course,
   fullCourse,
   overview,
   overviewAt,
@@ -24,7 +26,7 @@ import {
 } from "../../../e2e/snapshots";
 import { renderMounted } from "../../../test/mounted";
 import { drawingTier, LOOK } from "../../../test/scene";
-import type { SceneMount, SceneProps } from "../../mount/types";
+import type { SceneMount, SceneProps, SceneSupport } from "../../mount/types";
 import { SceneContext, useScenePip } from "../context";
 import { journeyPathOf } from "../path";
 import { resetTierProbes } from "../tier";
@@ -44,8 +46,8 @@ function HeldPip(): null {
 }
 
 /** A renderer that draws the workshop's anchors and one card, picks what the test says, and hears Pip's commands; with the mount's `pip`, its Pip holds Pip. */
-function sceneWith(drawn: Drawn): SceneMount {
-  function StandIn({ pip = false, stations }: SceneProps): ReactNode {
+function sceneWith(drawn: Drawn, support?: SceneSupport): SceneMount {
+  function StandIn({ pip = false, stations, support }: SceneProps): ReactNode {
     const hub = useContext(SceneContext);
     useEffect(() => {
       const workshop = workshopOf(hub);
@@ -55,6 +57,8 @@ function sceneWith(drawn: Drawn): SceneMount {
         noticeboard: { x: 300, y: 300, visible: true, ahead: true },
         organizer: { x: 700, y: 300, visible: true, ahead: true },
         pip: { x: 500, y: 500, visible: true, ahead: true },
+        support: { x: 800, y: 200, visible: true, ahead: true },
+        cup: { x: 800, y: 260, visible: true, ahead: true },
       });
       journeyPathOf(hub).setView({
         points: [{ lesson: "b-2", x: 300, y: 200, r: 30, lit: true }],
@@ -70,7 +74,11 @@ function sceneWith(drawn: Drawn): SceneMount {
     return (
       <>
         {pip && <HeldPip />}
-        <DeckPortal pip={pip} stations={stations} />
+        <DeckPortal
+          pip={pip}
+          stations={stations}
+          {...(support === undefined ? {} : { support })}
+        />
       </>
     );
   }
@@ -81,16 +89,20 @@ function sceneWith(drawn: Drawn): SceneMount {
     },
     look: LOOK,
     pip: true,
+    ...(support === undefined ? {} : { support }),
   };
 }
 
-/** Welcome over the room, with the deck drawn: a returning Learner (b-1 to b-3 done) unless `course` says. */
-async function onWelcome(course: CourseView = fullCourse) {
+/** Welcome over the room, with the deck drawn: a returning Learner (b-1 to b-3 done) unless `course` says; with `support`, the room's cup asks for it. */
+async function onWelcome(
+  course: CourseView = fullCourse,
+  support?: SceneSupport,
+) {
   const drawn: Drawn = { commands: [], pick: null, loads: 0 };
   const mounted = renderMounted(
     "/",
     snapshotOf(overviewAt("b-4"), { course }),
-    { scene: sceneWith(drawn) },
+    { scene: sceneWith(drawn, support) },
   );
   await screen.findByRole("toolbar", { name: "Pip" });
   return Object.assign(drawn, { posts: mounted.posts });
@@ -276,6 +288,67 @@ describe("the place tags", () => {
     const board = document.querySelector("a[data-place-tag=noticeboard]");
     expect(board?.hasAttribute("data-done")).toBe(true);
     expect(board?.getAttribute("href")).toBe("/lesson/b-capstone/");
+  });
+});
+
+describe("the support cup's link", () => {
+  const SUPPORT: SceneSupport = {
+    href: "https://support.example/pip",
+    label: "Buy Pip a coffee",
+    thanks: "Thanks for thinking of me!",
+    colour: "#ffdd00",
+  };
+  const link = () =>
+    screen.queryByRole("link", {
+      name: "Buy Pip a coffee (opens in a new tab)",
+    });
+  const bubble = () =>
+    document.querySelector("[data-pip-bubble] [role=status]")?.textContent;
+  let visibility: DocumentVisibilityState = "visible";
+  const show = (state: DocumentVisibilityState) => {
+    visibility = state;
+    fireEvent(document, new Event("visibilitychange"));
+  };
+  beforeEach(() => {
+    visibility = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(
+      () => visibility,
+    );
+    localStorage.removeItem("quest.support");
+  });
+
+  test("once a Lesson is finished, it opens the mount's page in a new tab, its words beside the cup", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    const a = link();
+    expect(a).toHaveAttribute("href", SUPPORT.href);
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer");
+    expect(a).toHaveTextContent("Buy Pip a coffee");
+  });
+
+  test("none shows without the mount's support, nor before a Lesson is finished", async () => {
+    await onWelcome(fullCourse);
+    expect(link()).toBeNull();
+    cleanup();
+    await onWelcome(course, SUPPORT);
+    expect(link()).toBeNull();
+  });
+
+  test("followed, it keeps the cup alone, and Pip thanks the Learner only once the page has been hidden and shown again", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    fireEvent.click(link() as HTMLElement);
+    expect(link()).toHaveAttribute("data-asked");
+    expect(link()).not.toHaveTextContent("Buy Pip a coffee");
+    show("visible");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(bubble()).not.toContain(SUPPORT.thanks);
+    show("hidden");
+    show("visible");
+    await waitFor(() => {
+      expect(bubble()).toContain(SUPPORT.thanks);
+    });
   });
 });
 

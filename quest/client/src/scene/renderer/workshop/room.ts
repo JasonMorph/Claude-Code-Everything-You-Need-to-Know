@@ -289,6 +289,114 @@ export function lampGeometry(look: SceneLook, lamp: number): BufferGeometry {
   ]);
 }
 
+/**
+ * The support cup (SceneMount.support), on the shelf's lowest board just
+ * right of the teal can and near the board's front, so the steam rising
+ * from its lid clears the board above: where its foot stands, how tall it
+ * is to the top of its lid, and how far the steam rises over the lid.
+ */
+export const CUP = {
+  x: 2.35,
+  y: 0.575,
+  z: -4.54,
+  height: 0.36,
+  steam: 0.62,
+} as const;
+
+/**
+ * A takeaway cup, on its own so the room's merged geometry never changes
+ * with it: a cream, slightly tapered eight-sided cup, a sleeve in the
+ * support's `colour`, and a dark lid with its sip spout, each baked under
+ * the room's light, a third of Pip's height.
+ */
+export function cupGeometry(look: SceneLook, colour: string): BufferGeometry {
+  const paint = paintOf(look);
+  const w = look.workshop;
+  const { x, y, z } = CUP;
+  // A face, not an edge, toward the room.
+  const turn: V3 = [0, Math.PI / 8, 0];
+  const cream = mix(w.paper, w.wood, 0.1);
+  const lid = mix(w.ink, paint.frame, 0.3);
+  const body = 0.28;
+  const foot = 0.082;
+  const lip = 0.108;
+  const at = (h: number) => foot + ((lip - foot) * h) / body;
+  const sleeve = { from: 0.075, to: 0.2 };
+  return merged([
+    cylinder(paint, cream, [x, y + body / 2, z], lip, foot, body, 8, turn),
+    cylinder(
+      paint,
+      new Color(colour),
+      [x, y + (sleeve.from + sleeve.to) / 2, z],
+      at(sleeve.to) + 0.007,
+      at(sleeve.from) + 0.007,
+      sleeve.to - sleeve.from,
+      8,
+      turn,
+    ),
+    // The lid: its rim over the cup's lip, its raised top, and the spout.
+    cylinder(
+      paint,
+      lid,
+      [x, y + body + 0.017, z],
+      0.117,
+      0.117,
+      0.034,
+      8,
+      turn,
+    ),
+    cylinder(
+      paint,
+      shade(lid, 0.85),
+      [x, y + body + 0.054, z],
+      0.084,
+      0.112,
+      0.04,
+      8,
+      turn,
+    ),
+    box(
+      paint,
+      shade(lid, 0.7),
+      [x, y + body + 0.077, z + 0.05],
+      [0.05, 0.012, 0.03],
+    ),
+  ]);
+}
+
+/**
+ * The faint warm glow under the cup: the lamps' glow colour, unlit, laid
+ * on the board and fading out from the cup, its opacity in its colours.
+ */
+export function cupGlowGeometry(look: SceneLook): BufferGeometry {
+  const glow = new Color(look.workshop.glow);
+  const { x, y, z } = CUP;
+  const rings = 14;
+  const across = 0.24;
+  const deep = 0.09;
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const centre = () => {
+    positions.push(x, y + 0.003, z);
+    colours.push(glow.r, glow.g, glow.b, 1);
+  };
+  const edge = (k: number) => {
+    const a = (k / rings) * Math.PI * 2;
+    positions.push(x + Math.cos(a) * across, y + 0.003, z + Math.sin(a) * deep);
+    colours.push(glow.r, glow.g, glow.b, 0);
+  };
+  // A fan from the cup out to the glow's edge, drawn from either side.
+  for (let k = 0; k < rings; k++) {
+    centre();
+    edge(k + 1);
+    edge(k);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  g.setAttribute("color", new Float32BufferAttribute(colours, 4));
+  return g;
+}
+
 /** A plant in a pot, `s` its size. */
 function plant(paint: Paint, [x, , z]: V3, s: number): BufferGeometry[] {
   return [
@@ -445,6 +553,19 @@ export const PLACE_ANCHORS: Readonly<Record<WorkshopPlaceId, V3>> = {
   organizer: [6.3, 2.2, -2.2],
   "release-desk": [4.5, 1.25, 1.85],
 };
+
+/** How far forward the cup's steam leans as it leaves the lid, so it rises in front of the board above. */
+export const STEAM_LEAN = 0.13;
+
+/** Where the support cup's link hangs from: just over the top of its steam. */
+export const SUPPORT_ANCHOR: V3 = [
+  CUP.x,
+  CUP.y + CUP.height + CUP.steam + 0.04,
+  CUP.z + STEAM_LEAN,
+];
+
+/** The front of the support cup's foot, where the link's reach over the cup ends. */
+export const CUP_ANCHOR: V3 = [CUP.x, CUP.y, CUP.z + 0.08];
 
 /** How a card shows: complete (pinned), optional, and whether it is its place's next. */
 export interface CardLook {

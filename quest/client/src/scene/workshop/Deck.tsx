@@ -3,7 +3,8 @@
 // shipped with the renderer, so a page that never draws the room never
 // loads them: Pip's bubble over his head and the live line that says what
 // he does, a tag over each Level's place, Pip's toolbar, Explore with its
-// stick, and taps on the room itself. Every part is HTML on a surface over
+// stick, taps on the room itself and, with the mount's support, the link
+// over the steaming cup on the shelf. Every part is HTML on a surface over
 // the canvas, which stays aria-hidden and inert; each 3D move has a button
 // or a link. No key is caught but Explore's, and only while it is on; Tab
 // never is.
@@ -16,6 +17,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -28,7 +30,7 @@ import { InlineText } from "../../components/InlineText";
 import { LEVEL_NAMES } from "../../course/labels";
 import { cx } from "../../lib/cx";
 import { tokenSeconds } from "../../lib/motion";
-import type { SceneStation } from "../../mount/types";
+import type { SceneStation, SceneSupport } from "../../mount/types";
 import { Link, useQuestNavigate } from "../../mount/links";
 import { summaryOf, useCourseSnapshot } from "../../screens/lesson";
 import { EYEBROW } from "../../screens/layout";
@@ -78,6 +80,8 @@ export interface WorkshopDeckProps {
   /** The 3D Pip stands in the room, so his bubble, his buttons and Explore come too. */
   pip: boolean;
   stations: readonly SceneStation[];
+  /** The mount's support page, which the room's cup links once a Lesson is finished. */
+  support?: SceneSupport;
 }
 
 /**
@@ -88,6 +92,7 @@ export interface WorkshopDeckProps {
 export function DeckPortal({
   pip,
   stations,
+  support,
 }: Omit<WorkshopDeckProps, "kind">): ReactNode {
   const workshop = useWorkshop();
   const host = useSyncExternalStore(
@@ -102,6 +107,7 @@ export function DeckPortal({
       line={host.kind === "pip" ? host.line : null}
       pip={pip}
       stations={stations}
+      {...(support === undefined ? {} : { support })}
     />,
     host.element,
   );
@@ -119,6 +125,7 @@ export function WorkshopDeck({
   line = null,
   pip,
   stations,
+  support,
 }: WorkshopDeckProps): ReactNode {
   const workshop = useWorkshop();
   const ready = useSyncExternalStore(
@@ -218,6 +225,11 @@ export function WorkshopDeck({
   );
   // Pip's bubble alone takes no taps: the screen it rides on keeps them.
   useRoomTaps(onTap, ready && kind !== "pip");
+  const thanks = useSupportThanks(support, say);
+  // The room asks only after value: once this browser has finished a Lesson.
+  const finished =
+    snapshot?.course.levels.some((l) => l.lessons.some((s) => s.complete)) ===
+    true;
 
   if (!ready) return null;
   return (
@@ -226,6 +238,14 @@ export function WorkshopDeck({
       {pip && <LiveLine />}
       {kind === "room" && snapshot !== null && (
         <PlaceTags places={places} next={next} quiet={exploring} />
+      )}
+      {kind === "room" && support !== undefined && finished && (
+        <SupportTag
+          support={support}
+          asked={thanks.asked}
+          quiet={exploring}
+          onOpened={thanks.opened}
+        />
       )}
       {pip &&
         kind !== "pip" &&
@@ -592,6 +612,227 @@ function PlaceTag({
         </span>
       </Link>
     </div>
+  );
+}
+
+/** Where this browser keeps that the support link was followed, so the link goes quiet: its cup alone. */
+const SUPPORT_KEY = "quest.support";
+
+function readAsked(): boolean {
+  try {
+    return localStorage.getItem(SUPPORT_KEY) === "asked";
+  } catch {
+    return false;
+  }
+}
+
+function storeAsked(): void {
+  try {
+    localStorage.setItem(SUPPORT_KEY, "asked");
+  } catch {
+    // Storage refused: the link goes quiet for this page only.
+  }
+}
+
+/**
+ * The support link's after: once followed, the link goes quiet in this
+ * browser (`asked`), and the first time the page shows again after it was
+ * hidden, as the new tab gives way, Pip celebrates where he stands and says
+ * the mount's thanks, whether or not anything was given. Nothing moves him
+ * before the tab opens.
+ */
+function useSupportThanks(
+  support: SceneSupport | undefined,
+  say: (words: ReactNode) => void,
+): { asked: boolean; opened: () => void } {
+  const sendPip = usePipInput();
+  const [asked, setAsked] = useState(readAsked);
+  /** Followed, then hidden: the page's next show thanks. */
+  const after = useRef<"none" | "opened" | "hidden">("none");
+  const opened = useCallback(() => {
+    after.current = "opened";
+    storeAsked();
+    setAsked(true);
+  }, []);
+  const thanks = support?.thanks;
+  useEffect(() => {
+    if (thanks === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const changed = () => {
+      if (document.visibilityState === "hidden") {
+        if (after.current === "opened") after.current = "hidden";
+        return;
+      }
+      if (after.current !== "hidden") return;
+      after.current = "none";
+      // After the director hears the page shown, so Pip is seen to play it.
+      timer = setTimeout(() => {
+        timer = null;
+        sendPip({ type: "thank" });
+        say(thanks);
+      }, 0);
+    };
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      document.removeEventListener("visibilitychange", changed);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [thanks, sendPip, say]);
+  return { asked, opened };
+}
+
+/** Black or white, whichever reads on `hex` (a CSS hex colour), by its relative luminance. */
+function inkOn(hex: string): string {
+  const full =
+    hex.length === 4
+      ? hex.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3")
+      : hex.slice(0, 7);
+  const channels = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(full.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const [r = 0, g = 0, b = 0] = channels;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Where black's contrast on it beats white's.
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    ? "#000"
+    : "#fff";
+}
+
+/**
+ * The support link over the steaming cup on Welcome's room: a real link
+ * that opens the mount's page in a new tab on the tap itself, hung over the
+ * top of the steam, its transparent reach running down over the steam and
+ * the cup, so a tap on the cup is the link's too. It asks quietly: the
+ * cup's coffee in the support's colour and the words in a muted colour on
+ * the page's surface (a phone shows the cup alone), and the whole link in
+ * the support's colour on hover and focus, which brighten the cup's glow
+ * and thicken its steam. Followed once, it keeps the cup alone; with
+ * Explore on, it steps back as the place tags do.
+ */
+function SupportTag({
+  support,
+  asked,
+  quiet,
+  onOpened,
+}: {
+  support: SceneSupport;
+  asked: boolean;
+  quiet: boolean;
+  onOpened: () => void;
+}): ReactNode {
+  const workshop = useWorkshop();
+  const ref = useAnchored<HTMLDivElement>("support", reachOverCup(workshop));
+  const hover = useCallback(
+    (on: boolean) => {
+      workshop.setSupportHover(on);
+    },
+    [workshop],
+  );
+  useEffect(
+    () => () => {
+      workshop.setSupportHover(false);
+    },
+    [workshop],
+  );
+  return (
+    <div
+      ref={ref}
+      data-anchored="hidden"
+      className={ANCHORED}
+      style={
+        {
+          "--support": support.colour,
+          "--support-ink": inkOn(support.colour),
+        } as CSSProperties
+      }
+    >
+      <a
+        href={support.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${support.label} (opens in a new tab)`}
+        data-support-tag=""
+        {...(asked ? { "data-asked": "" } : {})}
+        onClick={onOpened}
+        onPointerEnter={() => {
+          hover(true);
+        }}
+        onPointerLeave={() => {
+          hover(false);
+        }}
+        onFocus={() => {
+          hover(true);
+        }}
+        onBlur={() => {
+          hover(false);
+        }}
+        className="group pointer-events-auto absolute bottom-[calc(var(--reach,0px)*-1)] left-0 flex -translate-x-1/2 flex-col items-center no-underline outline-none"
+      >
+        <span
+          className={cx(
+            PANEL,
+            "flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2.5 text-sm font-semibold text-muted",
+            "transition-[background-color,border-color,color,box-shadow] duration-(--duration-fast) ease-out",
+            "group-hover:border-(--support) group-hover:bg-(--support) group-hover:text-(--support-ink)",
+            "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
+            "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
+            !asked && "md:pr-3.5",
+            quiet ? "border-line shadow-none" : "border-line shadow-md",
+          )}
+        >
+          <CupIcon />
+          {!asked && <span className="max-md:hidden">{support.label}</span>}
+        </span>
+        {/* The reach over the steam and the cup: the link's, unseen. */}
+        <span aria-hidden="true" className="block h-[var(--reach,0px)] w-11" />
+      </a>
+    </div>
+  );
+}
+
+/**
+ * The support link's fit: the top of the steam, kept inside the window's
+ * sides, with its reach set to run from there down to the cup's foot.
+ */
+function reachOverCup(
+  workshop: ReturnType<typeof useWorkshop>,
+): (anchor: Anchor, el: HTMLElement) => { x: number; y: number } {
+  return (anchor, el) => {
+    const cup = workshop.anchors().cup;
+    const reach = cup === undefined ? 0 : Math.max(0, cup.y - anchor.y);
+    el.style.setProperty("--reach", `${String(Math.round(reach))}px`);
+    const link = el.firstElementChild as HTMLElement | null;
+    const half = (link?.offsetWidth ?? 0) / 2;
+    return {
+      x: clamp(anchor.x, EDGE_PX + half, window.innerWidth - EDGE_PX - half),
+      y: anchor.y,
+    };
+  };
+}
+
+/** A takeaway cup: its outline in the link's colour, its coffee in the support's. */
+function CupIcon(): ReactNode {
+  return (
+    <svg
+      viewBox="0 0 24 34"
+      aria-hidden="true"
+      focusable="false"
+      className="h-6 w-auto flex-none"
+    >
+      <path
+        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover:fill-white group-focus-visible:fill-white"
+        d="M5.6 13.2 7.4 30a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8l1.8-16.8z"
+      />
+      <path
+        d="M3.5 9.5h17M4.6 9.5l2.8 20.6a2 2 0 0 0 2 1.7h5.2a2 2 0 0 0 2-1.7l2.8-20.6M5 9.5V7.4a1.4 1.4 0 0 1 1.4-1.4h11.2A1.4 1.4 0 0 1 19 7.4v2.1M7.4 6l.9-3.2a1.2 1.2 0 0 1 1.1-.8h5.2a1.2 1.2 0 0 1 1.1.8l.9 3.2M5.5 13.2h13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

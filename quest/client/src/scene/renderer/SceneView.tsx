@@ -25,6 +25,7 @@ import { CameraRig } from "./CameraRig";
 import { FOV, isNarrow } from "./camera";
 import { SceneBadges } from "./badges/SceneBadges";
 import { WorkshopPip } from "./pip/WorkshopPip";
+import { SupportCup } from "./workshop/SupportCup";
 import { WorkshopLamps, WorkshopRoom } from "./workshop/WorkshopRoom";
 
 /** The camera's lens; the rig sets where it stands. One object, so a new render of the canvas never sets it again. */
@@ -76,7 +77,9 @@ function useFollowed<T>(value: T): Followed<T> {
  * camera rig and the 3D Pip read it. A lost WebGL context hands over to
  * the still images. The workshop's parts on the page (Pip's bubble and
  * toolbar, the place tags, Explore, taps on the room) come with the
- * renderer, into the place the screen on show keeps for them.
+ * renderer, into the place the screen on show keeps for them. With the
+ * mount's `support`, a cup steams on the shelf, and Welcome's room links
+ * it once the Learner has finished a Lesson.
  */
 export function SceneView({
   screen,
@@ -88,6 +91,7 @@ export function SceneView({
   onReady,
   onLost,
   pip = false,
+  support,
 }: SceneProps): ReactNode {
   const frameloop = !running ? "never" : tier === "phone" ? "demand" : "always";
   const lost = useRef(onLost);
@@ -147,11 +151,21 @@ export function SceneView({
           intensity={look.key}
         />
         <WorkshopRoom look={look} places={places} />
+        {support !== undefined && (
+          <SupportCup
+            look={look}
+            colour={support.colour}
+            tier={tier}
+            running={running}
+            screen={shown}
+          />
+        )}
         <CameraRig
           screen={shown}
           stations={stations}
           sway={tier === "desktop"}
           feet={!pip}
+          support={support !== undefined}
         />
         <WorkshopLamps look={look} />
         <SceneBadges theme={theme} />
@@ -167,12 +181,29 @@ export function SceneView({
         )}
       </Canvas>
     ),
-    [frameloop, lit, tier, look, theme, pip, shown, stations, places, onReady],
+    [
+      frameloop,
+      lit,
+      tier,
+      look,
+      theme,
+      pip,
+      shown,
+      stations,
+      places,
+      onReady,
+      running,
+      support,
+    ],
   );
   return (
     <>
       {canvas}
-      <DeckPortal pip={pip} stations={stations} />
+      <DeckPortal
+        pip={pip}
+        stations={stations}
+        {...(support === undefined ? {} : { support })}
+      />
     </>
   );
 }

@@ -73,6 +73,26 @@ export interface SceneMount {
    * their own Pip over the Scene.
    */
   pip?: boolean;
+  /**
+   * A support page the room asks for, once the Learner has finished a
+   * Lesson: a takeaway cup with steam rising from it on the workshop's
+   * shelf, and over it a link that opens the page in a new tab. Absent,
+   * the room draws no cup and asks for nothing; the client holds no page,
+   * words or colour of its own for it.
+   */
+  support?: SceneSupport;
+}
+
+/** The support page the room's cup asks for (SceneMount.support). */
+export interface SceneSupport {
+  /** The page, opened in a new tab. */
+  href: string;
+  /** The link's words; its name adds that it opens in a new tab. */
+  label: string;
+  /** What Pip says, celebrating, when the page shows again after the link was followed. */
+  thanks: string;
+  /** The cup's sleeve and the link's cup, and the whole link on hover and focus: a CSS hex colour. */
+  colour: string;
 }
 
 export type SceneTheme = "light" | "dark";
@@ -183,6 +203,8 @@ export interface SceneProps {
   onLost: () => void;
   /** Seam S13: the mount's `pip`, so the renderer draws the 3D Pip. */
   pip?: boolean;
+  /** The mount's `support`, so the room draws the cup and its link. */
+  support?: SceneSupport;
 }
 
 /** How the screens change when the mount turns screen transitions on. */

@@ -613,6 +613,18 @@ describe("the Learner's greet", () => {
   });
 });
 
+describe("the thanks for the support link", () => {
+  test("plays a Celebration in full, facing the Learner, where Pip stands; none while he can't be seen", () => {
+    const { director } = setup({ screen: "welcome", hidden: true });
+    expect(director.send({ type: "thank" }).reaction).toBeNull();
+    director.send({ type: "visibility", hidden: false });
+    expect(director.send({ type: "thank" })).toMatchObject({
+      reaction: { kind: "celebration", intensity: 1 },
+      gaze: { x: 0, y: 0 },
+    });
+  });
+});
+
 describe("travel", () => {
   test("while Pip travels he neither rests nor sleeps; his arrival starts the 5 minutes again", () => {
     const { director, at } = setup({ screen: "map" });
