@@ -73,7 +73,9 @@ test("every class a screen renders has a rule in the built CSS", async ({
       // Marker classes that only other selectors read, and the state classes
       // React Router's NavLink adds (the app styles aria-current instead).
       const markers = /^(group|peer)(\/.+)?$|^(active|pending|transitioning)$/;
+      // xterm.js draws the built-in terminal with classes of its own.
       return [...document.querySelectorAll("[class]")]
+        .filter((el) => el.closest("[data-terminal]") === null)
         .flatMap((el) => [...el.classList])
         .filter((name) => !markers.test(name) && !styled.has(name));
     }))
@@ -357,24 +359,38 @@ test("Settings: Tab reaches every control, and Escape returns focus to the gear"
   await expect(gear).toBeFocused();
 });
 
-test("the action bar is fixed to the window through a portal, outside the animated screen", async ({
+test("the action bar stays at the Lesson column's foot, above the terminal, as the step scrolls in its strip", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/#/lesson/b-1/step");
   const bar = page.locator("[data-action-bar]");
   await expect(bar).toBeVisible();
-  expect(await bar.evaluate((el) => el.parentElement === document.body)).toBe(
-    true,
-  );
+  expect(
+    await bar.evaluate((el) =>
+      el.parentElement?.hasAttribute("data-lesson-column"),
+    ),
+  ).toBe(true);
 
+  const strip = page.locator("[data-lesson-strip]");
+  await strip.hover();
   await page.mouse.wheel(0, 2000);
   await expect
+    .poll(() => strip.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const pane = page.locator("[data-practice-pane]");
+  await expect
     .poll(async () => {
-      const box = await bar.boundingBox();
-      return box ? Math.round(box.y + box.height) : -1;
+      const [actions, below] = await Promise.all([
+        bar.boundingBox(),
+        pane.boundingBox(),
+      ]);
+      return actions && below
+        ? Math.round(actions.y + actions.height - below.y)
+        : -1;
     })
-    .toBe(600);
+    .toBe(0);
   await expect(
     bar.getByRole("button", { name: "Check again" }),
   ).toBeInViewport();
@@ -403,17 +419,27 @@ test.describe("secondary buttons", () => {
   }
 });
 
-test("the bars span the window, and the action bar lines up with the lesson column", async ({
+test("the top bar spans the window, and the action bar spans the Lesson column, its buttons lined up with the step card", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/lesson/b-1/step");
+  await expect(page.locator("[data-action-bar]")).toBeVisible();
+  // Settles once the shell has measured the top's height (--top-height).
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollHeight > window.innerHeight,
+      ),
+    )
+    .toBe(false);
   const layout = await page.evaluate(() => {
     const box = (selector: string) => {
       const el = document.querySelector(selector);
       if (!el) throw new Error(`no ${selector}`);
       return el.getBoundingClientRect();
     };
+    const strip = document.querySelector<HTMLElement>("[data-lesson-strip]");
     const buttons = [
       ...document.querySelectorAll(
         "[data-action-bar] a, [data-action-bar] button",
@@ -423,25 +449,35 @@ test("the bars span the window, and the action bar lines up with the lesson colu
       scrolls: document.documentElement.scrollHeight > window.innerHeight,
       width: window.innerWidth,
       header: box("header").right,
-      bar: box("[data-action-bar]").right,
+      bar: [box("[data-action-bar]").left, box("[data-action-bar]").right],
+      column: [
+        box("[data-lesson-column]").left,
+        box("[data-practice-pane]").left,
+      ],
       card: [box("main article").left, box("main article").right],
+      // The strip keeps its scrollbar's gutter; the bar below it does not.
+      gutter: strip ? strip.offsetWidth - strip.clientWidth : 0,
       ends: [buttons[0]?.left, buttons.at(-1)?.right],
     };
   });
-  // A page that does not scroll keeps no scrollbar gutter beside the bars.
+  // The page never scrolls, so no scrollbar gutter sits beside the top bar.
   expect(layout.scrolls).toBe(false);
   expect(layout.header).toBe(layout.width);
-  expect(layout.bar).toBe(layout.width);
+  // The column's border is on its right.
+  expect(layout.bar[0]).toBe(layout.column[0]);
+  expect(layout.bar[1]).toBeCloseTo((layout.column[1] ?? 0) - 1, 0);
   expect(layout.ends[0]).toBeCloseTo(layout.card[0] ?? 0, 0);
-  expect(layout.ends[1]).toBeCloseTo(layout.card[1] ?? 0, 0);
+  expect(layout.ends[1]).toBeCloseTo((layout.card[1] ?? 0) + layout.gutter, 0);
 });
 
 test("an open Panel holds the page still and keeps focus out of the action bar", async ({
   page,
 }) => {
-  // Short enough to scroll, so the window shows a scrollbar.
+  // Short enough that the step scrolls, in its strip: the page never does.
   await page.setViewportSize({ width: 1000, height: 480 });
   await page.goto("/#/lesson/b-1/step");
+  const bar = page.locator("[data-action-bar]");
+  await expect(bar).toBeVisible();
   const measure = () =>
     page.evaluate(() => ({
       column: document.querySelector("main")?.getBoundingClientRect().left,
@@ -461,7 +497,6 @@ test("an open Panel holds the page still and keeps focus out of the action bar",
     }),
   ).toBe(true);
 
-  const bar = page.locator("[data-action-bar]");
   expect(await bar.evaluate((el) => el.closest("[inert]") !== null)).toBe(true);
   // Focus that comes back from outside the page (here, from no element at
   // all) reaches the dialog and never the page behind it; body stands for the
@@ -703,13 +738,13 @@ test.describe("the top bar in a Lesson", () => {
   }
 });
 
-test.describe("keyboard focus is never hidden behind the fixed bars", () => {
+test.describe("keyboard focus is never hidden behind the bars", () => {
   for (const [width, height] of [
     [844, 390],
     [1280, 450],
     [390, 470],
   ] as const) {
-    test(`the focused Copy button stays in view at ${String(width)}x${String(height)}`, async ({
+    test(`the focused Insert button stays in view at ${String(width)}x${String(height)}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -718,9 +753,9 @@ test.describe("keyboard focus is never hidden behind the fixed bars", () => {
       // The step header's Read the full lesson comes just before the command.
       await page.getByRole("button", { name: "Read the full lesson" }).focus();
       await page.keyboard.press("Tab");
-      const copy = page.getByRole("button", { name: /^Copy/ });
-      await expect(copy).toBeFocused();
-      const seen = await copy.evaluate((el) => {
+      const insert = page.getByRole("button", { name: /^Insert/ });
+      await expect(insert).toBeFocused();
+      const seen = await insert.evaluate((el) => {
         const box = el.getBoundingClientRect();
         const bar = document
           .querySelector("[data-action-bar]")

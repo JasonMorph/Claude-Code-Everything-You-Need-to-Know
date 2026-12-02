@@ -190,6 +190,15 @@ test("the stop line names the copy, in plain text", () => {
   );
 });
 
+test("the stop line says when the built-in terminals closed with the app", () => {
+  expect(stopLine({ copy: "/c", terminals: 1 })).toBe(
+    "Claude Code Quest stopped. Its terminal closed with it. To start it again, run npm run learn in /c.",
+  );
+  expect(stopLine({ copy: "/c", terminals: 2 })).toContain(
+    "Its terminals closed with it.",
+  );
+});
+
 test("with the Lesson's Work folder elsewhere, the stop line still names the Practice copy (rehoming row 685)", () => {
   const line = stopLine({
     copy: "/home/l/practice",

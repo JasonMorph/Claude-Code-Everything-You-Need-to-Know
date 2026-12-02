@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { RESTORE } from "../src/inert-names.ts";
 import {
   lessonFolders,
+  lessonLaid,
   PROJECT_GITIGNORE,
   START_COMMIT,
 } from "../src/lesson-folders.ts";
@@ -59,6 +60,15 @@ function course() {
 }
 const project = (root) => join(root, "project");
 const held = (root) => JSON.parse(read(root, ".practice/project.json")).lesson;
+
+test("lessonLaid names the Lesson laid in project/, and null where none was or the marker is unreadable", () => {
+  const root = temp("copy-");
+  expect(lessonLaid(root)).toBe(null);
+  lessonFolders(root, course()).show("b-2");
+  expect(lessonLaid(root)).toBe("b-2");
+  writeFileSync(join(root, ".practice/project.json"), "{not json");
+  expect(lessonLaid(root)).toBe(null);
+});
 
 test("a course with no lesson folders lays nothing", () => {
   expect(lessonFolders(temp("copy-"), join(tmpdir(), "no-such-lessons"))).toBe(

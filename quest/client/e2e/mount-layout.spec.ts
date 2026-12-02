@@ -38,36 +38,46 @@ const gutter = (page: Page) =>
     ),
   );
 
+// From 64rem, Questerm's guided columns: the Lesson 0.9fr and Practice
+// 1.1fr, both one window high under the top, the Lesson strip scrolling in
+// itself above its action bar.
 test.describe("at 1440 px", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("at 1440 the column is 720 px and the pane fills the rest, sticky", async ({
+  test("at 1440 the Lesson takes 45% and Practice the rest, both the window's height, and the page never scrolls", async ({
     page,
   }) => {
     await open(page);
     const col = await box(column(page));
     const pan = await box(pane(page));
-    expect(col.x).toBe(0);
-    expect(col.width).toBe(720);
-    expect(pan.x).toBeCloseTo(720, 0);
-    expect(pan.x + pan.width).toBeCloseTo(1440, 0);
     const top = await box(page.locator("[data-top]"));
-    expect(pan.y).toBeCloseTo(top.y + top.height, 0);
-    expect(pan.height).toBeCloseTo(900 - top.height, 0);
+    expect(col.x).toBe(0);
+    expect(col.width).toBeCloseTo(1440 * 0.45, 0);
+    expect(pan.x).toBeCloseTo(col.width, 0);
+    expect(pan.x + pan.width).toBeCloseTo(1440, 0);
+    for (const region of [col, pan]) {
+      expect(region.y).toBeCloseTo(top.y + top.height, 0);
+      expect(region.height).toBeCloseTo(900 - top.height, 0);
+    }
 
-    // A window shorter than the Lesson scrolls; the pane stays in view under the top.
+    // A window shorter than the Lesson scrolls its strip, not the page.
     await page.setViewportSize({ width: 1440, height: 500 });
-    const scrolled = await page.evaluate(() => {
-      window.scrollTo(0, 300);
-      return window.scrollY;
-    });
-    expect(scrolled).toBeGreaterThan(0);
+    const strip = page.locator("[data-lesson-strip]");
+    await expect
+      .poll(() => strip.evaluate((el) => el.scrollHeight > el.clientHeight))
+      .toBe(true);
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight >
+          document.documentElement.clientHeight,
+      ),
+    ).toBe(false);
     const after = await box(pane(page));
-    expect(after.y).toBeCloseTo(top.height, 0);
     expect(after.height).toBeCloseTo(500 - top.height, 0);
   });
 
-  test("the action bar's right edge meets the pane's gutter", async ({
+  test("the action bar sits at the column's foot, its right edge on the pane's gutter", async ({
     page,
   }) => {
     await open(page);
@@ -75,22 +85,21 @@ test.describe("at 1440 px", () => {
     const col = await box(column(page));
     const pan = await box(pane(page));
     expect(actions.x).toBeCloseTo(col.x, 0);
-    expect(actions.x + actions.width).toBeCloseTo(pan.x, 0);
-    expect(await gutter(page)).toBe(16);
+    // The column's border is on its right.
+    expect(actions.x + actions.width).toBeCloseTo(pan.x - 1, 0);
+    expect(actions.y + actions.height).toBeCloseTo(col.y + col.height, 0);
+    expect(await gutter(page)).toBe(20);
     // In the column's flow, never fixed to the window.
     expect(
       await bar(page).evaluate((el) => getComputedStyle(el).position),
-    ).toBe("sticky");
-    expect(actions.y + actions.height).toBeLessThanOrEqual(900);
+    ).not.toBe("fixed");
   });
 });
 
 test.describe("at 1100 px", () => {
   test.use({ viewport: { width: 1100, height: 800 } });
 
-  test("at 1100 the column follows clamp(420px, 45vw, 720px)", async ({
-    page,
-  }) => {
+  test("at 1100 the Lesson still takes 45%", async ({ page }) => {
     await open(page);
     const col = await box(column(page));
     expect(col.width).toBeCloseTo(1100 * 0.45, 0);

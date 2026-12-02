@@ -149,6 +149,30 @@ describe("the generated files", () => {
     });
   });
 
+  test("importProblems passes the bundler's loader for Node built-ins only, and flags any other createRequire", () => {
+    const loader = [
+      'import { createRequire } from "node:module";',
+      "var __require = /* @__PURE__ */ (() => createRequire(import.meta.url))();",
+    ];
+    expect(
+      importProblems(
+        [
+          ...loader,
+          'const c = __require("crypto");',
+          'const z = __require("node:zlib");',
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+    expect(
+      importProblems(
+        [...loader, 'const b = __require("bufferutil");'].join("\n"),
+      ),
+    ).toEqual(['loads __require("bufferutil")']);
+    expect(importProblems('const r = createRequire("/elsewhere/");\n')).toEqual(
+      ["loads createRequire"],
+    );
+  });
+
   test("importProblems flags a package or relative load and passes node: and the shapes that only look like loads", () => {
     expect(
       importProblems(
@@ -227,6 +251,7 @@ function cleanTree(): string {
     "README.md": "",
     "learn/app.mjs": "",
     "learn/run-check.mjs": "",
+    "learn/pty-bridge.py": "",
     ".github/workflows/progress.yml": "",
     ".github/ISSUE_TEMPLATE/track-my-progress.md": "",
     ".devcontainer/devcontainer.json": "",

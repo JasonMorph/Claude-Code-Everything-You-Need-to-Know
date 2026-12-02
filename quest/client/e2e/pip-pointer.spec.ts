@@ -27,6 +27,25 @@ async function centre(page: Page): Promise<{ x: number; y: number }> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
+/** The step's column: the screen's main, Pip's, once it is on the page. */
+async function column(page: Page) {
+  const box = await page.locator("main", { has: pip(page) }).boundingBox();
+  if (box === null) throw new Error("no main");
+  return box;
+}
+
+/**
+ * How far left of Pip's centre the step's gutter beside him is. The column
+ * meets the window's left edge, so near him and off the content is only the
+ * ring around him: here, between the window's edge and his box.
+ */
+async function gutter(page: Page): Promise<number> {
+  const main = await column(page);
+  const box = await pip(page).boundingBox();
+  if (box === null) throw new Error("Pip is not on the page");
+  return (main.x + box.x) / 2 - (box.x + box.width / 2);
+}
+
 type Check = (x: number, y: number) => boolean;
 
 /**
@@ -373,8 +392,8 @@ test.describe("the step", () => {
     expect((await gazes()).map((g) => g.value)).toEqual([]);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
 
-    // In the margin to Pip's left, near him: he follows.
-    await pointTo(page, -120, 0, LEFT);
+    // In the gutter to Pip's left, near him: he follows.
+    await pointTo(page, await gutter(page), 0, LEFT);
     // Back over the content: he lets go at once.
     await page.mouse.move(card.x + 60, card.y + 60, { steps: 4 });
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
@@ -385,22 +404,26 @@ test.describe("the step", () => {
     page,
   }) => {
     await page.goto(STEP);
-    const main = await page.locator("main").boundingBox();
-    if (main === null) throw new Error("no main");
+    const main = await column(page);
     const box = await pip(page).boundingBox();
     if (box === null) throw new Error("Pip is not on the page");
-    // Each edge from the side where Pip rests: over the column, out of reach.
-    // The column's edge below him, past the ring around him where he follows.
-    const below = box.y + box.height + 40;
-    for (const [edge, from, top] of [
-      [main.x, 40, below],
-      [box.x - 200, -40, box.y],
+    // The column meets the window's left edge, so the edges a hand crosses
+    // near him are above him, under the top bar: the column's top edge, past
+    // the ring around him where he follows, the hand drifting along it; and
+    // the edge of his reach out over the top bar. Each from the side where
+    // Pip rests: over the column, out of reach.
+    const bar = main.y / 2;
+    const reach = box.x + box.width + Math.sqrt(200 ** 2 - (box.y - bar) ** 2);
+    for (const [x, y, [ax, ay], drift] of [
+      [box.x + box.width + 40, main.y, [0, 1], 8],
+      [reach, bar, [1, 0], 0],
     ] as const) {
-      await page.mouse.move(edge + from, top);
+      await page.mouse.move(x + 40 * ax, y + 40 * ay);
       await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
       const gazes = await noteGazes(page);
       for (let i = 0; i < 20; i++) {
-        await page.mouse.move(edge + 6 * Math.sin(i * 1.7), top + i * 8);
+        const d = 6 * Math.sin(i * 1.7);
+        await page.mouse.move(x + d * ax + i * drift, y + d * ay);
         await page.waitForTimeout(16);
       }
       for (const { value } of await gazes()) {
@@ -411,13 +434,13 @@ test.describe("the step", () => {
     }
   });
 
-  test("a hand wobbling across Pip's own edges, or the column's edge beside him, turns him only a little each move", async ({
+  test("a hand wobbling across Pip's own edges, or the column's edge above him, turns him only a little each move", async ({
     page,
   }) => {
     await page.goto(STEP);
-    await pointTo(page, -120, 0, LEFT);
-    // Pip's left, top, right and bottom edges, and the column's edge level
-    // with him: each crossed back and forth 3 px either way, one move per
+    await pointTo(page, await gutter(page), 0, LEFT);
+    // Pip's left, top, right and bottom edges, and the column's top edge
+    // above him: each crossed back and forth 3 px either way, one move per
     // animation frame, and the gaze the adapter writes on each frame.
     const traces = await page.evaluate(async () => {
       const el = document.querySelector("[data-pip]");
@@ -442,7 +465,7 @@ test.describe("the step", () => {
         [cx, box.y, 0, 1],
         [box.right, cy, 1, 0],
         [cx, box.bottom, 0, 1],
-        [column.x, cy, 1, 0],
+        [cx, column.y, 0, 1],
       ] as const;
       const traces: { edge: string; values: string[] }[] = [];
       for (const [x, y, dx, dy] of edges) {
@@ -502,12 +525,13 @@ test.describe("the step", () => {
         });
     });
     const gazes = await noteGazes(page);
-    // Near him on his left, then hovering at the edge of his reach, where
-    // the gaze crosses back and forth between his two poster turns.
-    await pointTo(page, -120, 0, LEFT);
+    // Near him on his left, then hovering across the column's top edge above
+    // him, where the gaze crosses back and forth between his two poster turns.
+    await pointTo(page, await gutter(page), 0, LEFT);
     const c = await centre(page);
+    const { y: top } = await column(page);
     for (let i = 0; i < 30; i++) {
-      await page.mouse.move(c.x - 203 - 25 * Math.sin(i / 2), c.y);
+      await page.mouse.move(c.x, top - 12 - 12 * Math.sin(i / 2));
       await page.waitForTimeout(30);
     }
     const xs = (await gazes()).map((g) => Number(g.value.split(" ")[0]));
@@ -524,10 +548,10 @@ test.describe("the step", () => {
   test("scrolling under a still mouse lets go at once, well before the 2 s release", async ({
     page,
   }) => {
-    // Short enough that the step scrolls.
+    // Short enough that the Lesson strip scrolls under the mouse.
     await page.setViewportSize({ width: 1280, height: 420 });
     await page.goto(STEP);
-    await pointTo(page, -120, 0, LEFT);
+    await pointTo(page, await gutter(page), 0, LEFT);
     const started = Date.now();
     await page.mouse.wheel(0, 160);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST, {
@@ -541,17 +565,18 @@ test.describe("the step", () => {
   }) => {
     await page.goto(STEP);
     const c = await centre(page);
-    // Below him in the margin, 400 px down: well over 200 px from his box.
-    await page.mouse.move(c.x - 120, c.y + 400);
+    // Over the practice pane beside the column: well over 200 px from his box.
+    const pane = await page.locator("[data-practice-pane]").boundingBox();
+    if (pane === null) throw new Error("no practice pane");
+    const x = pane.x + 60;
+    await page.mouse.move(x, c.y);
     const gazes = await noteGazes(page);
     for (let i = 0; i < 6; i++) {
-      await page.mouse.move(c.x - 120 - i * 4, c.y + 400 + i * 6, {
-        steps: 3,
-      });
+      await page.mouse.move(x + i * 4, c.y + i * 6, { steps: 3 });
       await page.waitForTimeout(60);
     }
     expect((await gazes()).map((g) => g.value)).toEqual([]);
-    await pointTo(page, -120, 0, LEFT);
+    await pointTo(page, await gutter(page), 0, LEFT);
   });
 });
 
@@ -573,8 +598,9 @@ test.describe("under reduced motion Pip holds still", () => {
 
     await page.goto(STEP);
     const s = await centre(page);
-    await page.mouse.move(s.x - 120, s.y, { steps: 4 });
-    await page.mouse.move(s.x - 110, s.y, { steps: 4 });
+    const dx = await gutter(page);
+    await page.mouse.move(s.x + dx, s.y, { steps: 4 });
+    await page.mouse.move(s.x + dx + 6, s.y, { steps: 4 });
     await page.waitForTimeout(300);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
 
@@ -586,7 +612,7 @@ test.describe("under reduced motion Pip holds still", () => {
       .click();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Settings" })).toBeHidden();
-    await pointTo(page, -120, 0, LEFT);
+    await pointTo(page, await gutter(page), 0, LEFT);
   });
 });
 

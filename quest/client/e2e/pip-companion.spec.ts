@@ -1,5 +1,5 @@
 // Pip as a companion: he rests turned toward the content beside it and
-// facing the Learner when centred, watches a copied command, offers the
+// facing the Learner when centred, watches an inserted command, offers the
 // step's hint when the step seems stuck, and sits beside the Next band on the
 // Learning journey and beside the skills on Progress, covering nothing.
 import type { Locator, Page } from "@playwright/test";
@@ -96,19 +96,19 @@ test.describe("resting gaze", () => {
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", FORWARD);
   });
 
-  test("under reduced motion Pip keeps his resting gaze, even when a command is copied", async ({
+  test("under reduced motion Pip keeps his resting gaze, even when a command is inserted", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(STEP);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
-    await page.getByRole("button", { name: /^Copy / }).click();
+    await page.getByRole("button", { name: /^Insert / }).click();
     await page.waitForTimeout(300);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
   });
 });
 
-test("Copy turns Pip's gaze to the command, and it comes back to rest", async ({
+test("Insert turns Pip's gaze to the command, and it comes back to rest", async ({
   page,
 }) => {
   const seen = watch(page);
@@ -125,7 +125,7 @@ test("Copy turns Pip's gaze to the command, and it comes back to rest", async ({
       gazes.push(el.getAttribute("data-pip-gaze") ?? "");
     }).observe(el, { attributeFilter: ["data-pip-gaze"] });
   });
-  await page.getByRole("button", { name: /^Copy / }).click();
+  await page.getByRole("button", { name: /^Insert / }).click();
   const looks = () =>
     page.evaluate(() =>
       (window as unknown as { gazes: string[] }).gazes.filter(
@@ -201,6 +201,8 @@ test.describe("the help offer", () => {
     page,
   }) => {
     await page.goto(STEP);
+    // The step is on screen only once the terminal pane's lazy chunk has loaded.
+    await expect(offerSaid(page)).toBeAttached();
     // Every change to the offer's region, with whether it was inert then.
     await page.evaluate(() => {
       const region = document.querySelector("main [data-help-offer-said]");

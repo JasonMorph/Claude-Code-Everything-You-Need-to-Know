@@ -14,6 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./is-main.mjs";
@@ -66,6 +67,7 @@ const ROOT_FILES = [
   "package.json",
   "learn/app.mjs",
   "learn/run-check.mjs",
+  "learn/pty-bridge.py",
   ".github/workflows/progress.yml",
   ".github/ISSUE_TEMPLATE/track-my-progress.md",
   ".devcontainer/devcontainer.json",
@@ -170,20 +172,38 @@ function readJson(file) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 }
 
+// The bundler's own loader for a CommonJS package's require() calls (ws):
+// a createRequire of the bundle's own URL, used as __require.
+const BUNDLER_REQUIRE = [
+  /^import \{ createRequire \} from "node:module";$/m,
+  /^var __require =\s*\(\(\) => createRequire\(import\.meta\.url\)\)\(\);$/m,
+];
+
 // Import and export statements, dynamic imports and CommonJS loads, with
-// block comments (JSDoc's import() types) left out. Copied from
-// quest/server/test/bundle.test.ts.
+// block comments (JSDoc's import() types) left out. A load through the
+// bundler's __require counts as `node:<name>` only when <name> is a Node
+// built-in; anything else it loads, or a createRequire of another kind,
+// is listed as it is. Copied from quest/server/test/bundle.test.ts.
 function loads(code) {
-  const text = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  let text = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const line of BUNDLER_REQUIRE) text = text.replace(line, "");
   return [
-    ...text.matchAll(
-      /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
-    ),
-    ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
-    ...text.matchAll(/\bimport\s*\(\s*([^)]*)\)/g),
-    ...text.matchAll(/\brequire\s*\(\s*([^)]*)\)/g),
-    ...text.matchAll(/\b(createRequire)\b/g),
-  ].map((m) => m[1] ?? "");
+    ...[
+      ...text.matchAll(
+        /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
+      ),
+      ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
+      ...text.matchAll(/\bimport\s*\(\s*([^)]*)\)/g),
+      ...text.matchAll(/\brequire\s*\(\s*([^)]*)\)/g),
+      ...text.matchAll(/\b(createRequire)\b/g),
+    ].map((m) => m[1] ?? ""),
+    ...[...text.matchAll(/\b__require\b(?:\s*\(\s*([^)]*)\))?/g)].map((m) => {
+      const name = /^"((?:node:)?[\w/]+)"$/.exec(m[1] ?? "")?.[1];
+      return name !== undefined && isBuiltin(name)
+        ? `node:${name.replace(/^node:/, "")}`
+        : `__require(${m[1] ?? ""})`;
+    }),
+  ];
 }
 
 /** Every load in `code` that is not a node: built-in, and every API not in every Node the copy.s engines (>=22) allow. */
@@ -330,6 +350,7 @@ export async function assembleTemplate({
   const needed = [
     join(learnDir, "app.mjs"),
     join(learnDir, "run-check.mjs"),
+    join(learnDir, "pty-bridge.py"),
     join(learnDir, "course.json"),
     join(learnDir, "app/index.html"),
     pagesIndexFile,

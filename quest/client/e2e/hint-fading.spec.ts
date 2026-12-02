@@ -99,7 +99,7 @@ test("taking the exact command asks first and eases the step's skill", async ({
       await confirm.getByRole("button", { name: "Not now" }).click();
       await expect(confirm).toHaveCount(0);
       await expect(page.locator("[data-hint-rung]")).toHaveCount(rungs);
-      // Asked again, then taken: the rung shows the command with Copy.
+      // Asked again, then taken: the rung shows the command with Insert.
       await next.click();
       await expect(confirm).toBeVisible();
       await confirm
@@ -110,7 +110,7 @@ test("taking the exact command asks first and eases the step's skill", async ({
         page
           .locator("[data-hint-rung]")
           .last()
-          .getByRole("button", { name: /^Copy / }),
+          .getByRole("button", { name: /^Insert / }),
       ).toBeVisible();
       await expect
         .poll(() => (copy.saved() as { eased?: unknown } | null)?.eased)

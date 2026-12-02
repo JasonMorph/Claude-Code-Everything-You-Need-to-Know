@@ -476,12 +476,16 @@ test.describe("Rive unavailable", () => {
 test("the rig pauses while Pip is scrolled off-screen or the page is hidden", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 800, height: 420 });
+  // Wide enough for the Lesson column beside the terminal, with Pip in view
+  // at the top of its strip; short enough that the strip scrolls him out.
+  await page.setViewportSize({ width: 1280, height: 420 });
   await page.goto(STEP);
   await rigDrawn(page);
   expect(await motion(page, 600)).toBeGreaterThan(0);
 
-  // Scrolled out of view: paused, and the picture holds still.
+  // The step scrolled in its strip until Pip is out of view: paused, and the
+  // picture holds still.
+  await page.locator("[data-lesson-strip]").hover();
   await page.mouse.wheel(0, 1000);
   await expect(pip(page)).toHaveAttribute("data-pip-playing", "false");
   expect(await motion(page, 600)).toBe(0);

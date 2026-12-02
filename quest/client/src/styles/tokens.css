@@ -52,10 +52,9 @@
   /* The wide sheet that reads a lesson page: its own measure, not the column's. */
   --container-reading: 47.5rem;
   --container-measure: 66ch;
-  /* A Lesson screen with a practice pane (app.css): the column between lg and
-     xl, the gap around the pane, the least the pane keeps on a narrow screen,
-     and how far More lets the Lesson strip grow there. */
-  --lesson-column-mid: clamp(26.25rem, 45vw, 45rem);
+  /* A Lesson screen with a practice pane (app.css): the gap around the pane,
+     the least the pane keeps on a narrow screen, and how far More lets the
+     Lesson strip grow there. */
   --practice-gutter: calc(var(--spacing) * 4);
   --terminal-min-height: 55dvh;
   --strip-more-height: 70dvh;
@@ -79,6 +78,24 @@
   --color-code-bg: #070b17;
   --color-code-text: #ffe8dc;
   --color-code-muted: #8c95b3;
+  /* The built-in terminal's 16 colours: it stays navy in both themes, as
+     code blocks do, so these never change with the theme. Black, white and
+     bright black are the code block's own background, text and muted. */
+  --color-ansi-red: #f58a99;
+  --color-ansi-green: #47c98a;
+  --color-ansi-yellow: #f2b54a;
+  --color-ansi-blue: #7aa2f7;
+  --color-ansi-magenta: #c49bff;
+  --color-ansi-cyan: #3cc8bc;
+  --color-ansi-bright-red: #ffb0bb;
+  --color-ansi-bright-green: #7ee2ad;
+  --color-ansi-bright-yellow: #ffd27f;
+  --color-ansi-bright-blue: #a6c1ff;
+  --color-ansi-bright-magenta: #dcc2ff;
+  --color-ansi-bright-cyan: #7fe3da;
+  --color-ansi-bright-white: #ffffff;
+  --color-ansi-cursor: #ff784e;
+  --color-ansi-selection: #2b3557;
   --color-focus: #ff784e;
   /* Marks that must be seen at 3:1: a selected or current state in coral, and
      an idle mark (a step still to do, a control's only edge). */

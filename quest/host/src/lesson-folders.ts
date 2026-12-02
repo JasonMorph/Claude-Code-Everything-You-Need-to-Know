@@ -39,6 +39,21 @@ export interface LessonFolders {
 /** What the copy's project/ holds when a Lesson's own files lack a .gitignore: what the copy's root ignores. */
 export const PROJECT_GITIGNORE = ".practice/\nnode_modules/\n";
 
+/** Which Lesson the copy's project/ holds, from the copy's root. */
+export const LAID_MARKER = ".practice/project.json";
+
+/** The Lesson whose starting files the copy at `root` holds in project/, or null where none was laid. */
+export function lessonLaid(root: string): string | null {
+  try {
+    const { lesson } = JSON.parse(
+      readFileSync(join(root, LAID_MARKER), "utf8"),
+    ) as { lesson?: unknown };
+    return typeof lesson === "string" ? lesson : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The one commit a laid folder starts with. */
 export const START_COMMIT = "Start from the practice template";
 
@@ -101,19 +116,11 @@ export function lessonFolders(
   if (!existsSync(source)) return null;
   const project = join(root, "project");
   const practice = join(root, ".practice");
-  const marker = join(practice, "project.json");
+  const marker = join(root, LAID_MARKER);
   const lessonsDir = join(practice, "lessons");
   const starting = (lesson: string) => join(source, lesson, "project");
 
-  let held: string | null = null;
-  try {
-    const read = JSON.parse(readFileSync(marker, "utf8")) as {
-      lesson?: unknown;
-    };
-    if (typeof read.lesson === "string") held = read.lesson;
-  } catch {
-    // No Lesson laid yet.
-  }
+  let held = lessonLaid(root);
   const hold = (lesson: string) => {
     mkdirSync(practice, { recursive: true });
     writeFileSync(marker, `${JSON.stringify({ lesson })}\n`);

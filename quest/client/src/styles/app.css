@@ -228,10 +228,11 @@
 }
 
 /* A Lesson screen with a mount's practice pane (Workspace.tsx): the Lesson
-   column and the pane as two regions. From lg the column sits at its width
-   beside the pane, which stays in view, sticky under the top. Below lg the
-   screen is one window high: the Lesson strip scrolls in itself above the
-   pane, its action bar pinned at its bottom, and More lets it grow. */
+   column and the pane as two regions, one window high. From lg they are
+   Questerm's guided columns: the Lesson 45% and Practice 55%, each in view,
+   the Lesson strip scrolling in itself above its action bar. Below lg the
+   strip scrolls above the pane, its action bar pinned at its bottom, and
+   More lets it grow. */
 @layer components {
   [data-lesson-regions] {
     display: flex;
@@ -241,13 +242,9 @@
 
     @variant lg {
       display: grid;
-      grid-template-columns: var(--lesson-column-mid) minmax(0, 1fr);
-      align-items: start;
-      height: auto;
-      overflow: visible;
-    }
-    @variant xl {
-      grid-template-columns: var(--container-column) minmax(0, 1fr);
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      align-items: stretch;
+      background: var(--glow);
     }
   }
 
@@ -258,8 +255,9 @@
     min-height: 0;
 
     @variant lg {
-      display: block;
-      min-height: calc(100dvh - var(--top-height));
+      height: 100%;
+      overflow: hidden;
+      border-right: 1px solid var(--color-line);
     }
   }
 
@@ -274,8 +272,9 @@
     );
 
     @variant lg {
-      overflow: visible;
+      flex: 1 1 auto;
       mask-image: none;
+      scrollbar-gutter: stable;
     }
   }
 
@@ -296,9 +295,7 @@
     padding: var(--practice-gutter);
 
     @variant lg {
-      position: sticky;
-      top: var(--top-height);
-      height: calc(100dvh - var(--top-height));
+      padding: calc(var(--spacing) * 5);
     }
     & > * {
       flex: 1 1 auto;

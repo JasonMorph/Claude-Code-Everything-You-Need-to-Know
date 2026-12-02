@@ -13,6 +13,7 @@ export {
   TICK_MS,
 } from "./host.ts";
 export { folderPath } from "./folders.ts";
+export { lessonLaid } from "./lesson-folders.ts";
 export { createHost } from "./node-host.ts";
 export { perf, realAdapters, realClock } from "./real.ts";
 export type {

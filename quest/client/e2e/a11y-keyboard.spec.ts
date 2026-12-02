@@ -323,6 +323,8 @@ test("a hint opened from the keyboard takes focus with the ring, as does the exa
 test("Step-down: focus on its heading, then each choice by Tab and Enter", async ({
   page,
 }) => {
+  // Four screens, each loading the terminal beside its step.
+  test.setTimeout(60_000);
   const choices = [
     [stepDown, "Back"],
     [stepDown, "Go on on your own"],
@@ -372,7 +374,8 @@ test.describe("a dropped connection leaves focus where it was", () => {
   test("in the typed answer", async ({ page }) => {
     await page.goto("/#/lesson/b-1/step");
     await connected(page, snapshotOf(typeBeat));
-    const input = page.getByRole("textbox");
+    // The step's own field, not the terminal's input beside it.
+    const input = page.getByRole("main").getByRole("textbox");
     await input.focus();
     await page.evaluate(() => {
       window.__questStream.fail();

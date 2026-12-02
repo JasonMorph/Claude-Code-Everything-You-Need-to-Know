@@ -1,6 +1,8 @@
 // Starting the server for one Practice copy: the arguments, the lesson host,
 // the port, then the address, and a single shutdown on a signal.
+import { existsSync } from "node:fs";
 import type { Server } from "node:http";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { CourseEntry } from "@quest/engine";
 import type {
@@ -10,6 +12,7 @@ import type {
   HostOptions,
   RealOptions,
 } from "@quest/host";
+import { lessonLaid } from "@quest/host";
 import { createApp } from "./app.ts";
 import { dirAhead } from "./dir.ts";
 import { createStreams } from "./events.ts";
@@ -17,6 +20,13 @@ import { codespaceUrl, localUrl, stopLine, type Env } from "./launch.ts";
 import { BASE_PORT, PORT_TRIES, listen, type TryListen } from "./listen.ts";
 import { createSession, type Session } from "./session.ts";
 import type { Statics } from "./statics.ts";
+import { terminalSockets } from "./terminal-socket.ts";
+import {
+  openTerminal,
+  shellEnv,
+  type Size,
+  type Terminal,
+} from "./terminals.ts";
 
 export const USAGE = "Usage: npm run learn [-- --dir <folder>]";
 
@@ -62,6 +72,14 @@ export interface StartOptions {
    * fresh link, and opens it where the app opens its address.
    */
   input?: { on(event: "data", fn: (chunk: Buffer | string) => void): unknown };
+  /**
+   * Starts a built-in terminal's shell (terminals.ts): by default the
+   * Learner's own shell, with their own environment, in the copy's
+   * project/ (the copy itself where it has none). Never on Windows, which
+   * has no pseudo-terminal for the bridge: its page shows the folder to
+   * open in a terminal of the Learner's own.
+   */
+  openTerminal?: (size: Size) => Terminal;
 }
 
 export interface Started {
@@ -101,6 +119,14 @@ export async function start({
   loadCourse,
   probe,
   input,
+  openTerminal: open = (size) => {
+    const project = join(root, "project");
+    return openTerminal({
+      cwd: existsSync(project) ? project : root,
+      env: shellEnv(env),
+      ...size,
+    });
+  },
 }: StartOptions): Promise<Started | null> {
   // A bare --dir, last or empty, is no folder: the app starts without it.
   const args = [...argv];
@@ -194,17 +220,28 @@ export async function start({
   }
   const { server, port } = up;
   bound.port = port;
+  const terminals =
+    platform === "win32"
+      ? null
+      : terminalSockets({
+          server,
+          session,
+          port,
+          open,
+          lessonOnScreen: () => lessonLaid(root),
+        });
 
   const shutdown = { done: false };
   const stop = () => {
     if (shutdown.done) return;
     shutdown.done = true;
     host.close();
+    const closed = terminals?.close() ?? 0;
     server.close();
     // Each stream ends itself first; closeAllConnections is the backstop.
     streams.closeAll();
     server.closeAllConnections();
-    stdout.write(`${stopLine({ copy: root })}\n`);
+    stdout.write(`${stopLine({ copy: root, terminals: closed })}\n`);
     exit(0);
   };
   // `on`, not `once`: Node restores a signal's default action when its last

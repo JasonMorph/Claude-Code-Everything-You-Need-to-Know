@@ -206,7 +206,7 @@ describe("through the app", () => {
 });
 
 describe("read-only", () => {
-  test("the server's only child processes are git rev-parse and the browser opener", () => {
+  test("the server's only child processes are git rev-parse, the browser opener and the built-in terminal's bridge", () => {
     const dir = new URL("../src/", import.meta.url);
     const uses: string[] = [];
     for (const name of readdirSync(dir)) {
@@ -221,6 +221,8 @@ describe("read-only", () => {
     expect(uses.sort()).toEqual([
       'folders.ts: execFile("git", ["rev-parse", "--show-toplevel"]',
       "launch.ts: spawn(command",
+      // python3 -I pty-bridge.py: the Learner's own shell (terminals.ts).
+      "terminals.ts: spawn(python",
     ]);
   });
 });

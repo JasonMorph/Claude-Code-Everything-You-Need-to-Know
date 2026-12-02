@@ -22,7 +22,7 @@ function topBar(): HTMLElement {
 }
 
 describe("the client mount", () => {
-  test("the default mount renders the Local app on the hash router with no slot", async () => {
+  test("the default mount renders the Local app on the hash router, with the built-in terminal's slots only", async () => {
     FakeEventSource.reset();
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal("fetch", fakeFetch(() => ({ status: 200, body: {} })).fetch);
@@ -52,7 +52,11 @@ describe("the client mount", () => {
         await import("./main");
       });
       expect(given).toHaveLength(1);
-      expect(Object.keys(given[0] ?? {})).toEqual(["live"]);
+      expect(Object.keys(given[0] ?? {})).toEqual(["live", "slots"]);
+      expect(Object.keys(given[0]?.slots ?? {})).toEqual([
+        "practicePane",
+        "command",
+      ]);
       expect(FakeEventSource.last.url).toBe("/api/events?key=kept");
       act(() => {
         FakeEventSource.last.emit("snapshot", step);
@@ -61,7 +65,7 @@ describe("the client mount", () => {
       expect(window.location.hash).toBe("#/journey");
       const header = topBar();
       expect(header).toHaveTextContent("Claude Code Quest");
-      // Nothing a slot would add.
+      // Off a step, nothing the slots would add.
       expect(document.querySelector("[data-practice-pane]")).toBeNull();
       expect(document.querySelector("[data-mount-notices]")).toBeNull();
       const main = within(header).getByRole("navigation", { name: "Main" });

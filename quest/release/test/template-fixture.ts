@@ -39,6 +39,7 @@ export function fixtureLearn(): string {
   mkdirSync(join(dir, "app/pages"), { recursive: true });
   writeFileSync(join(dir, "app.mjs"), 'import "node:http";\n');
   writeFileSync(join(dir, "run-check.mjs"), 'import "../checks/run.mjs";\n');
+  writeFileSync(join(dir, "pty-bridge.py"), "import pty\n");
   writeFileSync(join(dir, "course.json"), '{"from":"engine"}\n');
   writeFileSync(join(dir, "app/index.html"), "<!doctype html>");
   writeFileSync(join(dir, "app/pages/index.json"), "{}\n");
