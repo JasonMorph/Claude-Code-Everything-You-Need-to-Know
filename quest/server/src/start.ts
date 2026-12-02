@@ -44,7 +44,10 @@ export interface StartOptions {
   root: string;
   /** Where the course is read from: the copy, or the repo's template in development. */
   courseRoot?: string;
-  /** Where each Lesson's own starting files are (<id>/project/), for a course that has them. */
+  /**
+   * Where each Lesson's own starting files are (<id>/project/), for a course
+   * that has them: by default the copy's own lessons/, if it has one.
+   */
   lessons?: string;
   argv: readonly string[];
   /** Where a relative --dir is from: npm's INIT_CWD, else the process's. */
@@ -100,7 +103,9 @@ export const FRESH_HINT =
 export async function start({
   root,
   courseRoot = root,
-  lessons,
+  lessons = existsSync(join(root, "lessons"))
+    ? join(root, "lessons")
+    : undefined,
   argv,
   env,
   cwd = env.INIT_CWD ?? process.cwd(),
