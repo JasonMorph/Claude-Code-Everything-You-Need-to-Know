@@ -91,11 +91,19 @@ export function applySound(choice: SoundChoice): void {
 /**
  * Puts the stored choices back on <html> before the first render; writes
  * nothing. A mount that offers no Motion choice (`motion: false`) leaves any
- * stored one unread, so motion follows the system setting.
+ * stored one unread, so motion follows the system setting. A mount with
+ * only Full motion and Static (`fullOrStatic`) always sets data-motion:
+ * "reduce" when Static is stored, otherwise "full", so the system setting is
+ * never read.
  */
 export function restoreSettings({
   motion = true,
-}: { motion?: boolean } = {}): void {
+  fullOrStatic = false,
+}: { motion?: boolean; fullOrStatic?: boolean } = {}): void {
   setAttribute("theme", readTheme());
+  if (fullOrStatic) {
+    setAttribute("motion", readMotion() === "reduce" ? "reduce" : "full");
+    return;
+  }
   setAttribute("motion", motion ? readMotion() : "system");
 }

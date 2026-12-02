@@ -211,6 +211,30 @@ describe("every slot where 5.10 places it", () => {
     }
   });
 
+  test('motionModes "full-static" offers Full motion and Static, full by default', async () => {
+    try {
+      renderMounted(STEP, step, { slots: { motionModes: "full-static" } });
+      expect(document.documentElement).toHaveAttribute("data-motion", "full");
+      await userEvent.click(
+        within(topBar()).getByRole("button", { name: "Settings" }),
+      );
+      const panel = await screen.findByRole("dialog", { name: "Settings" });
+      const motion = within(panel).getByRole("group", { name: "Motion" });
+      expect(within(motion).getAllByRole("radio")).toHaveLength(2);
+      expect(
+        within(motion).getByRole("radio", { name: "Full motion" }),
+      ).toBeChecked();
+      await userEvent.click(
+        within(motion).getByRole("radio", { name: "Static" }),
+      );
+      expect(document.documentElement).toHaveAttribute("data-motion", "reduce");
+      expect(localStorage.getItem("quest.motion")).toBe("reduce");
+    } finally {
+      localStorage.clear();
+      document.documentElement.removeAttribute("data-motion");
+    }
+  });
+
   test("topBarEnd ends the top bar's main nav", () => {
     renderMounted(STEP, step);
     const nav = within(topBar()).getByRole("navigation", { name: "Main" });

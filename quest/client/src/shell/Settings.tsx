@@ -25,6 +25,12 @@ const MOTIONS = [
   { value: "full", label: "Full" },
 ] as const;
 
+// A mount's motionModes "full-static": Static is stored as "reduce".
+const FULL_OR_STATIC = [
+  { value: "full", label: "Full motion" },
+  { value: "reduce", label: "Static" },
+] as const;
+
 const SOUNDS = [
   { value: "on", label: "On" },
   { value: "off", label: "Off" },
@@ -51,7 +57,7 @@ function releaseText(release: Release): string {
  * reference pages in the page panel; and the release the pages came from,
  * read from the page index when the panel opens. A mount adds its own
  * sections after Work folders and may hide Work folders, the release, the
- * Codespace line and Motion.
+ * Codespace line and Motion, or offer Motion as Full motion or Static.
  */
 export function SettingsBody({
   onOpenPage,
@@ -66,7 +72,7 @@ export function SettingsBody({
   const sound = useSoundSwitch();
   const foldersId = useId();
   const helpId = useId();
-  const { settingsSections = [], settingsHide = [] } = useSlots();
+  const { settingsSections = [], settingsHide = [], motionModes } = useSlots();
   const shows = (part: (typeof settingsHide)[number]) =>
     !settingsHide.includes(part);
 
@@ -95,7 +101,18 @@ export function SettingsBody({
           applyTheme(choice);
         }}
       />
-      {shows("motion") && (
+      {shows("motion") && motionModes === "full-static" && (
+        <Segmented
+          legend="Motion"
+          options={FULL_OR_STATIC}
+          value={motion === "reduce" ? "reduce" : "full"}
+          onChange={(choice) => {
+            setMotion(choice);
+            applyMotion(choice);
+          }}
+        />
+      )}
+      {shows("motion") && motionModes !== "full-static" && (
         <Segmented
           legend="Motion"
           options={MOTIONS}

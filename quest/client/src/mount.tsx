@@ -52,6 +52,7 @@ export function mountQuest(root: HTMLElement, mount: ClientMount): () => void {
   // and the first screen start from them.
   restoreSettings({
     motion: !(mount.slots?.settingsHide ?? []).includes("motion"),
+    fullOrStatic: mount.slots?.motionModes === "full-static",
   });
 
   const router =

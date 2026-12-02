@@ -238,6 +238,12 @@ export interface ClientSlots {
   settingsHide?: readonly (
     "work-folders" | "release" | "codespace" | "motion"
   )[];
+  /**
+   * "full-static" offers Motion as Full motion or Static: full unless Static
+   * is stored, and the system's reduced-motion setting is never read, since
+   * data-motion is always set. Absent, Motion is System, Reduced or Full.
+   */
+  motionModes?: "full-static";
   /** At the end of the top bar's main nav. */
   topBarEnd?: ComponentType;
   /** In the top bar's main nav after Progress, drawn as Journey and Progress are. */

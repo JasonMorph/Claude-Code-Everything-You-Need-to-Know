@@ -88,6 +88,22 @@ describe("restoring", () => {
   });
 });
 
+describe("restoring Full motion or Static", () => {
+  test("sets full with nothing stored and for an old System choice", () => {
+    restoreSettings({ fullOrStatic: true });
+    expect(root.dataset.motion).toBe("full");
+    localStorage.setItem("quest.motion", "system");
+    restoreSettings({ fullOrStatic: true });
+    expect(root.dataset.motion).toBe("full");
+  });
+
+  test("sets reduce when Static is stored", () => {
+    localStorage.setItem("quest.motion", "reduce");
+    restoreSettings({ fullOrStatic: true });
+    expect(root.dataset.motion).toBe("reduce");
+  });
+});
+
 describe("the sound choice", () => {
   test("is on with nothing stored, for a value it does not know, and when storage throws", () => {
     expect(readSound()).toBe("on");
