@@ -1,7 +1,12 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
-import type { OverviewLesson, PlayingLesson, Snapshot } from "@quest/contract";
+import type {
+  CourseView,
+  OverviewLesson,
+  PlayingLesson,
+  Snapshot,
+} from "@quest/contract";
 import {
   complete,
   completed,
@@ -71,7 +76,11 @@ const APP_WORDS: readonly RegExp[] = [
   /^Your terminal$/,
   /^is the other window: each step says what to do there$/,
   /^Start the first lesson$/,
+  /^Practise again$/,
+  /^You finished this lesson\. Practise it again any time: your Badge stays\.$/,
   /^See all three levels( first)?$/,
+  /^See all levels( first)?$/,
+  /^See the (Beginner|Intermediate|Advanced) level( first)?$/,
   /^Continue: $/,
   /^Welcome back\.$/,
   /^Continue$/,
@@ -113,6 +122,7 @@ const APP_WORDS: readonly RegExp[] = [
   /^Electives$/,
   /^Learning journey$/,
   /^Three levels\. Each lesson ends with a check you can also run yourself\.$/,
+  /^(The (Beginner|Intermediate|Advanced) level\. )?Each lesson ends with a check you can also run yourself\.$/,
   /^(Beginner|Intermediate|Advanced)$/,
   /^\d+ of \d+$/,
   /^Next$/,
@@ -156,7 +166,48 @@ const APP_WORDS: readonly RegExp[] = [
   /^(Hints open once you have run Check again\.|Hints open once you have tried an answer\.)$/,
   /^Show the exact command\? This step then counts as Every command shown\.$/,
   /^Hint \d+\. ?$/,
+  // A Level's optional Lessons (labs), by the one name the Learner reads.
+  /^((Beginner|Intermediate|Advanced)(, | · ))?Optional lab(: )?$/,
+  /^Optional lab complete$/,
+  /^(Optional labs|Extra practice\. The level is complete without them\.)$/,
 ];
+
+// fullCourse with b-3 a lab after the Beginner capstone, as the Fix-It
+// course places its labs: done, as fullCourse has it.
+const labCourse: CourseView = {
+  ...fullCourse,
+  levels: fullCourse.levels.map((level) => {
+    const lab = level.lessons.find((l) => l.id === "b-3");
+    if (!lab) return level;
+    const core = level.lessons
+      .filter((l) => l !== lab)
+      .map((l, i) => ({ ...l, number: i + 1 }));
+    return {
+      ...level,
+      lessons: [...core, { ...lab, number: 1, optional: true }],
+    };
+  }),
+};
+
+// labCourse with every Beginner Lesson a lab: the Level of labs alone a
+// course of part of the lineup holds, which the engine never calls complete.
+const labsOnlyCourse: CourseView = {
+  ...labCourse,
+  levels: labCourse.levels.map((level) =>
+    level.id === "beginner"
+      ? {
+          ...level,
+          complete: false,
+          lessons:
+            fullCourse.levels[0]?.lessons.map((l, i) => ({
+              ...l,
+              number: i + 1,
+              optional: true,
+            })) ?? [],
+        }
+      : level,
+  ),
+};
 
 /** Every string the snapshot carries, to match quotes against. */
 function quotes(snapshot: Snapshot): string[] {
@@ -929,6 +980,103 @@ describe("Learning journey", () => {
     expect(screen.getByRole("tabpanel")).not.toHaveTextContent("`");
   });
 
+  test("a Level's lab sits after its path, marked optional: no node on the path, outside the Level's count", () => {
+    const at = snapshotOf(overviewAt("b-4"), {
+      welcomed: true,
+      course: labCourse,
+    });
+    renderConnected("/journey", at);
+    const panel = screen.getByRole("tabpanel");
+    const path = panel.querySelector("ol");
+    expect(
+      [...(path?.querySelectorAll("a[data-state]") ?? [])].map((a) =>
+        a.getAttribute("href"),
+      ),
+    ).toEqual([
+      "/lesson/b-1",
+      "/lesson/b-2",
+      "/lesson/b-4",
+      "/lesson/b-5",
+      "/lesson/b-capstone",
+    ]);
+    const labs = within(panel).getByRole("region", { name: "Optional labs" });
+    expect(
+      within(labs).getByRole("link", { name: /^Optional lab: .+, done$/ }),
+    ).toHaveAttribute("href", "/lesson/b-3");
+    expect(screen.getAllByRole("tab")[0]).toHaveTextContent("2 of 5");
+    expect(unquoted(at)).toEqual([]);
+  });
+
+  test("a Level of labs alone says nothing about completion: no Complete, no count, no bar", async () => {
+    const user = userEvent.setup();
+    const at = snapshotOf(overviewAt("i-1"), {
+      welcomed: true,
+      course: labsOnlyCourse,
+    });
+    renderConnected("/journey", at);
+    const tab = screen.getByRole("tab", { name: /^Beginner/ });
+    expect(tab).toHaveAccessibleName("Beginner");
+    expect(tab.textContent).not.toContain("Complete");
+    expect(
+      within(tab).queryByRole("progressbar", { name: "Beginner progress" }),
+    ).not.toBeInTheDocument();
+    // A Level that does have core Lessons still counts them.
+    expect(
+      screen.getByRole("tab", { name: /^Intermediate/ }),
+    ).toHaveAccessibleName(expect.stringMatching(/^Intermediate\d+ of \d+$/));
+    // The Level's labs are still there to play, in its panel.
+    await user.click(tab);
+    const panel = screen.getByRole("tabpanel");
+    expect(panel.querySelectorAll("ol a[data-state]")).toHaveLength(0);
+    expect(
+      within(within(panel).getByRole("region", { name: "Optional labs" }))
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual([
+      "/lesson/b-1",
+      "/lesson/b-2",
+      "/lesson/b-3",
+      "/lesson/b-4",
+      "/lesson/b-5",
+      "/lesson/b-capstone",
+    ]);
+    expect(unquoted(at)).toEqual([]);
+  });
+
+  test("a course whose extras are labs shows no Electives disclosure, so the Learner reads one name", async () => {
+    const user = userEvent.setup();
+    const labs = snapshotOf(overviewAt("b-4"), {
+      welcomed: true,
+      course: labCourse,
+    });
+    const page = renderConnected("/journey", labs);
+    expect(screen.queryAllByText("Electives")).toEqual([]);
+    await user.click(screen.getByRole("tab", { name: /^Beginner/ }));
+    expect(
+      within(screen.getByRole("tabpanel")).getByRole("region", {
+        name: "Optional labs",
+      }),
+    ).toBeInTheDocument();
+    expect(page.pageFetches).toEqual([]);
+    cleanup();
+    // A course with no lab keeps the disclosure: its extras are pages.
+    renderConnected(
+      "/journey",
+      snapshotOf(overviewAt("b-4"), { welcomed: true, course: fullCourse }),
+    );
+    expect(screen.getAllByText("Electives")).toHaveLength(3);
+  });
+
+  test("a lab's preview says Optional lab", () => {
+    const at = snapshotOf(overviewAt("b-4"), {
+      welcomed: true,
+      course: labCourse,
+    });
+    renderConnected("/lesson/b-3", at);
+    expect(screen.getByText("Beginner · Optional lab")).toBeInTheDocument();
+    expect(unquoted(at)).toEqual([]);
+  });
+
   test("a Lesson's preview and its top bar quote the course", () => {
     const at = snapshotOf(overviewAt("b-4"), {
       welcomed: true,
@@ -1027,6 +1175,28 @@ describe("Progress", () => {
     expect(
       within(goal).getByRole("link", { name: "See the journey" }),
     ).toHaveAttribute("href", "/journey");
+  });
+
+  test("a lab counts for no lesson done and keeps its Badge in its Level's Optional labs", () => {
+    const snapshot = snapshotOf(overviewAt("b-3"), {
+      welcomed: true,
+      course: labCourse,
+    });
+    renderConnected("/progress", snapshot);
+    expect(screen.getByText("2 of 22")).toBeInTheDocument();
+    const box = screen.getByRole("region", { name: "Badges" });
+    const labs = within(box).getByRole("heading", {
+      level: 4,
+      name: "Optional labs",
+    });
+    expect(
+      within(labs.nextElementSibling as HTMLElement)
+        .getAllByRole("img")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["Builder"]);
+    const goal = screen.getByRole("region", { name: "Next goal" });
+    expect(goal.textContent).toContain("Beginner, Optional lab: ");
+    expect(unquoted(snapshot)).toEqual([]);
   });
 
   test("no score, rank, XP or streak", () => {
@@ -1338,6 +1508,23 @@ describe("Lesson workspace, every step (246)", () => {
     const where = document.querySelector("[data-where=shell]");
     expect(where).toHaveTextContent("A shell");
     expect(where).not.toHaveTextContent(/\d|first|second|third|other/i);
+  });
+
+  test("the Preview's Where names the tab and, with no Preview in the Local app, goes nowhere", () => {
+    const step = playing.step as NonNullable<PlayingLesson["step"]>;
+    renderConnected(
+      "/lesson/b-1/step",
+      snapshotOf({
+        ...playing,
+        step: {
+          ...step,
+          where: { kind: "preview", terminal: null, folder: null },
+        },
+      }),
+    );
+    const where = document.querySelector("[data-where=preview]");
+    expect(where).toHaveTextContent("The Preview tab");
+    expect(where?.tagName).toBe("SPAN");
   });
 
   test("row B: an i-1 Check keeps --dir on its run line and works in the Practice copy", () => {
@@ -1914,6 +2101,59 @@ describe("Lesson workspace, questions and hints (247)", () => {
       within(rung).getByRole("button", { name: "Copy the code" }),
     );
     expect(await navigator.clipboard.readText()).toBe(code?.copy);
+  });
+
+  test("a beat a host judges offers no Check again and says what its hints wait for", () => {
+    renderConnected(
+      "/lesson/b-1/step",
+      snapshotOf({
+        ...challengeUnavailable,
+        beat: {
+          ...(challengeUnavailable.beat as NonNullable<PlayingLesson["beat"]>),
+          decidedBy: "check",
+          status: "waiting",
+          judged: true,
+        },
+        hints: { ...challengeUnavailable.hints, unavailable: "first-try" },
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+    screen.getByText("Waiting for your next try.");
+    expect(
+      document.querySelector("[data-hints-unavailable]"),
+    ).toHaveTextContent("Hints open once you have had a first try.");
+  });
+
+  test("a choice rung shows its legend and options", () => {
+    renderConnected(
+      "/lesson/b-1/step",
+      snapshotOf({
+        ...exactTaken,
+        hints: {
+          ...exactTaken.hints,
+          shown: [
+            {
+              kind: "choice",
+              legend: "Which prompt would you send?",
+              options: [
+                { text: "Save the version", kind: "right", because: "a" },
+                { text: "Tell me the version", kind: "wrong", because: "b" },
+                { text: "Fix it", kind: "wrong", because: "c" },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    const rung = [...document.querySelectorAll("[data-hint-rung]")].at(
+      -1,
+    ) as HTMLElement;
+    within(rung).getByText("Which prompt would you send?");
+    expect(
+      within(rung)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Save the version", "Tell me the version", "Fix it"]);
   });
 
   test("a warm-up names the Lesson it looks back at", () => {

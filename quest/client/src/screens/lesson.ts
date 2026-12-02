@@ -1,7 +1,8 @@
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import type { ActiveLesson, LessonSummary, Snapshot } from "@quest/contract";
 import { useSnapshot } from "../live/LiveProvider";
 import { useActionProps, type ActionProps } from "../live/useAction";
+import { useQuestNavigate } from "../mount/links";
 
 type Phase = ActiveLesson["phase"];
 
@@ -31,6 +32,25 @@ export function summaryOf(
   for (const level of snapshot?.course.levels ?? [])
     for (const lesson of level.lessons) if (lesson.id === id) return lesson;
   return null;
+}
+
+/** Whether the Learner has been here before: a step finished, or a Lesson under way or complete. */
+export function hasProgress(snapshot: Snapshot): boolean {
+  const { lesson } = snapshot;
+  return (
+    snapshot.learner.card.length > 0 ||
+    lesson.phase !== "overview" ||
+    lesson.resumable ||
+    snapshot.course.levels.some((l) => l.lessons.some((s) => s.complete))
+  );
+}
+
+/** The last Lesson in course order the Learner has completed, or null. */
+export function lastFinished(snapshot: Snapshot): LessonSummary | null {
+  const done = snapshot.course.levels.flatMap((l) =>
+    l.lessons.filter((s) => s.complete),
+  );
+  return done.at(-1) ?? null;
 }
 
 /** The phase's path: the engine owns the place, the route follows it. */
@@ -79,7 +99,7 @@ export function useUnknownLesson(): boolean {
  * preview.
  */
 export function useOpenLesson(id: string): ActionProps {
-  const navigate = useNavigate();
+  const navigate = useQuestNavigate();
   return useActionProps(
     "lesson.open",
     { type: "lesson.open", lesson: id },

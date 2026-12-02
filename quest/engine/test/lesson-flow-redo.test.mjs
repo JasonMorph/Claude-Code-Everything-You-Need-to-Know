@@ -44,6 +44,7 @@ import {
   keyOf,
 } from "./drive.mjs";
 import { project } from "../src/index.ts";
+import { parseLesson as parseContent } from "../src/content.ts";
 // The app's words a beat's fail hint or evidence is built from (status.ts
 // and holds.ts pick them), and the text measures E2 and E14 test.
 import { at, atStep, b1Done, missing, reopen } from "./flow-places.mjs";
@@ -692,6 +693,53 @@ test("optional steps: ruleTiers never counts an optional step's skill (102)", ()
   );
 });
 
+test("labs: a core lesson's tiers never count a lab's skills, and a lab counts every lesson before it", () => {
+  const entry = (id, order, optional = false) => ({
+    id,
+    level: "beginner",
+    order,
+    page: `docs/beginner/${id}.md`,
+    steps: `course/steps/${id}.md`,
+    check: id,
+    folder: "copy",
+    slow: [],
+    ...(optional ? { optional: true } : {}),
+  });
+  const manifest = {
+    levels: [{ id: "beginner", index: "docs/beginner/README.md" }],
+    lessons: [
+      entry("b-1", 1),
+      entry("b-2", 2, true),
+      entry("b-3", 3),
+      entry("b-4", 4, true),
+    ],
+  };
+  // Each one's W1 asks for snapshot, as DEMO_B2's does.
+  const [lab, core, laterLab] = ["b-2", "b-3", "b-4"].map((id) =>
+    parseContent(DEMO_B2.replace("lesson: b-2", `lesson: ${id}`), `${id}.md`, {
+      manifest,
+    }),
+  );
+  assert.equal(lab.optional, true, "the manifest's optional reaches the parse");
+  assert.equal(core.optional, undefined);
+  const contents = [null, lab, core, laterLab];
+  assert.equal(
+    ruleTiers(contents, 2)[0],
+    "guided",
+    "the lab b-2 before it does not count toward the core b-3's snapshot",
+  );
+  assert.equal(
+    ruleTiers([null, { ...lab, optional: undefined }, core], 2)[0],
+    "hinted",
+    "a core lesson before it counts",
+  );
+  assert.equal(
+    ruleTiers(contents, 3)[0],
+    "challenge",
+    "the lab b-4 counts the lab and the core lesson before it",
+  );
+});
+
 // ---- a second session, the browser and long waits (ticket 103) ---------------
 // DEMO_B2 with its terminals numbered as a page numbers them, and a Your
 // turn step 2 that opens a run in the browser, then waits on it in the
@@ -866,6 +914,50 @@ test("a second session, the browser and long waits: the grammar (103)", () => {
         "b-2.md",
       ),
     /a wait line on the ask beat/,
+  );
+});
+
+// spec: where.where
+test("a preview beat is the Preview tab: no terminal number or folder, and it verifies as a claude beat does (simulator 72)", () => {
+  // The browser beat read in the Preview instead, checked by the Check.
+  const PREVIEW_B2 = WAIT_B2.replace(
+    "- where: browser\n- verify: none",
+    "- where: preview\n- verify: check 0",
+  );
+  const y2 = parseLesson(PREVIEW_B2, "b-2.md").steps.find((s) => s.id === "Y2");
+  assert.deepEqual(
+    y2.beats.map((b) => [b.where, b.verify.kind]),
+    [
+      ["preview", "check"],
+      ["claude-2", "file"],
+    ],
+  );
+  // What a Preview page writes is a local file the app reads itself.
+  for (const verify of ["self", "none", "file data/orders.json"])
+    assert.doesNotThrow(() =>
+      parseLesson(
+        PREVIEW_B2.replace(
+          "- where: preview\n- verify: check 0",
+          `- where: preview\n- verify: ${verify}`,
+        ),
+        "b-2.md",
+      ),
+    );
+  assert.deepEqual(
+    project(onWaitB2("Y2", 0, PREVIEW_B2).state).lesson.step.where,
+    {
+      kind: "preview",
+      terminal: null,
+      folder: null,
+    },
+  );
+  assert.throws(
+    () =>
+      parseLesson(
+        PREVIEW_B2.replace("- where: preview", "- where: website"),
+        "b-2.md",
+      ),
+    /unknown where website/,
   );
 });
 

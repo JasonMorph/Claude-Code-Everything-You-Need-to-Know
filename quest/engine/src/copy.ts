@@ -83,6 +83,8 @@ export const C = {
       n === 1
         ? "a worktree is under .claude/worktrees/"
         : `at least ${String(n)} worktrees are under .claude/worktrees/`,
+    worktreeSession: (name: string) =>
+      `a Claude Code session runs in .claude/worktrees/${name}`,
     branchAhead: (branch: string) => `${branch} has a new commit`,
     merged: (names: string, n: number) =>
       `${names} ${n === 1 ? "is" : "are"} merged into your branch`,

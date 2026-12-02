@@ -9,7 +9,9 @@ import {
   readTheme,
   type ThemeChoice,
 } from "../lib/settings";
+import { useSlots } from "../mount/context";
 import { pageIndex } from "../pages/fetch";
+import { useSoundSwitch } from "../scene/sound/context";
 import { WorkFolders } from "./WorkFolders";
 
 const THEMES = [
@@ -22,6 +24,11 @@ const MOTIONS = [
   { value: "system", label: "System" },
   { value: "reduce", label: "Reduced" },
   { value: "full", label: "Full" },
+] as const;
+
+const SOUNDS = [
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
 ] as const;
 
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -39,10 +46,13 @@ function releaseText(release: Release): string {
 }
 
 /**
- * The Settings panel's body: the theme and motion choices, which apply at
- * once and stay in this browser; the Work folders slot; Help, which opens the
+ * The Settings panel's body: the theme and motion choices, and the sound
+ * choice where the page has sound, which apply at once and stay in this
+ * browser; the Work folders slot; Help, which opens the
  * reference pages in the page panel; and the release the pages came from,
- * read from the page index when the panel opens.
+ * read from the page index when the panel opens. A mount adds its own
+ * sections after Work folders and may hide Work folders, the release and the
+ * Codespace line.
  */
 export function SettingsBody({
   onOpenPage,
@@ -52,8 +62,13 @@ export function SettingsBody({
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   const [motion, setMotion] = useState<MotionChoice>(readMotion);
   const [release, setRelease] = useState<Release>({ state: "loading" });
+  // Only a page with the Scene has sound to turn off.
+  const sound = useSoundSwitch();
   const foldersId = useId();
   const helpId = useId();
+  const { settingsSections = [], settingsHide = [] } = useSlots();
+  const shows = (part: "work-folders" | "release" | "codespace") =>
+    !settingsHide.includes(part);
 
   useEffect(() => {
     let live = true;
@@ -90,16 +105,31 @@ export function SettingsBody({
           applyMotion(choice);
         }}
       />
-      <section
-        aria-labelledby={foldersId}
-        data-settings="work-folders"
-        className="grid gap-2"
-      >
-        <h3 id={foldersId} className="text-sm font-semibold">
-          Work folders
-        </h3>
-        <WorkFolders />
-      </section>
+      {sound !== null && (
+        <Segmented
+          legend="Sound"
+          options={SOUNDS}
+          value={sound.muted ? "off" : "on"}
+          onChange={(choice) => {
+            sound.setMuted(choice === "off");
+          }}
+        />
+      )}
+      {shows("work-folders") && (
+        <section
+          aria-labelledby={foldersId}
+          data-settings="work-folders"
+          className="grid gap-2"
+        >
+          <h3 id={foldersId} className="text-sm font-semibold">
+            Work folders
+          </h3>
+          <WorkFolders />
+        </section>
+      )}
+      {settingsSections.map((Section, i) => (
+        <Section key={i} />
+      ))}
       <section aria-labelledby={helpId} className="grid gap-2">
         <h3 id={helpId} className="text-sm font-semibold">
           Help
@@ -131,15 +161,19 @@ export function SettingsBody({
           Anthropic.
         </p>
       </section>
-      <p
-        className="text-sm text-muted"
-        data-ref={release.state === "ready" ? release.ref : undefined}
-      >
-        {releaseText(release)}
-      </p>
-      <p className="text-sm text-muted">
-        In a Codespace, keep the port private: the app is for you alone.
-      </p>
+      {shows("release") && (
+        <p
+          className="text-sm text-muted"
+          data-ref={release.state === "ready" ? release.ref : undefined}
+        >
+          {releaseText(release)}
+        </p>
+      )}
+      {shows("codespace") && (
+        <p className="text-sm text-muted">
+          In a Codespace, keep the port private: the app is for you alone.
+        </p>
+      )}
     </>
   );
 }

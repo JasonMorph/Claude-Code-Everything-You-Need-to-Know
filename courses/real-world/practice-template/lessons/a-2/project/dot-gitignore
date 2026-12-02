@@ -1,0 +1,8 @@
+.practice/
+node_modules/
+.env
+outbox/*
+!outbox/README.md
+kitchen/index.html
+run/last-run/
+run/runs.txt

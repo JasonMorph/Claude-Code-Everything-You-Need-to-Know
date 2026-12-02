@@ -266,3 +266,155 @@ describe("the app's own words (spec Copy rules)", () => {
     }
   });
 });
+
+// The Scene's own words (Questerm's copy rules, its 5.11, and its 09 for the
+// Scene, 9.2): the Scene, its sound, the Badge reveal, the Badge shelf and
+// the Journey, whose path and pull-back control sit over the Scene (ticket
+// 52), never call the Scene a world, and nothing in them names a mission, a
+// beat, XP, a score, a rank, a level up, an achievement, a trophy or a
+// medal, says "Quest" alone or says "Game over"; the guide's own name,
+// "Claude Code Quest", is a name. Read wider than the prose above: a single
+// capitalised word is a control's name ("Sound"), so it is read too.
+const SCENE_FILES = /^\.\/(scene\/|screens\/Journey\.tsx$)/;
+const SCENE_BANNED: readonly RegExp[] = [
+  /\bworlds?\b/i,
+  /\bmissions?\b/i,
+  /\bbeats?\b/i,
+  /\bXP\b/i,
+  /\bscor(?:e|es|ed|ing)\b/i,
+  /\branks?\b/i,
+  /\blevel(?:l?ed|s)? up\b/i,
+  /\bachievements?\b/i,
+  /\btroph(?:y|ies)\b/i,
+  /\bmedals?\b/i,
+  /(?<!Claude Code )\bQuest\b/,
+  /\bgame over\b/i,
+  /\u2014/, // allow-em-dash
+  /\p{Extended_Pictographic}/u,
+];
+
+const NAME = /^[A-Z][A-Za-z']*(?: [A-Za-z']+)*$/;
+
+/** Every shown word a source text holds: its prose, and each capitalised name. */
+function sceneWordsOf(file: string, text: string): string[] {
+  const source = ts.createSourceFile(
+    file,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const out: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isJsxText(node)) {
+      const words = node.text.trim();
+      if (words !== "") out.push(words);
+    } else if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      if (
+        PROSE.test(node.text) ||
+        ONE_WORD.test(node.text) ||
+        NAME.test(node.text)
+      )
+        out.push(node.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return out;
+}
+
+const SCENE_WORDS = Object.entries(sources)
+  .filter(([file]) => SCENE_FILES.test(file))
+  .flatMap(([file, text]) =>
+    sceneWordsOf(file, text).map((words) => ({ file, words })),
+  );
+
+describe("the Scene's words (Questerm's 5.11 and 09)", () => {
+  test("the Scene and its sound name no banned word, and the mute control's and the Badge shelf's words are read", () => {
+    expect(SCENE_WORDS.map(({ words }) => words)).toContain("Sound");
+    expect(SCENE_WORDS.map(({ words }) => words)).toContain(
+      "Drag an earned badge to turn it.",
+    );
+    expect(
+      SCENE_WORDS.flatMap(({ file, words }) =>
+        matching(SCENE_BANNED, words).map(
+          (re) => `${file}: "${words}" matches ${re}`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  test("the check catches each banned word, a control's name included", () => {
+    for (const bad of [
+      "Explore the world",
+      "World",
+      "Your next mission",
+      "One beat at a time",
+      "XP",
+      "Your score",
+      "High score",
+      "Rank",
+      "Level up!",
+      "Achievement",
+      "A trophy for you",
+      "Medal",
+      "Quest",
+      "Game over",
+      "Game Over",
+      "A pause \u2014 then on", // allow-em-dash
+      "Nice work \u{1F389}",
+      "Welcome to the world.",
+      "Next beat",
+      "You earned 50 XP.",
+      "Your score: 3",
+      "Top rank!",
+      "You levelled up!",
+      "You leveled up!",
+      "A new achievement",
+      "Trophy case",
+      "Gold medal",
+      "Quest complete",
+      "A new badge \u2014 Explorer", // allow-em-dash
+      "Earn XP",
+      "Rank up",
+      "It levels up",
+      "Trophy room",
+      "Medals earned",
+      "Quest map",
+    ]) {
+      const quoted = quote(bad);
+      const found = sceneWordsOf("x.tsx", `const x = ${quoted};`).flatMap(
+        (words) => matching(SCENE_BANNED, words),
+      );
+      expect(found, bad).not.toHaveLength(0);
+      const jsx = sceneWordsOf("x.tsx", `const X = () => <p>${bad}</p>;`);
+      expect(
+        jsx.flatMap((words) => matching(SCENE_BANNED, words)),
+        bad,
+      ).not.toHaveLength(0);
+    }
+    for (const fine of ["Sound", "On", "Off", "Claude Code Quest"])
+      expect(
+        sceneWordsOf("x.tsx", `const x = ${quote(fine)};`).flatMap((words) =>
+          matching(SCENE_BANNED, words),
+        ),
+        fine,
+      ).toEqual([]);
+  });
+
+  test("the Journey's pull-back control's words are read, and pass", () => {
+    expect(
+      SCENE_WORDS.filter(
+        ({ file, words }) =>
+          file === "./scene/JourneyStage.tsx" &&
+          words === "Show the whole Level",
+      ),
+    ).toHaveLength(1);
+  });
+});

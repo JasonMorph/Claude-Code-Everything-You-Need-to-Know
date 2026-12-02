@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Back office · Juniper Street Bakery</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="bo-header">
+    <h1>Juniper Street Bakery <span>Back office</span></h1>
+    <nav aria-label="Back office">
+      <a href="index.html" aria-current="page">Orders</a>
+      <a href="labels.html">Labels</a>
+      <a href="../website/index.html">Website</a>
+    </nav>
+  </header>
+
+  <main class="bo-main">
+    <p class="day-picker">
+      <label for="day">Pickup day</label>
+      <select id="day"></select>
+    </p>
+
+    <div class="columns">
+      <section aria-labelledby="slots-heading">
+        <h2 id="slots-heading">Orders by pickup slot</h2>
+        <div id="slots"><p>Loading the orders…</p></div>
+      </section>
+
+      <div>
+        <section aria-labelledby="new-heading" class="panel">
+          <h2 id="new-heading">New phone order</h2>
+          <form id="order-form">
+            <label for="name">Customer's name</label>
+            <input id="name" name="name" autocomplete="off" required>
+            <label for="email">Email for the confirmation</label>
+            <input id="email" name="email" type="email" autocomplete="off" required>
+            <label for="slot">Pickup slot</label>
+            <select id="slot" name="slot" required></select>
+            <fieldset>
+              <legend>Items</legend>
+              <div id="order-items"></div>
+            </fieldset>
+            <label for="notes">Notes</label>
+            <textarea id="notes" name="notes" rows="2"></textarea>
+            <p class="order-total">Total <strong id="order-total">£0.00</strong></p>
+            <button type="submit">Save the order</button>
+            <p id="form-message" role="status"></p>
+          </form>
+        </section>
+
+        <section aria-labelledby="stock-heading" class="panel">
+          <h2 id="stock-heading">Stock</h2>
+          <ul id="stock" class="stock"></ul>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

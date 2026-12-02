@@ -50,6 +50,7 @@ import type {
   CourseEntry,
   Effect,
   EngineInput,
+  EngineInStep,
   EngineState,
   Facts,
   Failing,
@@ -57,6 +58,8 @@ import type {
   HintRung,
   HostInput,
   HostInputOf,
+  HostJudgedBeat,
+  JudgedInput,
   LessonProgress,
   Outcome,
   SavedProgress,
@@ -124,6 +127,7 @@ export const ENGINE_FIELDS = [
   "epoch",
   "stepHelp",
   "changed",
+  "resume",
 ];
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -168,6 +172,7 @@ export function initialState({
   now = 0,
   epoch = 0,
   dir,
+  inStep = null,
 }: {
   course: CourseEntry[];
   saved?: SavedProgress | null;
@@ -176,12 +181,16 @@ export function initialState({
   epoch?: number;
   /** The folder --dir gave: the opening lesson's level's work folder. */
   dir?: string | undefined;
+  /** Seam S5: what inStepOf gave before a restart; null or absent changes nothing. */
+  inStep?: EngineInStep | null | undefined;
 }): EngineState {
   const progress: Record<LessonId, LessonProgress> = {};
   // The lessons whose steps changed since the Learner started them, and of
   // those the ones the Learner had a step open in.
   const changed: LessonId[] = [];
   const placed = new Set<LessonId>();
+  // Every lesson whose progress the changed steps started again.
+  const restarted = new Set<LessonId>();
   for (const l of course) {
     const p = saved?.lessons?.[l.id];
     const pr: LessonProgress = { ...blankProgress(), ...(p ?? {}) };
@@ -197,6 +206,7 @@ export function initialState({
     if ((pr.step || pr.done.length) && (pr.fingerprint ?? legacy) !== current) {
       if (pr.step || !pr.complete) changed.push(l.id);
       if (pr.step) placed.add(l.id);
+      restarted.add(l.id);
       progress[l.id] = {
         ...blankProgress(),
         complete: pr.complete,
@@ -226,7 +236,8 @@ export function initialState({
     else if (!(pr.beat >= 0 && pr.beat < step.beats.length)) pr.beat = 0;
     else if (!beatShown(pr, must(step.beats[pr.beat], "a saved beat")))
       pr.beat = shownBefore(pr, step, pr.beat);
-    // A saved pass holds only at the saved place, on a check beat (314).
+    // A saved pass holds only at the saved place, on a check beat (314) or
+    // a beat a host judges (seam S6).
     const kept = pr.passedCheck;
     if (
       kept &&
@@ -234,8 +245,9 @@ export function initialState({
         kept.step === pr.step &&
         kept.beat === pr.beat &&
         Array.isArray(kept.items) &&
-        steps.find((x) => x.id === pr.step)?.beats[pr.beat]?.verify.kind ===
-          "check"
+        (steps.find((x) => x.id === pr.step)?.beats[pr.beat]?.verify.kind ===
+          "check" ||
+          Boolean(l.judged?.[`${kept.step}.${String(kept.beat)}`]))
       )
     )
       delete pr.passedCheck;
@@ -245,18 +257,19 @@ export function initialState({
   // Every lesson of the course has its progress now.
   const of = (l: CourseEntry) =>
     must(progress[l.id], `no progress for ${l.id}`);
+  const order = sendOrder(course);
   const open =
-    course.find((l) => placed.has(l.id) && !of(l).complete) ??
-    course.find((l) => l.content && of(l).step && !of(l).complete) ??
-    course.find((l) => l.content && !of(l).complete);
+    order.find((l) => placed.has(l.id) && !of(l).complete) ??
+    order.find((l) => l.content && of(l).step && !of(l).complete) ??
+    order.find((l) => l.content && !of(l).complete);
   const folders = { ...(saved?.folders ?? {}) };
   // Every lesson in the app is done: open the map at the next lesson, or
   // where only lessons that run in a new copy with no folder saved are left,
   // at the first of them.
   const next = must(
     open ??
-      course.find((l) => toFinish({ progress, folders }, l)) ??
-      course.find((l) => !of(l).complete) ??
+      order.find((l) => toFinish({ progress, folders }, l)) ??
+      order.find((l) => !of(l).complete) ??
       course[0],
     "a course with no lesson",
   );
@@ -336,7 +349,118 @@ export function initialState({
   // the copy it was given.
   const level = levelKey(s);
   if (dir !== undefined && level) setFolder(s, level, dir, []);
+  if (inStep) restoreInStep(s, inStep, restarted);
   return s;
+}
+
+// ---- in-Step state (seam S5) -------------------------------------------------
+// What the engine holds only in memory about the open Lesson's unfinished
+// Step: the help its steps used in this play, the beat's hint rung, unlock,
+// Not yet and streak, and a Step-down not yet taken. A store keeps it
+// beside the save, and initialState takes it back after a restart.
+export function inStepOf(s: EngineState): EngineInStep {
+  const help: EngineInStep["help"] = {};
+  for (const [key, used] of Object.entries(s.stepHelp)) {
+    const space = key.indexOf(" ");
+    const lesson = key.slice(0, space);
+    (help[lesson] ??= {})[key.slice(space + 1)] = used;
+  }
+  // A resume not taken yet is still the place the Learner left.
+  const pending = s.resume?.lesson === s.lesson && !s.beat ? s.resume : null;
+  let at: EngineInStep["at"] = pending?.at ?? null;
+  if (onCard(s) && !isDone(s.beat)) {
+    const st = s.beat;
+    at = {
+      step: currentStep(s).id,
+      beat: s.pos.beat,
+      rung: st.rung,
+      confirm: st.confirm,
+      unlocked: st.unlocked,
+      notYets: st.notYets ?? 0,
+      fail: hintStatus(st) === "fail" && st.fail ? st.fail : null,
+      items: st.judged ?? null,
+    };
+  }
+  const stepDown: EngineInStep["stepDown"] =
+    s.phase === "step-down"
+      ? {
+          step: currentStep(s).id,
+          from: s.levelFrom ?? null,
+          to: must(s.levelTo, "a step-down has its level"),
+        }
+      : s.phase === "playing" && !s.beat
+        ? (pending?.stepDown ?? null)
+        : null;
+  return clone({ v: 1, lesson: s.lesson, help, at, stepDown });
+}
+
+const isHelpUsed = (x: unknown): x is HelpUsed =>
+  (HELP_USED as readonly unknown[]).includes(x);
+
+// initialState's last pass: the help goes back into stepHelp, and the rest
+// waits in `resume` for the lesson to open. One for another version is
+// dropped, and so is the part for a lesson the course lacks or whose steps
+// changed.
+function restoreInStep(
+  s: EngineState,
+  inStep: EngineInStep,
+  restarted: ReadonlySet<LessonId>,
+) {
+  // A store keeps it opaque, so its shape is checked, not trusted.
+  const kept = inStep as { v?: unknown; lesson?: unknown; help?: unknown };
+  if (
+    kept.v !== 1 ||
+    typeof kept.lesson !== "string" ||
+    typeof kept.help !== "object" ||
+    kept.help === null
+  )
+    return;
+  const playable = (id: LessonId) =>
+    Boolean(contentOf(s, id)) && !restarted.has(id);
+  const help = kept.help as Record<LessonId, unknown>;
+  for (const [lesson, steps] of Object.entries(help)) {
+    const content = contentOf(s, lesson);
+    if (!content || !playable(lesson) || typeof steps !== "object" || !steps)
+      continue;
+    const ids = new Set([...content.steps, ...content.warmup].map((x) => x.id));
+    for (const [step, used] of Object.entries(steps as Record<string, unknown>))
+      if (ids.has(step) && isHelpUsed(used))
+        s.stepHelp[`${lesson} ${step}`] = used;
+  }
+  if (playable(inStep.lesson)) s.resume = clone(inStep);
+}
+
+// The beat openBeat just opened takes the rung, unlock, streak and Not yet
+// a restart brought, where it is the beat they were taken on.
+function resumeBeat(s: CardState, at: NonNullable<EngineInStep["at"]>) {
+  const st = s.beat;
+  if (
+    at.step !== currentStep(s).id ||
+    at.beat !== s.pos.beat ||
+    isDone(st) ||
+    st.status === "broken"
+  )
+    return;
+  Object.assign(st, {
+    rung: at.rung,
+    confirm: at.confirm,
+    unlocked: at.unlocked,
+    notYets: at.notYets,
+  });
+  const fail = at.fail;
+  if (fail) {
+    // As a Not yet on screen: the arrival run that repeats it says nothing
+    // new, and one that differs is a real Not yet, as on a poll.
+    st.status = "fail";
+    st.fail = fail;
+    st.acted = true;
+    st.baseline = fail.paths ? fail.paths.join("\n") : (fail.hint ?? null);
+  }
+  if (at.items && hostJudged(s)) st.judged = at.items;
+  const rungs = rungsOf(s);
+  st.rung = Math.min(st.rung, rungs.length - 1);
+  st.confirm &&=
+    st.rung + 1 === rungs.length - 1 && rungs.at(-1)?.kind === "bottom";
 }
 
 // Where the Learner is (ticket 207): on a step card or on an overview. The
@@ -345,6 +469,13 @@ export function initialState({
 // screen): it only sits in the course.
 export const onCard = (s: EngineState): s is CardState =>
   s.phase === "playing" && Boolean(s.beat);
+// The host's mark on the beat at the place, or null (seam S6).
+const judgedMark = (s: EngineState): HostJudgedBeat | null =>
+  lessonOf(s)?.judged?.[answerKey(s)] ?? null;
+// The beat on the card, where a host judges it (seam S6): no verify of its
+// own runs, and only the host's `judged` input decides it.
+export const hostJudged = (s: EngineState): HostJudgedBeat | null =>
+  onCard(s) ? judgedMark(s) : null;
 const inOverview = (s: EngineState) =>
   s.phase === "overview" && Boolean(contentOf(s));
 
@@ -360,16 +491,40 @@ export const progressOf = (s: EngineState, id: LessonId = s.lesson) =>
 // A lesson's level, from its PATH entry: 'beginner' for b-2.
 export const levelOf = (s: EngineState, id: LessonId = s.lesson) =>
   lessonOf(s, id)?.level;
-// The lessons of a level, in course order, capstone last.
+// The lessons of a level, in course order, its optional ones (labs) too.
 export const levelLessons = (s: EngineState, level: string | undefined) =>
   s.course.filter((l) => l.level === level);
+// A level's core lessons: all but its optional ones (labs). The level is
+// complete when these are.
+export const coreLessons = (s: EngineState, level: string | undefined) =>
+  levelLessons(s, level).filter((l) => !l.optional);
+// A level is complete with its core lessons, and it needs one: a level of
+// labs alone, which a course of part of the lineup can hold, is never
+// complete, as moments.ts asks of a level.completed event's lessons.
+export const levelComplete = (s: EngineState, level: string | undefined) => {
+  const core = coreLessons(s, level);
+  return core.length > 0 && core.every((l) => progressOf(s, l.id).complete);
+};
+// The course in the order the app sends the Learner along: its core
+// lessons, then its optional ones, each in course order. A lab is never
+// where the app goes while a core lesson is left.
+export const sendOrder = (course: readonly CourseEntry[]) => [
+  ...course.filter((l) => !l.optional),
+  ...course.filter((l) => l.optional),
+];
 // The course's levels, in course order.
 export const levelsOf = (s: EngineState) => [
   ...new Set(s.course.map((l) => l.level)),
 ];
-// A lesson's number within its level, as its page says "Lesson 2 of 8".
-export const lessonNumber = (s: EngineState, id: LessonId = s.lesson) =>
-  levelLessons(s, levelOf(s, id)).findIndex((l) => l.id === id) + 1;
+// A lesson's number within its level, as its page says "Lesson 2 of 8":
+// among the level's core lessons, or, for an optional one, its labs.
+export function lessonNumber(s: EngineState, id: LessonId = s.lesson) {
+  const lab = Boolean(lessonOf(s, id)?.optional);
+  const kin = levelLessons(s, levelOf(s, id)).filter(
+    (l) => Boolean(l.optional) === lab,
+  );
+  return kin.findIndex((l) => l.id === id) + 1;
+}
 export const contentOf = (s: EngineState, id: LessonId = s.lesson) =>
   lessonOf(s, id)?.content;
 // Where a lesson pins its folder: 'copy', the practice copy whatever its
@@ -395,10 +550,12 @@ const isWorkLevel = (s: EngineState, level: string | undefined) =>
 export const levelKey = (s: EngineState, id: LessonId = s.lesson) =>
   isWorkLevel(s, levelOf(s, id)) ? (levelOf(s, id) ?? null) : null;
 // The practice copy's project/, where the Starter project lives: the
-// default Work folder (ticket 277).
+// default Work folder (ticket 277). With facts.projectAtRoot it is the
+// copy's root itself.
 const sepOf = (s: EngineState) => (s.facts.win32 ? "\\" : "/");
 const projectOf = (s: EngineState, base: string) => base + sepOf(s) + "project";
-export const projectDir = (s: EngineState) => projectOf(s, s.facts.root);
+export const projectDir = (s: EngineState) =>
+  s.facts.projectAtRoot ? s.facts.root : projectOf(s, s.facts.root);
 // Whether a path is the practice copy or a folder inside it.
 export const inCopy = (s: EngineState, p: string) =>
   p === s.facts.root || p.startsWith(s.facts.root + sepOf(s));
@@ -442,11 +599,12 @@ export function folderOf(
 // root (.claude/settings.local.json, Project-scope /workflows saves), and
 // project/ sits below it. A new copy's project/ has its copy's root the same
 // way, where GitHub reads workflows (a-capstone). A folder of the Learner's
-// own is its own git root, so it has none. Spread into an effect only when
-// there is one.
+// own is its own git root, so it has none, nor has a copy whose project is its
+// root. Spread into an effect only when there is one.
 export function altOf(s: EngineState, dir: string | null) {
   if (dir === null) return {};
-  if (dir === projectDir(s)) return { alt: s.facts.root };
+  if (dir === projectDir(s))
+    return dir === s.facts.root ? {} : { alt: s.facts.root };
   const copy = s.course
     .filter((l) => pinOf(l) === "new copy")
     .map((l) => s.folders[l.id])
@@ -595,8 +753,10 @@ export function doneBefore(s: EngineState) {
   if (!s.lesson.endsWith("capstone"))
     return practised.has(currentStep(s).skill);
   const idx = s.course.findIndex((l) => l.id === s.lesson);
+  // A capstone never asks for a lab, so the labs before it count for none.
   return s.course
     .slice(0, idx)
+    .filter((l) => !l.optional)
     .every((l) =>
       (l.content?.steps ?? []).every(
         (x) =>
@@ -719,7 +879,7 @@ export const opensWithCheck = (s: EngineState) =>
 // What the wiring should keep an eye on for the beat on screen.
 // `dir` is the folder it runs in.
 export function watching(s: EngineState): Watch | null {
-  if (!onCard(s)) return null;
+  if (!onCard(s) || hostJudged(s)) return null;
   const dir = folderOf(s, s.lesson, currentStep(s));
   if (["done", "already"].includes(s.beat.status)) return null;
   const v = currentBeat(s).verify;
@@ -976,6 +1136,8 @@ export const hintStatus = (st: BeatState) =>
 // question for its FAIL message first, the lesson's words next, the bottom
 // line last.
 export function rungsOf(s: EngineState) {
+  const mark = hostJudged(s);
+  if (mark) return mark.ladder.map(rungOf);
   const beat = currentBeat(s);
   const lesson = must(contentOf(s), `no content for ${s.lesson}`);
   const st = beatState(s);
@@ -1001,6 +1163,20 @@ export function rungsOf(s: EngineState) {
   return rungs;
 }
 
+// A host-judged beat's rung as the ladder shows it: its exact text is the
+// bottom rung, behind the same y/n.
+const rungOf = (r: HostJudgedBeat["ladder"][number]): HintRung =>
+  r.kind === "hint"
+    ? { kind: "quote", text: r.text }
+    : r.kind === "exact"
+      ? { kind: "bottom", lines: [{ text: r.text }] }
+      : {
+          kind: "choice",
+          legend: r.legend,
+          unlockAfterNotYets: r.unlockAfterNotYets,
+          options: r.options,
+        };
+
 // Where the step's state comes from (ticket 192): the earlier step a `back`
 // line names, with its place in play order and its title. The beat's own
 // line first; else the ladder block's for the item that FAILs, from a step
@@ -1010,7 +1186,8 @@ export function backTo(s: EngineState) {
   if (!onCard(s) || isDone(s.beat)) return null;
   const st = s.beat;
   const steps = stepsOf(s);
-  const item = hintStatus(st) === "fail" ? st.fail?.item : null;
+  const item =
+    hintStatus(st) === "fail" && !hostJudged(s) ? st.fail?.item : null;
   const ladder = item
     ? must(contentOf(s), `no content for ${s.lesson}`).ladder.find(
         (l) => l.item === item,
@@ -1041,11 +1218,7 @@ export function backOffered(s: EngineState) {
 // e: back to the step a back line names. Every saved file and done tick
 // stays; the fresh checks stamped there or later lose their stamps, so each
 // takes a new one as its step opens again and waits for new work.
-function goBack(
-  s: EngineState,
-  back: NonNullable<ReturnType<typeof backTo>>,
-  effects: Effect[],
-) {
+function goBack(s: EngineState, back: { at: number }, effects: Effect[]) {
   const p = progressOf(s);
   const steps = stepsOf(s);
   const opensAt = (key: string) => {
@@ -1072,6 +1245,7 @@ export const hidesRuns = (s: EngineState) =>
 export function tryFirst(s: EngineState) {
   const beat = currentBeat(s);
   if (
+    hostJudged(s) ||
     beat.verify.kind === "check" ||
     beat.verify.kind === "probe" ||
     GIT.has(beat.verify.kind) ||
@@ -1145,6 +1319,13 @@ export function hintAvailable(s: EngineState) {
   if (currentBeat(s).kind === "type") return false;
   const rungs = rungsOf(s);
   if (!rungs.length || s.beat.rung >= rungs.length - 1) return false;
+  // A choice rung opens only after its Not yets in a row (seam S6).
+  const next = rungs[s.beat.rung + 1];
+  if (
+    next?.kind === "choice" &&
+    (s.beat.notYets ?? 0) < next.unlockAfterNotYets
+  )
+    return false;
   // A FAIL, r, a first wrong pick or two quiet minutes set `unlocked`.
   if (tierOf(s) === "challenge" && tryFirst(s)) return s.beat.unlocked;
   return true;
@@ -1198,8 +1379,9 @@ function openBeat(s: EngineState, effects: Effect[]) {
   // the run that passed it (ticket 314); a pass saved at another place is
   // over.
   const kept = p.passedCheck;
+  const mark = judgedMark(s);
   const keeps =
-    beat.verify.kind === "check" &&
+    (beat.verify.kind === "check" || mark !== null) &&
     kept?.step === step.id &&
     kept.beat === s.pos.beat;
   if (kept && !keeps) delete p.passedCheck;
@@ -1210,6 +1392,8 @@ function openBeat(s: EngineState, effects: Effect[]) {
   } else if (beat.codespace && s.facts.codespace) {
     st.status = "already";
     st.codespace = true;
+  } else if (mark) {
+    // The host's verdict decides it: nothing runs.
   } else if (beat.verify.kind === "check") {
     st.status = "opening";
     // A beat that checks only slow items runs them on arrival; mixed beats
@@ -1263,6 +1447,10 @@ function openBeat(s: EngineState, effects: Effect[]) {
     const shown = progressOf(s).whileShown;
     if (!shown.includes(offer)) shown.push(offer);
   }
+  const resume = s.resume;
+  delete s.resume;
+  if (resume?.lesson === s.lesson && resume.at)
+    resumeBeat(s as CardState, resume.at);
   effects.push({ type: "save" });
 }
 
@@ -1422,6 +1610,19 @@ function startLesson(s: EngineState, id: LessonId, effects: Effect[]) {
   // first play, or a replay of a lesson that keeps its Badge.
   const at = steps.findIndex((x) => x.id === p.step);
   const saved = steps[at];
+  // A Step-down on screen before a restart comes back as that Step-down.
+  const down = s.resume?.lesson === id ? s.resume.stepDown : null;
+  if (saved && down?.step === saved.id && TIERS.includes(down.to)) {
+    delete s.resume;
+    s.phase = "step-down";
+    s.levelTo = down.to;
+    s.levelFrom = down.from;
+    s.pos = { step: at, beat: 0 };
+    s.beat = null;
+    p.beat = 0;
+    effects.push({ type: "save" });
+    return;
+  }
   if (saved) {
     const beat = p.beat >= 0 && p.beat < saved.beats.length ? p.beat : 0;
     s.pos = {
@@ -1750,7 +1951,7 @@ function onCheck(
     evidence: ev.evidence,
     error: null,
   };
-  if (rRuns || !onCard(s) || ev.lesson !== s.lesson) return;
+  if (rRuns || !onCard(s) || ev.lesson !== s.lesson || hostJudged(s)) return;
   const beat = currentBeat(s);
   if (beat.verify.kind !== "check") return;
   const st = s.beat;
@@ -1836,7 +2037,7 @@ function onFile(
   effects: Effect[],
   rRuns: boolean,
 ) {
-  if (rRuns || !onCard(s)) return;
+  if (rRuns || !onCard(s) || hostJudged(s)) return;
   const v = currentBeat(s).verify;
   if (
     !isReadVerify(v) ||
@@ -1968,7 +2169,7 @@ function onGit(
   const w = watching(s);
   if (w?.git && !answersGit(w, ev)) return;
   s.git = { paths: ev.paths, error: null };
-  if (rRuns || !onCard(s)) return;
+  if (rRuns || !onCard(s) || hostJudged(s)) return;
   const beat = currentBeat(s);
   if (!isGitVerify(beat.verify)) return;
   const st = s.beat;
@@ -2050,7 +2251,7 @@ function onProbe(
   effects: Effect[],
   rRuns: boolean,
 ) {
-  if (rRuns || !onCard(s)) return;
+  if (rRuns || !onCard(s) || hostJudged(s)) return;
   const beat = currentBeat(s);
   const v = beat.verify;
   if (
@@ -2071,6 +2272,93 @@ function onProbe(
     effects,
     ev.pass ? null : { hint: ev.hint },
   );
+}
+
+// A judged input as a host must send it (seam S6): the host's code may send
+// anything, so each field is checked. A pass has no failing item and a miss
+// at least one; only a pass may be `done`.
+const isCheckItem = (it: unknown): it is CheckItem => {
+  if (typeof it !== "object" || it === null) return false;
+  const { index, text, pass, hint } = it as Record<string, unknown>;
+  return (
+    typeof index === "number" &&
+    typeof text === "string" &&
+    typeof pass === "boolean" &&
+    typeof hint === "string"
+  );
+};
+function wellFormed(ev: JudgedInput) {
+  const { beat, pass, done, items, note } = ev as unknown as Record<
+    string,
+    unknown
+  >;
+  if (
+    typeof beat !== "string" ||
+    typeof pass !== "boolean" ||
+    typeof done !== "boolean" ||
+    (note !== undefined && typeof note !== "string") ||
+    !Array.isArray(items) ||
+    !items.every(isCheckItem)
+  )
+    return false;
+  const missed = items.some((it) => !it.pass);
+  return pass ? !missed : missed && !done;
+}
+
+// A host's verdict on the host-judged beat on the card (seam S6), read as a
+// Check result: a pass with `done` passes the beat, a pass without clears
+// the Not yet and leaves the beat open, and a miss is a Not yet whose rung
+// never resets, as the ladder is static. Like a Check result, a verdict
+// that lands while the y/n is up closes it. One that is malformed, or for
+// another beat, is none.
+function onJudged(s: EngineState, ev: JudgedInput, effects: Effect[]) {
+  if (
+    !wellFormed(ev) ||
+    !hostJudged(s) ||
+    ev.beat !== beatKeyOf(s) ||
+    isDone(s.beat)
+  )
+    return false;
+  const st = beatState(s);
+  const items = clone(ev.items);
+  st.confirm = false;
+  delete st.note;
+  if (ev.pass && ev.note) st.note = ev.note;
+  if (ev.pass && ev.done) {
+    Object.assign(st, {
+      status: "done",
+      passed: items,
+      fail: null,
+      feedback: null,
+      rung: -1,
+    });
+    progressOf(s).passedCheck = {
+      step: currentStep(s).id,
+      beat: s.pos.beat,
+      items: clone(items),
+    };
+  } else if (ev.pass) {
+    // The beat's own prompt is still to come, so the Not yets in a row on
+    // it go on: no event says the row broke, and the client's count of them
+    // goes on too.
+    Object.assign(st, { status: "waiting", fail: null, judged: items });
+  } else {
+    const failing = must(
+      items.find((it) => !it.pass),
+      "a miss has a failing item",
+    );
+    Object.assign(st, {
+      status: "fail",
+      fail: { item: failing.text, hint: failing.hint },
+      judged: items,
+      unlocked: true,
+      acted: true,
+      idle: false,
+    });
+    s.lastActivity = s.now;
+  }
+  effects.push({ type: "save" });
+  return true;
 }
 
 // ---- the Learner's actions ---------------------------------------------------
@@ -2158,6 +2446,7 @@ const ACTIONS: ActionHandlers = {
       must(contentOf(s), `no content for ${s.lesson}`),
     );
     forgetHelp(s, s.lesson);
+    delete s.resume;
     s.changed = s.changed.filter((id) => id !== s.lesson);
     s.answeredNow = s.answeredNow.filter((k) => !k.startsWith(`${s.lesson}.`));
     chooseWarmups(s);
@@ -2176,6 +2465,7 @@ const ACTIONS: ActionHandlers = {
       ...(help && { help }),
     };
     forgetHelp(s, lesson);
+    if (s.resume?.lesson === lesson) delete s.resume;
     // A replay's summary lists its own passing runs, not the earlier play's.
     if (s.checks[lesson]) delete s.checks[lesson].passed;
     s.changed = s.changed.filter((id) => id !== lesson);
@@ -2257,6 +2547,26 @@ const ACTIONS: ActionHandlers = {
     goBack(s, to, effects);
     return true;
   },
+  // Open an earlier step, a completed later step, or the next step once this
+  // one has passed. Unfinished future steps cannot be skipped.
+  "step.visit"(s, { step }, effects) {
+    if (!onCard(s) || yesNo(s)) return false;
+    const steps = stepsOf(s);
+    const at = steps.findIndex((x) => x.id === step);
+    if (at < 0 || at === s.pos.step) return false;
+    const passed = isDone(s.beat) && isLastBeat(s);
+    if (
+      at === s.pos.step + 1 &&
+      (passed || progressOf(s).done.includes(currentStep(s).id))
+    ) {
+      if (passed) finishStep(s, effects);
+      else goBack(s, { at }, effects);
+      return true;
+    }
+    if (at > s.pos.step && !progressOf(s).done.includes(step)) return false;
+    goBack(s, { at }, effects);
+    return true;
+  },
   // A typed-answer beat's options are its known wrong answers: it takes
   // only a typed answer.
   "answer.pick"(s, { option }, effects) {
@@ -2295,12 +2605,14 @@ const ACTIONS: ActionHandlers = {
   },
   // Self, none and self-kind beats: the Learner says it is done, and the
   // card goes on. Done acts with the exact command's y/n up too (263): the
-  // Learner did the step without it, so the y/n closes unanswered.
+  // Learner did the step without it, so the y/n closes unanswered. A beat the
+  // host judges is never marked done by hand.
   "step.markDone"(s, a, effects) {
     if (
       !onCard(s) ||
       isDone(s.beat) ||
       openQuestion(s) ||
+      hostJudged(s) ||
       a.beat !== beatKeyOf(s)
     )
       return false;
@@ -2314,7 +2626,7 @@ const ACTIONS: ActionHandlers = {
   // "The session has ended": a git-clean beat with a done-label decides
   // only after it.
   "session.ended"(s, _a, effects) {
-    if (!answering(s) || openQuestion(s)) return false;
+    if (!answering(s) || openQuestion(s) || hostJudged(s)) return false;
     const beat = currentBeat(s);
     if (decidedBy(beat) !== "session") return false;
     const st = beatState(s);
@@ -2484,8 +2796,8 @@ function lookAt(s: EngineState, ev: EngineInput) {
 }
 
 // Applies one input to `s` in place and returns the input it handled: a
-// result about another folder comes back as `stale`, and an action whose
-// guard failed as null.
+// result about another folder comes back as `stale`, and an action or a
+// judged verdict whose guard failed as null.
 const isAction = (input: EngineInput): input is EngineAction & EngineInput =>
   Object.hasOwn(ACTIONS, input.type);
 
@@ -2607,6 +2919,7 @@ function apply(
       if (
         !rRuns &&
         onCard(s) &&
+        !hostJudged(s) &&
         currentBeat(s).verify.kind === "check" &&
         !["done", "already"].includes(s.beat.status)
       ) {
@@ -2628,6 +2941,7 @@ function apply(
       if (
         !rRuns &&
         onCard(s) &&
+        !hostJudged(s) &&
         currentBeat(s).verify.kind === "probe" &&
         !["done", "already"].includes(s.beat.status)
       ) {
@@ -2642,6 +2956,10 @@ function apply(
     case "file":
       onFile(s, ev, effects, rRuns);
       break;
+    // A verdict its guard refuses is handled as nothing, as an action is.
+    case "judged":
+      if (!onJudged(s, ev, effects)) return null;
+      break;
     case "stamp": {
       const stamps = s.progress[s.lesson]?.stamps;
       if (stamps && !(ev.key in stamps) && ev.stamp !== null) {
@@ -2655,6 +2973,7 @@ function apply(
       if (
         !rRuns &&
         onCard(s) &&
+        !hostJudged(s) &&
         GIT.has(currentBeat(s).verify.kind) &&
         !["done", "already"].includes(s.beat.status)
       ) {
@@ -2779,5 +3098,10 @@ export function reduce(prev: EngineState, input: EngineInput) {
   if (st && result) delete st.quiet;
   if (st?.run && st.status !== "opening" && (!st.run.changed || result))
     st.run = null;
-  return { state: s, effects, events: momentsOf(prev, s, handled) };
+  const events = momentsOf(prev, s, handled);
+  // The Not yets in a row on this beat visit (seam S5): a new beat starts
+  // with none, and a broken Check neither counts nor breaks the row.
+  if (st && events.some((e) => e.type === "check.notYet"))
+    st.notYets = (st.notYets ?? 0) + 1;
+  return { state: s, effects, events };
 }

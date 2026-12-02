@@ -1,23 +1,45 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from "react";
-import { Link } from "react-router";
-import type { LessonSummary, LevelId, Snapshot } from "@quest/contract";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
+import type {
+  LessonId,
+  LessonSummary,
+  LevelId,
+  Snapshot,
+} from "@quest/contract";
 import { Button, ButtonLink } from "../components/Button";
 import { Disclosure } from "../components/Disclosure";
 import { Icon } from "../components/Icon";
 import { InlineText } from "../components/InlineText";
 import { ProgressBar } from "../components/ProgressBar";
 import { LessonBadge } from "../components/badges";
-import { LEVEL_NAMES, lessonLabel } from "../course/labels";
+import { LEVEL_NAMES, lessonLabel, levelsIntro } from "../course/labels";
 import { cx } from "../lib/cx";
 import { useBelow } from "../lib/media";
+import { useMount } from "../mount/context";
+import { Link } from "../mount/links";
 import { pageIndex, type PageEntry } from "../pages/fetch";
 import { usePagePanel } from "../pages/PagePanel";
 import { Pip } from "../pip/Pip";
+import { JourneyStage } from "../scene/JourneyStage";
+import { stationForKey, useJourneyPath } from "../scene/path";
+import { useDeckHost } from "../scene/workshop/store";
 import { PageTitle } from "../shell/PageTitle";
-import { EYEBROW, WIDE } from "./layout";
+import { EYEBROW, ROOM_WIDE, WIDE } from "./layout";
 import { OpenLessonButton } from "./OpenLessonButton";
 import { pathOf, useCourseSnapshot } from "./lesson";
-import { journeyPlace, levelOf, nodeState, type JourneyPlace } from "./place";
+import {
+  journeyPlace,
+  levelOf,
+  nodeState,
+  splitLabs,
+  type JourneyPlace,
+} from "./place";
 
 type ElectiveList =
   | { state: "closed" | "loading" | "failed" }
@@ -29,6 +51,8 @@ type ElectiveList =
  * No marks and nothing saved: an Elective is extra reading.
  */
 function Electives({ level }: { level: LevelId }) {
+  // Over the workshop room its buttons keep a 44 px target.
+  const tall = useRoom() ? "min-h-11" : "min-h-8";
   const [list, setList] = useState<ElectiveList>({ state: "closed" });
   const { open } = usePagePanel();
   const load = useCallback(() => {
@@ -59,7 +83,7 @@ function Electives({ level }: { level: LevelId }) {
       {list.state === "failed" && (
         <p className="flex flex-wrap items-center gap-2">
           <span>The Electives did not load.</span>
-          <Button size="sm" onClick={load}>
+          <Button size="sm" className={tall} onClick={load}>
             Retry
           </Button>
         </p>
@@ -75,7 +99,10 @@ function Electives({ level }: { level: LevelId }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-auto! min-h-8 py-1 text-left whitespace-normal! break-words"
+                  className={cx(
+                    "h-auto! py-1 text-left whitespace-normal! break-words",
+                    tall,
+                  )}
                   aria-haspopup="dialog"
                   onClick={() => {
                     open(page.path);
@@ -105,8 +132,7 @@ const FOOTER_PLACE = [
   "md:col-start-3 max-md:order-6",
 ];
 
-const INTRO =
-  "Three levels. Each lesson ends with a check you can also run yourself.";
+const INTRO_END = "Each lesson ends with a check you can also run yourself.";
 
 /**
  * The Learning journey: three Level cards that select a Level, its Lessons on
@@ -114,28 +140,49 @@ const INTRO =
  * ahead. Below the sm breakpoint Pip sits above the band, which keeps the
  * full width. Until the snapshot has its course, only the heading shows.
  * Browsing here never moves the Learner's place: a node goes to the
- * Lesson's preview, and only the band's Start sends lesson.open.
+ * Lesson's preview, and only the band's Start sends lesson.open. With the
+ * Scene on, every word sits on a surface over the workshop room, the page's
+ * gaps let taps through to the room, and Pip's toolbar comes last.
  */
 export function Journey() {
   const snapshot = useCourseSnapshot();
+  const room = useRoom();
   if (!snapshot) {
     return (
-      <main className={WIDE}>
-        <JourneyHeader />
+      <main className={room ? ROOM_WIDE : WIDE}>
+        <JourneyHeader levels={null} />
       </main>
     );
   }
   return <Course snapshot={snapshot} />;
 }
 
-function JourneyHeader() {
+/** The Scene is on: the Journey reads over the workshop room. */
+function useRoom(): boolean {
+  return useMount().scene !== null;
+}
+
+function JourneyHeader({
+  levels,
+}: {
+  levels: Snapshot["course"]["levels"] | null;
+}) {
+  const room = useRoom();
   return (
-    <header className="grid gap-2">
+    <header
+      className={cx(
+        "grid gap-2",
+        room &&
+          "rounded-lg border border-line bg-surface px-5.5 py-5 shadow-sm",
+      )}
+    >
       <PageTitle
         title="Learning journey"
         className="text-3xl max-sm:text-2xl"
       />
-      <p className="text-muted">{INTRO}</p>
+      <p className="text-muted">
+        {levels ? `${levelsIntro(levels)} ${INTRO_END}` : INTRO_END}
+      </p>
     </header>
   );
 }
@@ -180,10 +227,60 @@ function Course({ snapshot }: { snapshot: Snapshot }) {
     tabs.current[to]?.focus();
   };
 
+  const onPath = useOnPath(level?.lessons);
+  const room = useRoom();
+  const host = useDeckHost("inline");
+  const links = useRef(new Map<LessonId, HTMLAnchorElement>());
+  const link = useCallback(
+    (lesson: LessonId) => links.current.get(lesson) ?? null,
+    [],
+  );
+
+  // Left and Right move Pip with no control focused too: a mouse user, or a
+  // keyboard user who has not tabbed in yet, presses them on the page
+  // itself. They move focus to the Station's link, whose focus moves Pip,
+  // as the links' own arrows do; Up and Down keep scrolling the page.
+  const path = useJourneyPath();
+  const home = level ? stageHome(splitLabs(level.lessons).core, current) : null;
+  useEffect(() => {
+    if (!onPath || !level) return;
+    const ids = splitLabs(level.lessons).core.map((l) => l.id);
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        !noControlFocused(document.activeElement)
+      )
+        return;
+      const to = stationForKey(ids, path.at() ?? home, event.key);
+      if (to === null) return;
+      event.preventDefault();
+      link(to)?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [onPath, level, path, home, link]);
+
   if (!level) return null;
+  // The path is the Level's core Lessons; its labs sit beside it.
+  const { core, labs } = splitLabs(level.lessons);
+  const stations = core.map((l) => l.id);
+  // A course with optional labs names its extras in the Level panel below,
+  // so the card's Electives disclosure, the extra reading of a course that
+  // has no labs, stays out of its way: one name for the Learner.
+  const hasLabs = levels.some((l) => l.lessons.some((s) => s.optional));
   return (
-    <main className={WIDE}>
-      <JourneyHeader />
+    <main
+      className={room ? ROOM_WIDE : WIDE}
+      {...(room ? { "data-room": "" } : {})}
+    >
+      <JourneyHeader levels={levels} />
 
       {/* The tabs sit in one row and their footers in the next; stacked,
           each footer follows its own card. The tablist holds only the tabs,
@@ -196,8 +293,14 @@ function Course({ snapshot }: { snapshot: Snapshot }) {
           className="contents"
         >
           {levels.map((l, i) => {
-            const done = l.lessons.filter((s) => s.complete).length;
+            const path = splitLabs(l.lessons).core;
+            const done = path.filter((s) => s.complete).length;
             const name = LEVEL_NAMES[l.id];
+            // A Level with no core Lesson, which a course of part of the
+            // lineup can hold, has nothing to report: no count, no bar and
+            // no Complete, which the engine withholds from it too. Its tab
+            // carries its name, and its labs sit in the panel.
+            const counted = path.length > 0;
             return (
               <button
                 key={l.id}
@@ -229,37 +332,52 @@ function Course({ snapshot }: { snapshot: Snapshot }) {
               >
                 <span className="flex items-center gap-2.5">
                   <b className="text-lg">{name}</b>
-                  {l.complete && (
-                    <span className="flex items-center gap-1 text-sm text-accent-text">
-                      <Icon name="check" size="sm" />
-                      Complete
-                    </span>
+                  {counted && (
+                    <>
+                      {l.complete && (
+                        <span className="flex items-center gap-1 text-sm text-accent-text">
+                          <Icon name="check" size="sm" />
+                          Complete
+                        </span>
+                      )}
+                      <span className="ml-auto text-sm text-muted">{`${String(done)} of ${String(path.length)}`}</span>
+                    </>
                   )}
-                  <span className="ml-auto text-sm text-muted">{`${String(done)} of ${String(l.lessons.length)}`}</span>
                 </span>
                 {/* The words above already say how far: the tab's name stays theirs. */}
-                <span aria-hidden="true" className="grid">
-                  <ProgressBar
-                    value={done}
-                    max={l.lessons.length}
-                    label={`${name} progress`}
-                  />
-                </span>
+                {counted && (
+                  <span aria-hidden="true" className="grid">
+                    <ProgressBar
+                      value={done}
+                      max={path.length}
+                      label={`${name} progress`}
+                    />
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
-        {/* The card's footer, outside the tab, holds the Level's Electives. */}
-        {levels.map((l, i) => (
-          <div
-            key={l.id}
-            data-level-footer=""
-            className={cx("empty:hidden md:row-start-2", FOOTER_PLACE[i])}
-          >
-            <Electives level={l.id} />
-          </div>
-        ))}
+        {/* The card's footer, outside the tab, holds the Level's Electives,
+            in a course whose extras are pages to read rather than labs. */}
+        {!hasLabs &&
+          levels.map((l, i) => (
+            <div
+              key={l.id}
+              data-level-footer=""
+              className={cx(
+                "empty:hidden md:row-start-2",
+                FOOTER_PLACE[i],
+                room &&
+                  "rounded-lg border border-line bg-surface px-4 shadow-sm [&_summary]:min-h-11",
+              )}
+            >
+              <Electives level={l.id} />
+            </div>
+          ))}
       </div>
+
+      {onPath && <JourneyStage lessons={stations} home={home} link={link} />}
 
       <section
         id="level-panel"
@@ -278,15 +396,94 @@ function Course({ snapshot }: { snapshot: Snapshot }) {
             "max-lg:gap-3 max-lg:before:inset-y-4 max-lg:before:left-4 max-lg:before:w-0.5",
           )}
         >
-          {level.lessons.map((lesson) => (
-            <Node key={lesson.id} lesson={lesson} current={current} />
+          {core.map((lesson) => (
+            <Node
+              key={lesson.id}
+              lesson={lesson}
+              current={current}
+              station={
+                onPath
+                  ? {
+                      register: (el) => {
+                        if (el) links.current.set(lesson.id, el);
+                        else links.current.delete(lesson.id);
+                      },
+                      stations,
+                      link,
+                    }
+                  : null
+              }
+            />
           ))}
         </ol>
+        {labs.length > 0 && <Labs labs={labs} current={current} />}
       </section>
 
-      <NextBand snapshot={snapshot} place={place} />
+      <NextBand snapshot={snapshot} place={place} room={room} />
+      {room && <div ref={host} data-workshop-deck="" />}
     </main>
   );
+}
+
+/**
+ * Whether the selected Level's Lessons are a path through the Scene here
+ * (09 9.3): the mount turns the Scene on, its renderer draws, and the Level
+ * has a core Lesson. Every Level's cards are at its own place in the
+ * workshop (the noticeboard, the kit organizer, the release desk), so each
+ * tab's stage frames its own place, as the course's Levels give them.
+ */
+function useOnPath(lessons: readonly LessonSummary[] | undefined): boolean {
+  const scene = useMount().scene !== null;
+  const path = useJourneyPath();
+  const ready = useSyncExternalStore(path.subscribe, path.ready, () => false);
+  return (
+    scene &&
+    ready &&
+    lessons !== undefined &&
+    splitLabs(lessons).core.length > 0
+  );
+}
+
+/**
+ * Where Pip stands on a Level's stage when the Journey names none of its
+ * Lessons: the Learner's place when it is in the Level, else the Level's
+ * first core Lesson not complete, else its first.
+ */
+function stageHome(
+  core: readonly LessonSummary[],
+  current: LessonSummary | null,
+): LessonId | null {
+  const at =
+    core.find((l) => l.id === current?.id) ??
+    core.find((l) => !l.complete) ??
+    core[0];
+  return at?.id ?? null;
+}
+
+/**
+ * Whether a key goes to no control: focus is on the page itself, as on a
+ * fresh load; on the screen's heading, where the shell puts it after a
+ * route change; or in the Journey's stage but not on its one control.
+ */
+function noControlFocused(el: Element | null): boolean {
+  if (
+    el === null ||
+    el === document.body ||
+    el === document.documentElement ||
+    el.matches("[data-page-title]")
+  )
+    return true;
+  return (
+    el.closest("[data-journey-stage]") !== null &&
+    !el.matches("a, button, input, select, textarea, [contenteditable]")
+  );
+}
+
+/** A Lesson link's part in the Journey's path: its Station, and the keys that move Pip along. */
+interface NodeStation {
+  register: (el: HTMLAnchorElement | null) => void;
+  stations: readonly LessonId[];
+  link: (lesson: LessonId) => HTMLAnchorElement | null;
 }
 
 const NODE_STATE = {
@@ -300,20 +497,52 @@ const NODE_STATE = {
 function Node({
   lesson,
   current,
+  station,
 }: {
   lesson: LessonSummary;
   current: LessonSummary | null;
+  /** On the Scene's path: focus moves Pip to its Station, and the arrow keys move along. */
+  station: NodeStation | null;
 }) {
   const state = nodeState(lesson, current);
-  const label = lessonLabel(lesson.number, lesson.capstone);
+  const path = useJourneyPath();
+  const label = lessonLabel(lesson.number, lesson.capstone, lesson.optional);
   return (
     <li className="relative grid gap-1.5 text-sm max-lg:grid-cols-[auto_minmax(0,1fr)] max-lg:items-center max-lg:gap-3.5 lg:content-start lg:justify-items-center lg:px-1.5 lg:text-center">
       <Link
         to={`/lesson/${lesson.id}`}
         aria-label={`${label}: ${lesson.title}, ${state}`}
         data-state={state}
+        {...(station === null
+          ? {}
+          : {
+              ref: station.register,
+              onFocus: () => {
+                path.setAt(lesson.id);
+              },
+              onKeyDown: (event: KeyboardEvent<HTMLAnchorElement>) => {
+                // An arrow with a modifier held is the browser's: Alt+Left
+                // and Cmd+Left are Back.
+                if (
+                  event.altKey ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey
+                )
+                  return;
+                const to = stationForKey(
+                  station.stations,
+                  lesson.id,
+                  event.key,
+                );
+                if (to === null) return;
+                event.preventDefault();
+                station.link(to)?.focus();
+              },
+            })}
         className={cx(
-          "grid size-8.5 place-items-center rounded-full border-2 no-underline",
+          // A 44 px target round the node, which draws smaller.
+          "relative grid size-8.5 place-items-center rounded-full border-2 no-underline after:absolute after:-inset-1.5",
           "transition-[translate,scale,border-color] duration-(--duration-fast) ease-out hover:scale-(--hover-scale)",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
           // In a contrast theme the current node keeps a fill, in the
@@ -350,25 +579,68 @@ function Node({
   );
 }
 
+/**
+ * A Level's optional Lessons (labs), after its path and off it: no track
+ * joins them and none is a Station, so the path never leads to one.
+ */
+function Labs({
+  labs,
+  current,
+}: {
+  labs: readonly LessonSummary[];
+  current: LessonSummary | null;
+}) {
+  return (
+    <section
+      aria-labelledby="level-labs"
+      data-labs=""
+      className="mt-5 grid gap-3 border-t border-line pt-4"
+    >
+      <div className="grid gap-0.5">
+        <h2 id="level-labs" className="text-base">
+          Optional labs
+        </h2>
+        <p className="text-sm text-muted">
+          Extra practice. The level is complete without them.
+        </p>
+      </div>
+      <ul className="flex flex-wrap gap-x-6 gap-y-3 max-lg:flex-col">
+        {labs.map((lesson) => (
+          <Node
+            key={lesson.id}
+            lesson={lesson}
+            current={current}
+            station={null}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** The one Next band: the Learner's place, or the word that none is left. */
 function NextBand({
   snapshot,
   place,
+  room,
 }: {
   snapshot: Snapshot;
   place: JourneyPlace;
+  /** Over the workshop room: its button keeps a 44 px target. */
+  room: boolean;
 }) {
+  const tall = room ? "min-h-11" : undefined;
   const { current, label } = place;
   return (
     <div className="flex items-center gap-3.5 max-sm:flex-col max-sm:items-start max-sm:gap-2">
       <Pip size="beside" />
-      <div className="flex min-w-0 flex-1 items-center max-sm:self-stretch justify-between gap-4 rounded-lg border border-accent-edge bg-linear-100 from-accent-soft to-surface to-55% px-5.5 py-4.5 shadow-sm max-sm:flex-col max-sm:items-stretch">
+      <div className="flex min-w-0 flex-1 items-center max-sm:self-stretch justify-between gap-4 rounded-lg border border-accent-edge bg-surface bg-linear-100 from-accent-soft to-surface to-55% px-5.5 py-4.5 shadow-sm max-sm:flex-col max-sm:items-stretch">
         {current && label ? (
           <>
             <div className="grid gap-0.5">
               <span className={EYEBROW}>Next</span>
               <b className="text-lg">
-                {`${LEVEL_NAMES[levelOf(snapshot, current)]}, ${lessonLabel(current.number, current.capstone)}: `}
+                {`${LEVEL_NAMES[levelOf(snapshot, current)]}, ${lessonLabel(current.number, current.capstone, current.optional)}: `}
                 <InlineText text={current.title} />
               </b>
             </div>
@@ -377,11 +649,16 @@ function NextBand({
                 to={pathOf(snapshot.lesson)}
                 variant="primary"
                 iconEnd="arrow"
+                className={tall}
               >
                 {label}
               </ButtonLink>
             ) : (
-              <OpenLessonButton variant="primary" id={current.id}>
+              <OpenLessonButton
+                variant="primary"
+                id={current.id}
+                className={tall}
+              >
                 {label}
               </OpenLessonButton>
             )}
@@ -389,7 +666,12 @@ function NextBand({
         ) : (
           <>
             <b className="text-lg">Every lesson is complete</b>
-            <ButtonLink to="/progress" variant="primary" iconEnd="arrow">
+            <ButtonLink
+              to="/progress"
+              variant="primary"
+              iconEnd="arrow"
+              className={tall}
+            >
               See your progress
             </ButtonLink>
           </>

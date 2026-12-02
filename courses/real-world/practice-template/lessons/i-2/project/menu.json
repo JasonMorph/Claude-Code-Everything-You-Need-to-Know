@@ -1,0 +1,146 @@
+{
+  "updated": "2026-11-02",
+  "items": [
+    {
+      "id": "juniper-sourdough",
+      "name": "Juniper sourdough",
+      "section": "Bread",
+      "price": 520,
+      "description": "800 g. Wheat flour, water and salt.",
+      "allergens": [
+        "gluten (wheat)"
+      ],
+      "keepsDays": 3
+    },
+    {
+      "id": "seeded-rye",
+      "name": "Seeded rye",
+      "section": "Bread",
+      "price": 480,
+      "description": "600 g. Rye and wheat flour with sunflower, pumpkin and sesame seeds.",
+      "allergens": [
+        "gluten (rye, wheat)",
+        "sesame"
+      ],
+      "keepsDays": 4
+    },
+    {
+      "id": "white-farmhouse",
+      "name": "White farmhouse loaf",
+      "section": "Bread",
+      "price": 380,
+      "description": "A soft white loaf made with milk and butter.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk"
+      ],
+      "keepsDays": 2
+    },
+    {
+      "id": "pumpkin-loaf",
+      "name": "Pumpkin loaf",
+      "section": "Bread",
+      "price": 450,
+      "description": "Roast pumpkin, warm spices and a seed crust.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs"
+      ],
+      "keepsDays": 3
+    },
+    {
+      "id": "butter-croissant",
+      "name": "Butter croissant",
+      "section": "Pastries",
+      "price": 220,
+      "description": "All-butter croissant with an egg wash.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs"
+      ],
+      "keepsDays": 1
+    },
+    {
+      "id": "pain-au-chocolat",
+      "name": "Pain au chocolat",
+      "section": "Pastries",
+      "price": 250,
+      "description": "Croissant dough around dark chocolate.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs",
+        "soya"
+      ],
+      "keepsDays": 1
+    },
+    {
+      "id": "morning-bun",
+      "name": "Morning bun",
+      "section": "Pastries",
+      "price": 280,
+      "description": "Croissant dough rolled in orange sugar, with almond crumble on top.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs",
+        "tree nuts (almonds)"
+      ],
+      "keepsDays": 1
+    },
+    {
+      "id": "cardamom-knot",
+      "name": "Cardamom knot",
+      "section": "Pastries",
+      "price": 290,
+      "description": "Enriched dough tied with cardamom sugar.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs"
+      ],
+      "keepsDays": 1
+    },
+    {
+      "id": "praline-twist",
+      "name": "Praline twist",
+      "section": "Pastries",
+      "price": 300,
+      "description": "Croissant dough twisted with almond praline.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs",
+        "tree nuts (almonds)"
+      ],
+      "keepsDays": 1
+    },
+    {
+      "id": "lemon-drizzle",
+      "name": "Lemon drizzle slice",
+      "section": "Cakes and biscuits",
+      "price": 260,
+      "description": "Lemon sponge soaked in lemon syrup.",
+      "allergens": [
+        "gluten (wheat)",
+        "milk",
+        "eggs"
+      ],
+      "keepsDays": 3
+    },
+    {
+      "id": "ginger-oat-biscuit",
+      "name": "Ginger oat biscuit",
+      "section": "Cakes and biscuits",
+      "price": 180,
+      "description": "A chewy oat biscuit with stem ginger.",
+      "allergens": [
+        "gluten (oats, wheat)",
+        "milk"
+      ],
+      "keepsDays": 7
+    }
+  ]
+}

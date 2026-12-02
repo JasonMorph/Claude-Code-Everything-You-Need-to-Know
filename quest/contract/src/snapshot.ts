@@ -39,21 +39,24 @@ export interface Snapshot {
 export interface CourseView {
   /** The Levels in course order. */
   levels: LevelView[];
-  /** The next Lesson the Learner can finish, or null when none is left. */
+  /**
+   * The next Lesson the Learner can finish, or null when none is left: a
+   * core Lesson while one is left, then an optional one.
+   */
   next: LessonId | null;
 }
 
 export interface LevelView {
   id: LevelId;
-  /** Every Lesson of the Level, its capstone too, is complete. */
+  /** Every core Lesson of the Level, its capstone too, is complete: optional ones never count, and a Level of labs alone is never complete. */
   complete: boolean;
-  /** Its Lessons in course order, the capstone last. */
+  /** Its Lessons in course order: the core ones, the capstone last of them, and its optional ones. */
   lessons: LessonSummary[];
 }
 
 export interface LessonSummary {
   id: LessonId;
-  /** Its number within its Level, from 1. */
+  /** Its number within its Level, from 1: among the core Lessons, or, for an optional one, among the optional ones. */
   number: number;
   /** The Lesson's title. */
   title: string;
@@ -65,6 +68,8 @@ export interface LessonSummary {
   page: string;
   /** The Level's capstone. */
   capstone: boolean;
+  /** An optional Lesson (a lab): beside the Level's core path, outside its completion. */
+  optional: boolean;
   /** Completed once: a replay keeps it complete and keeps its Badge. */
   complete: boolean;
   /** Its Badge's name, or null for a Lesson with none. */
@@ -265,7 +270,14 @@ export interface StepView {
   authoredTier: HelpTier;
   /** Where its work happens, or null where it names nowhere. */
   where: {
-    kind: "terminal" | "claude" | "claude-2" | "shell" | "editor" | "browser";
+    kind:
+      | "terminal"
+      | "claude"
+      | "claude-2"
+      | "shell"
+      | "editor"
+      | "browser"
+      | "preview";
     /** The terminal's number where the page numbers them, else null. */
     terminal: number | null;
     /** The folder it runs in, where the Lesson has a Work folder; else null. */
@@ -398,11 +410,21 @@ export interface BeatView {
   slowWait: boolean;
   /** The file has not changed since the step opened. */
   stale: boolean;
+  /** Seam S6: a host judges the beat: nothing runs or is watched, and no Check again acts. */
+  judged?: true;
+  /** Seam S6: a host-judged beat's note under its passed lines, such as a missed bonus point's hint. */
+  note?: string;
 }
 
 /** A hint rung shown: a question, the Check's message, the page's words, or the exact command. */
 export type HintView =
   | { kind: "ask" | "check" | "quote"; text: string }
+  | {
+      /** Seam S6: a host-judged beat's choice of prompts, after Not yets in a row. */
+      kind: "choice";
+      legend: string;
+      options: { text: string; kind: "right" | "wrong"; because: string }[];
+    }
   | {
       kind: "exact";
       commands: {
@@ -419,8 +441,8 @@ export interface HintsView {
   shown: HintView[];
   /** Another hint can open now. */
   available: boolean;
-  /** At Challenge before a first try: the try it waits for. */
-  unavailable: "run-check" | "pick-answer" | null;
+  /** At Challenge before a first try: the try it waits for (`first-try` on a host-judged beat, seam S6). */
+  unavailable: "run-check" | "pick-answer" | "first-try" | null;
   /** The question before the exact command is up. */
   confirmExact: boolean;
 }

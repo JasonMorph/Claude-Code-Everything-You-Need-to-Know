@@ -585,6 +585,10 @@ test("every probe has a Check line, worded for its arguments (ticket 265)", () =
   const line = (name, ...args) => watchLine({ kind: "probe", name, args });
   assert.equal(line("merged", "a"), "a is merged into your branch");
   assert.equal(
+    line("worktree-session", "gift-boxes"),
+    "a Claude Code session runs in .claude/worktrees/gift-boxes",
+  );
+  assert.equal(
     line("removed", "a.yml", "b.yml", "c.yml"),
     "a.yml, b.yml and c.yml are deleted, and the deletion is pushed",
   );

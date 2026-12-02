@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useParams } from "react-router";
 import type { FolderNeed, OverviewNote, StairStep } from "@quest/contract";
 import { Button } from "../components/Button";
 import { CODE, InlineText } from "../components/InlineText";
@@ -6,14 +7,25 @@ import { Says } from "../components/Says";
 import { Tier } from "../components/Tier";
 import { LessonBadge } from "../components/badges";
 import { lessonEyebrow } from "../course/labels";
-import { useActionProps } from "../live/useAction";
+import { cx } from "../lib/cx";
+import { useActionProps, type ActionProps } from "../live/useAction";
+import { useLessonAccess, useSlots } from "../mount/context";
+import { Link } from "../mount/links";
 import { ReadLesson } from "../pages/ReadLesson";
 import { PageTitle } from "../shell/PageTitle";
 import { CheckLooksFor } from "./CheckLooksFor";
 import { FolderQuestion } from "./FolderQuestion";
 import { problemText, workFolderLabel } from "./folderWords";
 import { LessonGate } from "./LessonGate";
-import { COLUMN, EYEBROW } from "./layout";
+import { usePipStandsDown } from "../scene/context";
+import { useDeckHost } from "../scene/workshop/store";
+import { COLUMN, EYEBROW, QUIET_LINK, SURFACE } from "./layout";
+import {
+  PANEL_FOOT,
+  PANEL_PADDING,
+  PanelMain,
+  useOverScene,
+} from "./OverScene";
 import {
   summaryOf,
   useActiveLesson,
@@ -67,21 +79,38 @@ function noteText(note: OverviewNote): string | null {
   }
 }
 
+/** Pip's line on an overview over the Scene, whose panel lists every `can` line. */
+const SCENE_LINE = "Ready when you are.";
+
 /**
  * A Lesson's overview: Pip with one line, the title, what the Lesson
  * teaches (quoted), its time and Badge, the help by part, and how to start.
- * Every word about Claude Code here is the snapshot's.
+ * Every word about Claude Code here is the snapshot's. A Lesson the mount
+ * keeps closed shows the mount's offer: in place of the start buttons behind
+ * a paywall, or above them, inert, while it needs a connection. Over the
+ * Scene it is a panel beside the room, with a way back to the journey and
+ * the Lesson's why as the request it answers, above what it teaches.
  */
 export function LessonOverview() {
   const active = useActiveLesson("overview");
-  const start = useActionProps("lesson.start", {
-    type: "lesson.start",
-    help: "planned",
-  });
-  const startLess = useActionProps("lesson.start.less", {
-    type: "lesson.start",
-    help: "less",
-  });
+  const access = useLessonAccess(useParams().lessonId ?? "");
+  const { lessonAccess, lessonOverviewDone: Done } = useSlots();
+  const Offer = lessonAccess?.Offer;
+  const inert = access === "needs-connection";
+  const start = useInert(
+    useActionProps("lesson.start", {
+      type: "lesson.start",
+      help: "planned",
+    }),
+    inert,
+  );
+  const startLess = useInert(
+    useActionProps("lesson.start.less", {
+      type: "lesson.start",
+      help: "less",
+    }),
+    inert,
+  );
   // Start over unmounts with the confirm that had focus: once the restart
   // lands, focus moves to Start.
   const actions = useRef<HTMLDivElement>(null);
@@ -102,6 +131,11 @@ export function LessonOverview() {
     wasAsked.current = asked;
   }, [asked, startable]);
   const learner = useCourseSnapshot()?.learner;
+  const over = useOverScene();
+  // Over the Scene, once the 3D Pip stands in the room, his line rides
+  // over his head there, not in the panel.
+  const inRoom = usePipStandsDown();
+  const host = useDeckHost("pip", SCENE_LINE);
   // The open-first offer leaves once its prerequisite passes: focus it had
   // moves to Start.
   const first = active?.lesson.start?.first ?? null;
@@ -117,6 +151,8 @@ export function LessonOverview() {
   }, [first]);
   if (!active) return <LessonGate />;
   const { lesson, summary } = active;
+  // A finished Lesson not mid-replay: Start plays it again, Badge kept.
+  const done = summary?.complete === true && !lesson.resumable;
   const practiceCopy = learner?.practiceCopy ?? "";
   const savedFolder = savedFolderOf(summary?.folder, learner?.workFolders);
   const intro = lesson.intro;
@@ -132,32 +168,101 @@ export function LessonOverview() {
     return [{ text, offer, key: `${String(at)} ${note.kind}` }];
   });
 
+  const why = intro?.why ? (
+    <p
+      className={cx(
+        "max-w-measure",
+        over
+          ? "rounded-lg border-l-4 border-accent bg-surface-2 px-4 py-3.5"
+          : "text-muted",
+      )}
+      data-overview-why=""
+    >
+      Why: <InlineText text={intro.why} />
+    </p>
+  ) : null;
+
+  const foot = (
+    <div
+      ref={actions}
+      className={cx("flex flex-wrap items-center gap-2.5", over && PANEL_FOOT)}
+    >
+      {Offer && access === "keep-going" && (
+        <Offer lesson={lesson.id} offer={access} />
+      )}
+      {/* No start while the folder question waits for its answer. */}
+      {access !== "keep-going" && lesson.start?.planned && (
+        <Button
+          variant="primary"
+          size="lg"
+          iconEnd="arrow"
+          data-start=""
+          {...start}
+        >
+          {lesson.resumable ? "Resume" : done ? "Practise again" : "Start"}
+        </Button>
+      )}
+      {access !== "keep-going" && lesson.start?.less && (
+        <Button size="lg" {...startLess}>
+          Start with less help
+        </Button>
+      )}
+      {access !== "keep-going" && lesson.resumable && (
+        <StartOver lesson={lesson.id} inert={inert} />
+      )}
+      <span className="grow" />
+      <ReadLesson />
+    </div>
+  );
+
   return (
-    <main className={COLUMN}>
-      {/* Pip's one line: the `can` line the Lesson builds to, quoted. */}
-      <Says>
-        {intro?.payoff ? (
-          <InlineText text={intro.payoff} />
-        ) : (
-          "Ready when you are."
-        )}
-      </Says>
-      <header className="grid gap-2">
+    <PanelMain
+      column={COLUMN}
+      frame={SURFACE}
+      panel={PANEL_PADDING}
+      foot={foot}
+    >
+      {over && (
+        <Link to="/journey" className={cx(QUIET_LINK, "justify-self-start")}>
+          Back to the learning journey
+        </Link>
+      )}
+      {/* Pip's one line: without the Scene, the `can` line the Lesson
+          builds to, quoted; over it, which lists every can line beside
+          him, an invitation instead, in the room once he stands there. */}
+      {over && inRoom ? (
+        // Its parts are fixed over the room: it takes no row of the panel.
+        <div ref={host} data-workshop-deck="" className="contents" />
+      ) : (
+        <Says>
+          {over || !intro?.payoff ? (
+            SCENE_LINE
+          ) : (
+            <InlineText text={intro.payoff} />
+          )}
+        </Says>
+      )}
+      {/* A width container, which the time and Stamp's row reads (cramped). */}
+      <header className="@container grid gap-2">
         <span className={EYEBROW}>
           {lessonEyebrow(
             lesson.level,
             summary?.number ?? null,
             lesson.capstone,
+            summary?.optional ?? false,
           )}
         </span>
         <PageTitle title={lesson.title} className="text-3xl max-sm:text-2xl">
           <InlineText text={lesson.title} />
         </PageTitle>
         {summary && (
-          <p className="flex items-center gap-3 text-sm text-muted">
+          <p className="flex items-center gap-3 text-sm text-muted cramped:flex-wrap">
             {/* The time estimate and the page's Stamp, quoted word for word
                 and joined as the page's own line joins them; the pair wraps
-                beside the Badge on a narrow screen. */}
+                beside the Badge on a narrow screen, and in a cramped header
+                (a phone's with large text) the Badge goes under it, since
+                its longest word and the Badge side by side can be wider
+                than the panel. */}
             <span className="min-w-0">
               <span>{summary.minutes}</span>
               {summary.stamp ? (
@@ -177,6 +282,8 @@ export function LessonOverview() {
         )}
       </header>
 
+      {over && why}
+
       {intro && intro.can.length > 0 && (
         <section aria-label="What you will do" className="grid gap-2">
           <h2 className="text-sm text-muted">After this lesson you can</h2>
@@ -190,11 +297,7 @@ export function LessonOverview() {
         </section>
       )}
 
-      {intro?.why && (
-        <p className="max-w-measure text-muted" data-overview-why="">
-          Why: <InlineText text={intro.why} />
-        </p>
-      )}
+      {!over && why}
 
       <section aria-label="Help by part" className="grid gap-2">
         <h2 className="text-sm text-muted">Help by part of the lesson</h2>
@@ -284,30 +387,27 @@ export function LessonOverview() {
         </section>
       )}
 
-      <div ref={actions} className="flex flex-wrap items-center gap-2.5">
-        {/* No start while the folder question waits for its answer. */}
-        {lesson.start?.planned && (
-          <Button
-            variant="primary"
-            size="lg"
-            iconEnd="arrow"
-            data-start=""
-            {...start}
-          >
-            {lesson.resumable ? "Resume" : "Start"}
-          </Button>
-        )}
-        {lesson.start?.less && (
-          <Button size="lg" {...startLess}>
-            Start with less help
-          </Button>
-        )}
-        {lesson.resumable && <StartOver lesson={lesson.id} />}
-        <span className="grow" />
-        <ReadLesson />
-      </div>
-    </main>
+      {Offer && access === "needs-connection" && (
+        <Offer lesson={lesson.id} offer={access} />
+      )}
+
+      {done && (
+        <section aria-label="You finished this lesson" className="grid gap-2">
+          <p className="text-muted">{DONE_LINE}</p>
+          {Done && <Done lesson={lesson.id} />}
+        </section>
+      )}
+    </PanelMain>
   );
+}
+
+const DONE_LINE =
+  "You finished this lesson. Practise it again any time: your Badge stays.";
+
+/** A start button's props, aria-disabled and doing nothing while `inert`. */
+function useInert(props: ActionProps, inert: boolean): ActionProps {
+  if (!inert) return props;
+  return { ...props, "aria-disabled": true, onClick: () => undefined };
 }
 
 /** The Work folder saved for this Lesson, or null where none is. */
@@ -355,7 +455,7 @@ function OpenFirst({
  * takes focus, and Escape says the same. The engine keeps the Badge and the
  * help used ("lesson.restart").
  */
-function StartOver({ lesson }: { lesson: string }) {
+function StartOver({ lesson, inert }: { lesson: string; inert: boolean }) {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLSpanElement>(null);
   const group = useRef<HTMLDivElement>(null);
@@ -395,8 +495,9 @@ function StartOver({ lesson }: { lesson: string }) {
         <Button
           variant="ghost"
           size="lg"
+          {...(inert ? { "aria-disabled": true } : {})}
           onClick={() => {
-            setAsking(true);
+            if (!inert) setAsking(true);
           }}
         >
           Start over

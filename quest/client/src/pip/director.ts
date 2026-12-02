@@ -4,6 +4,7 @@
 // as an argument, so the director never reads a clock; createPipDirector
 // injects one. It replaces the Terminal app's card mood.
 import type { EventEnvelope } from "@quest/contract";
+import type { PipScreen } from "./screen-name";
 import type {
   PipMode,
   PipModel,
@@ -77,24 +78,7 @@ export const OFFER_INTENSITY = 0.5;
  */
 export const RESULT_REACTION_MS = 1500;
 
-/**
- * The screen the browser shows, by the spec's view names (`levelup` is the
- * Step-down). The spec gives Level complete and course complete no view name;
- * the owner gave them their own (2026-10-26).
- */
-export type PipScreen =
-  | "welcome"
-  | "resume"
-  | "map"
-  | "intro"
-  | "step"
-  | "levelup"
-  | "complete"
-  | "next"
-  | "levelComplete"
-  | "courseComplete"
-  | "progress"
-  | "other";
+export type { PipScreen };
 
 // Level complete and course complete are full moments, so Pip is large there
 // as on Complete (the owner's decision, 2026-10-26).
@@ -108,6 +92,12 @@ const HERO_SCREENS: ReadonlySet<PipScreen> = new Set([
   "courseComplete",
 ]);
 const GREETING_SCREENS: ReadonlySet<PipScreen> = new Set(["welcome", "resume"]);
+/**
+ * Where a first completion's staged Reaction waits for its card's pin: the
+ * step it was earned on and the Lesson complete screen the pin plays on.
+ * Any other screen means the Learner left the moment, and it is dropped.
+ */
+const STAGED_SCREENS: ReadonlySet<PipScreen> = new Set(["step", "complete"]);
 /**
  * Where Pip sits beside the content and rests turned toward it: the Lesson
  * overview, the step, and the Learning journey and Progress, where he sits
@@ -185,6 +175,36 @@ export type DirectorInput =
   | { type: "connection"; lost: boolean }
   /** The Learner pointed, typed or scrolled. */
   | { type: "activity" }
+  /**
+   * The page learned, from its first snapshot, that the Learner has been
+   * here before: Pip dozes as an asleep start does, until the first
+   * activity, unless the Learner has stirred since the page loaded. A
+   * Greeting playing for the page load stops, and plays once he wakes.
+   */
+  | { type: "doze" }
+  /**
+   * The Learner said hello to Pip (a tap on him, or the Say hello button):
+   * activity that plays a Greeting.
+   */
+  | { type: "greet" }
+  /**
+   * Pip set off across the Scene, or arrived: activity, and while he travels
+   * he neither rests nor sleeps. Only an arrival ends a travel, so the
+   * renderer tells it through usePipTravel, which sends the arrival when the
+   * renderer unmounts too.
+   */
+  | { type: "travel"; moving: boolean }
+  /**
+   * Whether the Scene stages a Lesson's first completion (the warm
+   * workshop, D5, D10): it pins the Lesson's card once the Badge reveal of
+   * the milestone this tab won ends, then Pip celebrates. While it does,
+   * the Reaction a first completion earns waits for `pinned` instead of
+   * playing at once, so it plays on the Pip by the card; told the Scene no
+   * longer stages it (the still, a lost context), a waiting one plays now.
+   */
+  | { type: "sceneStages"; on: boolean }
+  /** The Scene pinned a Lesson's card: the Reaction its first completion earned plays. */
+  | { type: "pinned" }
   /** Where the page's gaze targets sit now, relative to Pip. */
   | {
       type: "gazeTargets";
@@ -221,7 +241,7 @@ interface Playing {
   eventType: EventEnvelope["type"] | null;
 }
 
-/** A Reaction waiting for a Celebration's floor to pass. */
+/** A Reaction waiting for a Celebration's floor to pass, or for Pip to walk into view. */
 interface Waiting {
   reaction: Reaction | BrowserReaction;
 }
@@ -269,8 +289,18 @@ export interface DirectorState {
   checking: boolean;
   /** The last event or input, for the 5-minute sleep. */
   lastActivityAt: number;
+  /** The page started with Pip asleep (DirectorStart.asleep, or a doze) and nothing has woken him yet. */
+  dozing: boolean;
+  /** The Learner has pointed, typed or scrolled since the page loaded. */
+  stirred: boolean;
+  /** Pip is travelling across the Scene. */
+  travelling: boolean;
   /** Greeting has played (or is waiting on the Celebration floor) this page load. */
   greeted: boolean;
+  /** The Scene stages a first completion: its Reaction waits for the card's pin. */
+  stages: boolean;
+  /** A first completion's Reaction waiting for its card's pin. */
+  staged: Reaction | null;
   playing: Playing | null;
   waiting: Waiting | null;
   /** Each kind's nod window: its first full play, and the strongest it earned since. */
@@ -287,6 +317,8 @@ export interface DirectorStart {
   screen?: PipScreen;
   reducedMotion?: boolean;
   hidden?: boolean;
+  /** A returning Learner's page: Pip starts asleep, and the first activity wakes him. */
+  asleep?: boolean;
 }
 
 /** The director's state at page load. */
@@ -304,7 +336,12 @@ export function initialDirectorState(
     connectionLost: false,
     checking: false,
     lastActivityAt: now,
+    dozing: start.asleep ?? false,
+    stirred: false,
+    travelling: false,
     greeted: false,
+    stages: false,
+    staged: null,
     playing: null,
     waiting: null,
     nodWindow: {},
@@ -314,9 +351,17 @@ export function initialDirectorState(
     pointer: null,
     help: initialHelpState,
   };
-  // A page that loads on Welcome or Resume greets at once.
+  // A page that loads on Welcome or Resume greets at once, or, starting
+  // with Pip asleep, once he wakes.
   return settle(state, now);
 }
+
+/** Activity: it holds off Sleep, and wakes Pip from an asleep start. */
+const active = (s: DirectorState, now: number): DirectorState => ({
+  ...s,
+  lastActivityAt: now,
+  dozing: false,
+});
 
 /**
  * Pip can't be seen: a Reaction now would play to no one, so it is dropped,
@@ -324,6 +369,20 @@ export function initialDirectorState(
  * still show, come through the snapshot (useMilestone in live/LiveProvider).
  */
 const unseen = (s: DirectorState) => s.hidden || s.offScreen;
+
+/**
+ * Pip is out of view but on his way into it: the Scene's Pip walking in
+ * from beyond the camera's frame. A Reaction offered now waits for him to
+ * come into view rather than being dropped, so the one a Lesson's Finish
+ * earns plays on the Pip who walks into Lesson complete; if he stops out
+ * of view, it is dropped as any unseen Reaction is.
+ */
+const comingIntoView = (s: DirectorState) =>
+  !s.hidden && s.offScreen && s.travelling;
+
+/** What rests Pip unless he is travelling: the lesson page open, Pip unseen, the connection lost. */
+const restsUnlessTravelling = (s: DirectorState) =>
+  s.pagePanelOpen || unseen(s) || s.connectionLost;
 
 const glanceReady = (s: DirectorState, now: number) =>
   s.lastGlanceAt === null || now - s.lastGlanceAt >= GLANCE_INTERVAL_MS;
@@ -371,13 +430,15 @@ function start(
  * The newest Reaction replaces the one playing, except that a Celebration
  * plays at least 1 s before anything but another Celebration replaces it.
  * What arrives during that second waits, newest only, and plays when the
- * second is up. A Reaction Pip can't be seen playing is dropped.
+ * second is up. A Reaction Pip can't be seen playing is dropped, unless
+ * he is walking into view, when it waits for him there.
  */
 function offer(
   s: DirectorState,
   reaction: Reaction | BrowserReaction,
   now: number,
 ): DirectorState {
+  if (comingIntoView(s)) return { ...s, waiting: { reaction } };
   if (unseen(s)) return s;
   if (reaction.kind !== "celebration" && floorHolds(s, now)) {
     return { ...s, waiting: { reaction } };
@@ -391,14 +452,21 @@ function offer(
  */
 function settle(s: DirectorState, now: number): DirectorState {
   let next = s;
-  // Like a new one, a waiting Reaction is dropped once Pip can't be seen.
-  if (next.waiting !== null && unseen(next)) next = { ...next, waiting: null };
-  if (next.waiting !== null && !floorHolds(next, now)) {
+  // Like a new one, a waiting Reaction is dropped once Pip can't be seen,
+  // and waits while he walks into view.
+  if (next.waiting !== null && unseen(next) && !comingIntoView(next))
+    next = { ...next, waiting: null };
+  if (next.waiting !== null && !unseen(next) && !floorHolds(next, now)) {
     const { reaction } = next.waiting;
     next = { ...next, waiting: null };
     next = offer(next, reaction, now);
   }
-  if (!next.greeted && GREETING_SCREENS.has(next.screen) && !unseen(next)) {
+  if (
+    !next.greeted &&
+    !next.dozing &&
+    GREETING_SCREENS.has(next.screen) &&
+    !unseen(next)
+  ) {
     next = {
       ...offer(next, greeting, now),
       greeted: true,
@@ -494,13 +562,21 @@ function applyEvents(
     ...s,
     checking,
     lastActivityAt: events.length > 0 ? now : s.lastActivityAt,
+    dozing: s.dozing && events.length === 0,
     looking: linesArrived
       ? { target: "lines", at: lines, since: now }
       : s.looking,
     help: helpEvents(s.help, events, now),
   };
   const reaction = reactionFor(events, { glanceReady: glanceReady(next, now) });
-  if (reaction !== null) next = offer(next, reaction, now);
+  const first = events.some(
+    (event) => event.type === "lesson.completed" && event.firstTime,
+  );
+  if (reaction !== null)
+    next =
+      s.stages && first
+        ? { ...next, staged: reaction }
+        : offer(next, reaction, now);
   return next;
 }
 
@@ -523,8 +599,11 @@ export function directorReduce(
         ...s,
         screen: input.screen,
         lastActivityAt: now,
+        // The same screen told again, as the stage tells it when it mounts, wakes no one.
+        dozing: s.dozing && same,
         looking: same ? s.looking : null,
         pointer: same ? s.pointer : null,
+        staged: STAGED_SCREENS.has(input.screen) ? s.staged : null,
       };
       break;
     }
@@ -551,7 +630,53 @@ export function directorReduce(
       next = { ...s, connectionLost: input.lost };
       break;
     case "activity":
-      next = { ...s, lastActivityAt: now };
+      next = { ...active(s, now), stirred: true };
+      break;
+    case "doze": {
+      if (s.stirred || s.dozing) {
+        next = s;
+        break;
+      }
+      // The Greeting he wakes to plays in full, not as a nod of this one.
+      const nodWindow = { ...s.nodWindow };
+      if (s.playing?.kind === "greeting") delete nodWindow.greeting;
+      next = {
+        ...s,
+        dozing: true,
+        greeted: false,
+        playing: s.playing?.kind === "greeting" ? null : s.playing,
+        nodWindow,
+      };
+      break;
+    }
+    case "greet": {
+      const awake = active(s, now);
+      // A greet plays a full Greeting at most once per nod window; within it, it only counts as activity.
+      const last = s.nodWindow.greeting;
+      if (last !== undefined && now - last.since < NOD_WINDOW_MS) {
+        next = awake;
+        break;
+      }
+      const offered = offer(
+        awake,
+        { ...greeting, eventId: `greeting.${String(now)}` },
+        now,
+      );
+      // It counts as the page load's Greeting, so Welcome does not greet again.
+      next = offered === awake ? awake : { ...offered, greeted: true };
+      break;
+    }
+    case "travel":
+      next = { ...active(s, now), travelling: input.moving };
+      break;
+    case "sceneStages":
+      next = { ...s, stages: input.on };
+      if (!input.on && s.staged !== null)
+        next = offer({ ...next, staged: null }, s.staged, now);
+      break;
+    case "pinned":
+      next =
+        s.staged === null ? s : offer({ ...s, staged: null }, s.staged, now);
       break;
     case "gazeTargets":
       next = { ...s, targets: input.targets };
@@ -565,8 +690,7 @@ export function directorReduce(
     case "pointer":
       // A moving mouse is the Learner, there: it keeps Pip from resting.
       next = {
-        ...s,
-        lastActivityAt: now,
+        ...active(s, now),
         pointer: {
           at: clampPoint(input.at),
           pull: Math.max(0, Math.min(1, input.pull)),
@@ -599,22 +723,18 @@ export function directorReduce(
 /**
  * Rest while Pip can't be seen or isn't needed; otherwise Thinking while a
  * Check runs; otherwise Sleep after 5 minutes with no event or input (owner,
- * 2026-10-29); otherwise Idle. Rest outranks Thinking, so reduced motion means
- * Rest and a reduced-motion Learner never sees Thinking (the owner's reading,
- * 2026-10-26), nor Sleep. Pip never falls asleep while a Check runs.
+ * 2026-10-29), or from an asleep start until the first; otherwise Idle. Rest
+ * outranks Thinking, so reduced motion means Rest and a reduced-motion
+ * Learner never sees Thinking (the owner's reading, 2026-10-26), nor Sleep.
+ * Pip never falls asleep while a Check runs, and while he travels he neither
+ * rests nor sleeps, but for reduced motion's Rest.
  */
 export function modeAt(s: DirectorState, now: number): PipMode {
-  if (
-    s.pagePanelOpen ||
-    s.hidden ||
-    s.offScreen ||
-    s.reducedMotion ||
-    s.connectionLost
-  ) {
-    return "rest";
-  }
+  if (s.reducedMotion) return "rest";
+  if (!s.travelling && restsUnlessTravelling(s)) return "rest";
   if (s.checking) return "thinking";
-  return now - s.lastActivityAt >= IDLE_SLEEP_MS ? "sleep" : "idle";
+  if (s.travelling) return "idle";
+  return s.dozing || now - s.lastActivityAt >= IDLE_SLEEP_MS ? "sleep" : "idle";
 }
 
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
@@ -645,8 +765,9 @@ interface Follow {
  * Where Pip follows the pointer now, or null when he doesn't: it moved in
  * the last 2 s, on a screen that follows it (on the Lesson overview and the
  * step only with some pull, near him and off the content), no Reaction is
- * playing, no Panel is open, and Pip is awake and seen (Rest covers reduced
- * motion, the lesson page open, the page hidden, Pip off-screen).
+ * playing, no Panel is open, and Pip is awake and seen. Rest covers reduced
+ * motion; the lesson page open, the page hidden, Pip off-screen and a lost
+ * connection stop it too while he travels, when they do not rest him.
  */
 function following(s: DirectorState, now: number): Follow | null {
   const pointer = s.pointer;
@@ -661,7 +782,13 @@ function following(s: DirectorState, now: number): Follow | null {
   if (s.playing !== null && now - s.playing.startedAt < REACTION_PLAYS_MS)
     return null;
   const mode = modeAt(s, now);
-  if (s.pageInert || mode === "rest" || mode === "sleep") return null;
+  if (
+    s.pageInert ||
+    restsUnlessTravelling(s) ||
+    mode === "rest" ||
+    mode === "sleep"
+  )
+    return null;
   return { at: pointer.at, pull };
 }
 

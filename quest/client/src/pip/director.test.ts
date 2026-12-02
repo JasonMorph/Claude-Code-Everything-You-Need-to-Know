@@ -526,6 +526,200 @@ describe("Greeting", () => {
   });
 });
 
+describe("the Learner's greet", () => {
+  const greet: DirectorInput = { type: "greet" };
+
+  test("plays a Greeting in full and wakes Pip", () => {
+    const { director, at } = setup({ screen: "map" });
+    at(IDLE_SLEEP_MS);
+    expect(director.model().mode).toBe("sleep");
+    expect(director.send(greet)).toMatchObject({
+      mode: "idle",
+      reaction: { kind: "greeting", intensity: 1 },
+      // Facing the Learner.
+      gaze: { x: 0, y: 0 },
+    });
+  });
+
+  test("plays again once the nod window has passed; within it, it only counts as activity", () => {
+    const { director, at } = setup({ screen: "map" });
+    const first = director.send(greet).reaction;
+    at(NOD_WINDOW_MS - 1);
+    expect(director.send(greet).reaction).toEqual(first);
+    at(NOD_WINDOW_MS - 1 + IDLE_SLEEP_MS - 1);
+    expect(director.model().mode).toBe("idle");
+    const again = director.send(greet).reaction;
+    expect(again).toMatchObject({ kind: "greeting", intensity: 1 });
+    expect(again?.id).not.toBe(first?.id);
+  });
+
+  test("counts as the page load's Greeting, so Welcome does not greet again", () => {
+    const { director, at } = setup({ screen: "map" });
+    const own = director.send(greet).reaction;
+    at(10_000);
+    expect(
+      director.send({ type: "screen", screen: "welcome" }).reaction,
+    ).toEqual(own);
+  });
+
+  test("plays nothing while Pip can't be seen, and leaves Welcome's Greeting to come", () => {
+    const { director } = setup({ screen: "welcome", hidden: true });
+    expect(director.send(greet).reaction).toBeNull();
+    expect(
+      director.send({ type: "visibility", hidden: false }).reaction?.id,
+    ).toBe("greeting");
+  });
+});
+
+describe("travel", () => {
+  test("while Pip travels he neither rests nor sleeps; his arrival starts the 5 minutes again", () => {
+    const { director, at } = setup({ screen: "map" });
+    director.send({ type: "travel", moving: true });
+    at(2 * IDLE_SLEEP_MS);
+    expect(director.model().mode).toBe("idle");
+    expect(director.send({ type: "pagePanel", open: true }).mode).toBe("idle");
+    expect(director.send({ type: "connection", lost: true }).mode).toBe("idle");
+    expect(director.send({ type: "travel", moving: false }).mode).toBe("rest");
+    director.send({ type: "pagePanel", open: false });
+    director.send({ type: "connection", lost: false });
+    at(3 * IDLE_SLEEP_MS - 1);
+    expect(director.model().mode).toBe("idle");
+    at(3 * IDLE_SLEEP_MS);
+    expect(director.model().mode).toBe("sleep");
+    expect(director.send({ type: "travel", moving: true }).mode).toBe("idle");
+  });
+
+  test("a Reaction earned while the Scene's Pip walks into view plays once he is in view; one he stops out of view for is dropped", () => {
+    // A replay's Finish lands on Lesson complete as Pip walks in from
+    // beyond the camera's frame (scene-pip.spec.ts, finishing b-1).
+    const walksIn = setup({ screen: "complete" });
+    walksIn.director.send({ type: "onScreen", visible: false });
+    walksIn.director.send({ type: "travel", moving: true });
+    expect(walksIn.send(passed).reaction).toBeNull();
+    walksIn.at(2000);
+    expect(
+      walksIn.director.send({ type: "onScreen", visible: true }).reaction,
+    ).toMatchObject({ kind: "success" });
+
+    const stops = setup({ screen: "complete" });
+    stops.director.send({ type: "onScreen", visible: false });
+    stops.director.send({ type: "travel", moving: true });
+    stops.send(passed);
+    stops.director.send({ type: "travel", moving: false });
+    expect(
+      stops.director.send({ type: "onScreen", visible: true }).reaction,
+    ).toBeNull();
+  });
+
+  test("reduced motion still means Rest", () => {
+    const { director } = setup({ reducedMotion: true });
+    expect(director.send({ type: "travel", moving: true }).mode).toBe("rest");
+  });
+});
+
+describe("a first completion the Scene stages", () => {
+  const staging = () => {
+    const made = setup({ screen: "step" });
+    made.director.send({ type: "sceneStages", on: true });
+    return made;
+  };
+
+  test("its Celebration waits on the Workspace and on Lesson complete, then plays once the card is pinned", () => {
+    const { director, send, at } = staging();
+    expect(send(firstLesson).reaction).toBeNull();
+    at(500);
+    expect(
+      director.send({ type: "screen", screen: "complete" }).reaction,
+    ).toBeNull();
+    at(2500);
+    expect(director.send({ type: "pinned" }).reaction).toMatchObject({
+      kind: "celebration",
+      intensity: 0.7,
+    });
+    // Played, it is spent: another pin plays nothing new.
+    const played = director.model().reaction?.id;
+    at(2600);
+    expect(director.send({ type: "pinned" }).reaction?.id).toBe(played);
+  });
+
+  test("a replay is no first completion: its Reaction plays at once, and a pin with nothing staged starts nothing", () => {
+    const { director, send } = staging();
+    const replay = send({ ...firstLesson, firstTime: false }).reaction;
+    expect(replay).toMatchObject({ kind: "success" });
+    expect(director.send({ type: "pinned" }).reaction?.id).toBe(replay?.id);
+  });
+
+  test("leaving the moment drops it, and a Scene that stops staging plays it at once", () => {
+    const left = staging();
+    left.send(firstLesson);
+    left.director.send({ type: "screen", screen: "map" });
+    expect(left.director.send({ type: "pinned" }).reaction).toBeNull();
+
+    const lost = staging();
+    lost.send(firstLesson);
+    expect(
+      lost.director.send({ type: "sceneStages", on: false }).reaction,
+    ).toMatchObject({ kind: "celebration" });
+  });
+
+  test("without the Scene staging it, a first completion celebrates at once, as before", () => {
+    const { send } = setup({ screen: "step" });
+    expect(send(firstLesson).reaction).toMatchObject({ kind: "celebration" });
+  });
+});
+
+describe("an asleep start", () => {
+  test("a returning Learner's page starts with Pip asleep: the screen told again keeps him so, and the first activity wakes him", () => {
+    const { director, at } = setup({ screen: "map", asleep: true });
+    expect(director.model().mode).toBe("sleep");
+    expect(director.send({ type: "screen", screen: "map" }).mode).toBe("sleep");
+    at(1000);
+    expect(director.send({ type: "activity" }).mode).toBe("idle");
+    at(1000 + IDLE_SLEEP_MS - 1);
+    expect(director.model().mode).toBe("idle");
+    // A new screen wakes him too.
+    const other = setup({ screen: "map", asleep: true }).director;
+    expect(other.send({ type: "screen", screen: "intro" }).mode).toBe("idle");
+  });
+
+  test("on Resume, Pip greets once he wakes, not while he sleeps", () => {
+    const { director } = setup({ screen: "resume", asleep: true });
+    expect(director.model()).toMatchObject({ mode: "sleep", reaction: null });
+    expect(director.send({ type: "activity" })).toMatchObject({
+      mode: "idle",
+      reaction: { id: "greeting", kind: "greeting" },
+    });
+  });
+
+  test("under reduced motion Pip rests, never sleeps", () => {
+    expect(
+      setup({ reducedMotion: true, asleep: true }).director.model().mode,
+    ).toBe("rest");
+  });
+
+  test("a doze, once the page learns the Learner is back, stops the page load's Greeting and puts him to sleep; the first activity wakes him to a full Greeting", () => {
+    const { director, at } = setup({ screen: "welcome" });
+    expect(director.model().reaction).toMatchObject({ kind: "greeting" });
+    at(200);
+    expect(director.send({ type: "doze" })).toMatchObject({
+      mode: "sleep",
+      reaction: null,
+    });
+    at(400);
+    expect(director.send({ type: "activity" })).toMatchObject({
+      mode: "idle",
+      reaction: { kind: "greeting", intensity: 1 },
+    });
+  });
+
+  test("a doze after the Learner has stirred keeps him awake", () => {
+    const { director, at } = setup({ screen: "map" });
+    director.send({ type: "activity" });
+    at(200);
+    expect(director.send({ type: "doze" }).mode).toBe("idle");
+  });
+});
+
 const targets = {
   hint: { x: 0.6, y: -0.2 },
   tiers: { x: 2, y: -3 },
@@ -932,15 +1126,19 @@ describe("following the pointer", () => {
     expect(levelup.director.send(point(left)).gaze).toEqual(FORWARD);
   });
 
-  test("off while Pip is off-screen, a Panel is open or the lesson page is", () => {
-    for (const input of [
-      { type: "onScreen", visible: false },
-      { type: "pageInert", inert: true },
-      { type: "pagePanel", open: true },
-    ] as const) {
-      const { director } = welcome();
-      director.send(input);
-      expect(director.send(point(left)).gaze).toEqual(FORWARD);
+  test("off while Pip is off-screen, a Panel is open, the lesson page is or the connection is lost, travelling or not", () => {
+    for (const moving of [false, true]) {
+      for (const input of [
+        { type: "onScreen", visible: false },
+        { type: "pageInert", inert: true },
+        { type: "pagePanel", open: true },
+        { type: "connection", lost: true },
+      ] as const) {
+        const { director } = welcome();
+        if (moving) director.send({ type: "travel", moving });
+        director.send(input);
+        expect(director.send(point(left)).gaze).toEqual(FORWARD);
+      }
     }
   });
 

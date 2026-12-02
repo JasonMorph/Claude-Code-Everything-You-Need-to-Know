@@ -10,7 +10,7 @@
 // what it looked at, so a fresh beat passes only once that changed since its
 // step opened. Read-only, and never fetches: every git call is a local read
 // (repo.gitLocal), so a partial clone fails as if an object were missing.
-import { createHash } from "node:crypto";
+import { sha1Hex } from "#crypto";
 import {
   claudeWorktrees,
   liveWorktrees,
@@ -30,8 +30,7 @@ export interface Probed {
 // The host's registry: the engine's table, the same object.
 export { PROBES, probeError };
 
-const digest = (text: string) =>
-  createHash("sha1").update(text).digest("hex").slice(0, 16);
+const digest = (text: string) => sha1Hex(text).slice(0, 16);
 // git's answer, or null where it exits non-zero (no such ref, no upstream).
 const ask = (repo: Repo, ...args: string[]): string | null => {
   try {
@@ -72,6 +71,34 @@ function worktrees(repo: Repo, [n = ""]: string[]): Probed {
     ? `git worktree list shows ${plural(found.length, "worktree")} under ${CLAUDE_WORKTREES.slice(1)} (${some(names)}); this step needs ${n}.`
     : `git worktree list shows no worktree under ${CLAUDE_WORKTREES.slice(1)} yet.`;
   return { pass: false, hint, state };
+}
+
+// `worktree-session <name>`: a Claude Code session runs in
+// .claude/worktrees/<name>. git lists that worktree, locked with the reason
+// `claude --worktree` gives it while its session runs (`claude session
+// <name> (pid <n> start <date>)`, as the guide's a-1 check reads it), so a
+// worktree made in the shell with `git worktree add` doesn't pass.
+function worktreeSession(repo: Repo, [name = ""]: string[]): Probed {
+  const at = claudeWorktrees(live(repo)).find((r) => nameOf(r.path) === name);
+  const state = digest(at ? `${at.path} ${String(at.locked)}` : "");
+  const where = `${CLAUDE_WORKTREES.slice(1)}${name}`;
+  if (!at)
+    return {
+      pass: false,
+      hint: `git worktree list shows no ${where} yet.`,
+      state,
+    };
+  if (typeof at.locked !== "string" || !/^"?claude session\b/.test(at.locked))
+    return {
+      pass: false,
+      hint: `${where} is there, but no Claude Code session runs in it: start one with claude --worktree ${name}.`,
+      state,
+    };
+  return {
+    pass: true,
+    evidence: `A Claude Code session runs in ${where}`,
+    state,
+  };
 }
 
 // `branch-ahead <branch>`: the branch is there; always fresh, so it passes
@@ -223,6 +250,7 @@ export const RUNS: Readonly<
   Record<string, (repo: Repo, args: string[]) => Probed>
 > = {
   worktrees,
+  "worktree-session": worktreeSession,
   "branch-ahead": branchAhead,
   merged,
   gone,

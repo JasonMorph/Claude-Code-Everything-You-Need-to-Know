@@ -1,0 +1,59 @@
+diff --git a/project/test/order-page.test.js b/project/test/order-page.test.js
+index a31dd02..e23caf1 100644
+--- a/project/test/order-page.test.js
++++ b/project/test/order-page.test.js
+@@ -16,11 +16,18 @@ function freshData() {
+ }
+ after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+ 
+-test('the order page offers every item on the menu except the gift boxes', () => {
++test('the order page offers every item on the menu, the gift boxes included', () => {
+   const ids = onlineItems(menu).map((item) => item.id);
+-  assert.equal(ids.length, menu.items.filter((item) => item.section !== 'Gift boxes').length);
++  assert.equal(ids.length, menu.items.length);
+   assert.ok(ids.includes('praline-twist'));
+-  assert.ok(!ids.includes('pastry-gift-box'));
++  assert.ok(ids.includes('pastry-gift-box'));
++});
++
++test('a gift box on the order page shows its price and every allergen of everything inside it', () => {
++  const row = itemRow(menu, menu.items.find((item) => item.id === 'pastry-gift-box'));
++  assert.match(row, /Pastry gift box, £15\.10/);
++  assert.match(row, /Contains: gluten \(wheat\), milk, eggs, soya, tree nuts \(almonds\)/);
++  assert.doesNotMatch(row, /free/i);
+ });
+ 
+ test('each item on the order page shows its price and its allergens', () => {
+diff --git a/project/website/order.js b/project/website/order.js
+index 993d15f..38ea6ee 100644
+--- a/project/website/order.js
++++ b/project/website/order.js
+@@ -1,7 +1,7 @@
+ // The online order page. Customers choose a Christmas Eve slot and what they
+ // want, and the order goes to the same POST /api/orders as Theo's phone
+ // orders, marked "online".
+-import { SECTIONS, allergensOf, formatPrice, orderTotal, priceOf } from '../lib/menu.js';
++import { SECTIONS, formatPrice, orderTotal, priceOf } from '../lib/menu.js';
+ import { slotText } from '../back-office/view.js';
+ 
+ export const CHRISTMAS_EVE = '2026-12-24';
+@@ -9,16 +9,14 @@ export const CHRISTMAS_EVE = '2026-12-24';
+ const escape = (text) =>
+   String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+ 
+-/** What a customer can order online, in the menu's order. Gift boxes are sold by phone only. */
++/** What a customer can order online: every menu item, gift boxes included, in the menu's order. */
+ export function onlineItems(menu) {
+-  return SECTIONS.filter((section) => section !== 'Gift boxes').flatMap((section) =>
+-    menu.items.filter((item) => item.section === section),
+-  );
++  return SECTIONS.flatMap((section) => menu.items.filter((item) => item.section === section));
+ }
+ 
+ /** One line of the form: a quantity box, the item, its price and its allergens. */
+ export function itemRow(menu, item) {
+-  const allergens = allergensOf(menu, item.id);
++  const allergens = item.allergens;
+   const contains = allergens ? `Contains: ${allergens.join(', ')}` : 'Ask us about allergens.';
+   return `<li>
+     <label for="qty-${item.id}">${escape(item.name)}, ${formatPrice(priceOf(menu, item.id))}</label>

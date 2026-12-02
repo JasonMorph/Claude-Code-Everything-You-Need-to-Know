@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
 import { useAct, useActionsEnabled } from "../live/LiveProvider";
+import { useScreenPath } from "../mount/context";
+import { useQuestNavigate } from "../mount/links";
 import { pathOf, summaryOf, useCourseSnapshot } from "./lesson";
 
 const LESSON_ROUTE = /^\/lesson\/([^/]+)(?:\/(?:step|complete))?\/?$/;
@@ -21,8 +22,10 @@ export function useLessonRoute(): void {
   const snapshot = useCourseSnapshot();
   const enabled = useActionsEnabled();
   const { act } = useAct();
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
+  // Without the browser router's trailing `/`, so a path that has it is
+  // already the target and is never replaced again.
+  const pathname = useScreenPath();
+  const navigate = useQuestNavigate();
   // The Lesson last asked for, so a render never sends it twice.
   const asked = useRef<string | null>(null);
 
