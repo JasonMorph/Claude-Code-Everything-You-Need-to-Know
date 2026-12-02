@@ -1,10 +1,12 @@
 // The built-in terminal's processes (live Local, L7): a real shell on a
 // pseudo-terminal through pty-bridge.py, its size, its folder, and its end.
+import { spawn } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
 import {
+  BRIDGE,
   clampSize,
   openTerminal,
   shellEnv,
@@ -101,6 +103,44 @@ describe("a terminal", () => {
       rows: 24,
     });
     expect(await exitOf(terminal)).toBe(null);
+  });
+
+  test("hanging up a shell that has ended but is not yet reaped is quiet", async () => {
+    // The app stopping hangs the shell up twice: on stdin's end, then on the
+    // broken pipe its last output meets. By then the shell may have exited
+    // unreaped, and macOS answers a signal to a group of one zombie with
+    // EPERM, not ESRCH.
+    const script = [
+      "import importlib.util, os, sys, time",
+      "sys.dont_write_bytecode = True",
+      "spec = importlib.util.spec_from_file_location('bridge', sys.argv[1])",
+      "bridge = importlib.util.module_from_spec(spec)",
+      "spec.loader.exec_module(bridge)",
+      "pid = os.fork()",
+      "if pid == 0:",
+      "    os.setsid()",
+      "    os._exit(0)",
+      "time.sleep(0.3)",
+      "bridge.hang_up(pid)",
+      "os.waitpid(pid, 0)",
+      "bridge.hang_up(pid)",
+      "print('quiet')",
+    ].join("\n");
+    const child = spawn("python3", ["-I", "-c", script, BRIDGE]);
+    let out = "";
+    let errors = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      errors += chunk.toString("utf8");
+    });
+    const code = await new Promise<number | null>((done) => {
+      child.on("exit", done);
+    });
+    expect(errors).toBe("");
+    expect(out.trim()).toBe("quiet");
+    expect(code).toBe(0);
   });
 
   test("a size out of bounds is clamped", () => {

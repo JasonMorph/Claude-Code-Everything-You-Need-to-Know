@@ -66,7 +66,9 @@ def frames(buffer):
 def hang_up(pid):
     try:
         os.killpg(pid, signal.SIGHUP)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
+        # Gone already. The group is the bridge's own child's, so EPERM only
+        # means it has exited unreaped: macOS answers so for a zombie's group.
         pass
 
 
