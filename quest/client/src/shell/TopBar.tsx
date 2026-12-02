@@ -15,6 +15,7 @@ import { usePagePanel } from "../pages/PagePanel";
 import { summaryOf, useCourseSnapshot } from "../screens/lesson";
 import { SoundToggle } from "../scene/sound/SoundToggle";
 import { BrandMark } from "./BrandMark";
+import { askForTour } from "../lib/tour";
 import { SettingsBody } from "./Settings";
 
 const NAV_LINK =
@@ -349,6 +350,7 @@ export function TopBar() {
   const active = lesson !== null && snapshot?.lesson.id === lesson.id;
   const [panel, setPanel] = useState<OpenPanel>(null);
   const navigate = useNavigate();
+  const onStep = useMatch("/lesson/:lessonId/step") !== null;
   const [visiting, setVisiting] = useState<StepSummary["id"] | null>(null);
   const closePanel = () => {
     setVisiting(null);
@@ -546,6 +548,14 @@ export function TopBar() {
             setPanel(null);
             void navigate("/how");
           }}
+          onShowMeAround={
+            onStep
+              ? () => {
+                  setPanel(null);
+                  askForTour();
+                }
+              : undefined
+          }
         />
       </Panel>
     </header>

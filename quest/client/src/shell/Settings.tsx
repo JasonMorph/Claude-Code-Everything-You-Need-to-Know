@@ -57,9 +57,12 @@ function releaseText(release: Release): string {
 export function SettingsBody({
   onOpenPage,
   onShowHowItWorks,
+  onShowMeAround,
 }: {
   onOpenPage: (path: string) => void;
   onShowHowItWorks: () => void;
+  /** On a step's screen: the tour of it. */
+  onShowMeAround?: (() => void) | undefined;
 }) {
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   const [motion, setMotion] = useState<MotionChoice>(readMotion);
@@ -144,6 +147,16 @@ export function SettingsBody({
         >
           How it works
         </Button>
+        {onShowMeAround && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-fit"
+            onClick={onShowMeAround}
+          >
+            Show me around
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"

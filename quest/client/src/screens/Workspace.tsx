@@ -67,6 +67,7 @@ import {
   type BeatCheckLine,
 } from "./beat";
 import { summaryOf, useActiveLesson } from "./lesson";
+import { Tour } from "./tour/Tour";
 import { useCheckClock } from "./useCheckClock";
 
 type Status = BeatView["status"];
@@ -197,15 +198,18 @@ export function Workspace() {
     // A resume with no beat open: the shell sends lesson.open for it.
     return <LessonGate />;
   return (
-    <Play
-      lesson={lesson}
-      step={lesson.step}
-      beat={lesson.beat}
-      place={place}
-      tearDownLeft={active.summary?.tearDownLeft ?? false}
-      ownRepo={active.summary?.folder.kind === "work"}
-      snapshot={active.snapshot}
-    />
+    <>
+      <Play
+        lesson={lesson}
+        step={lesson.step}
+        beat={lesson.beat}
+        place={place}
+        tearDownLeft={active.summary?.tearDownLeft ?? false}
+        ownRepo={active.summary?.folder.kind === "work"}
+        snapshot={active.snapshot}
+      />
+      <Tour />
+    </>
   );
 }
 

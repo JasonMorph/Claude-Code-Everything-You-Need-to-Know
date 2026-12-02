@@ -1,4 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
@@ -763,6 +769,29 @@ describe("Settings", () => {
     expect(
       screen.getByRole("button", { name: /^Continue: / }),
     ).toBeInTheDocument();
+  });
+
+  test("Help's Show me around is on a step's screen only, and asks for its tour", async () => {
+    const user = userEvent.setup();
+    renderConnected("/lesson/b-1/step", snapshotOf(playing));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(
+      within(screen.getByRole("dialog", { name: "Settings" })).getByRole(
+        "button",
+        { name: "Show me around" },
+      ),
+    );
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(localStorage.getItem("quest.tour")).toBe("asked");
+    cleanup();
+    renderConnected("/journey", snapshotOf(playing));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Settings" })).queryByRole(
+        "button",
+        { name: "Show me around" },
+      ),
+    ).toBeNull();
   });
 
   test("Help opens Commands by level and the Glossary in the page panel", async () => {

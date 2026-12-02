@@ -4,6 +4,7 @@ import { Button, ButtonLink } from "../components/Button";
 import { InlineText } from "../components/InlineText";
 import { ProgressBar } from "../components/ProgressBar";
 import { lessonEyebrow, seeLevels } from "../course/labels";
+import { askForTour } from "../lib/tour";
 import { useConnection } from "../live/LiveProvider";
 import { useActionProps } from "../live/useAction";
 import { useMount, useSlots } from "../mount/context";
@@ -93,10 +94,14 @@ function useFirstLesson(snapshot: Snapshot | null) {
   const open = () => {
     if (first !== null) void navigate(`/lesson/${first}`);
   };
+  // A first run's Start asks for the step screen's tour too.
   const finish = useActionProps(
     "welcome.finish",
     { type: "welcome.finish" },
-    open,
+    () => {
+      askForTour();
+      open();
+    },
   );
   const reopen = useActionProps(
     "lesson.open",

@@ -301,6 +301,9 @@ describe("Welcome", () => {
     await waitFor(() => {
       expect(page.router.state.location.pathname).toBe("/lesson/b-1");
     });
+    // The first step's screen will show its tour.
+    expect(localStorage.getItem("quest.tour")).toBe("asked");
+    localStorage.clear();
   });
 
   test("How it works: Skip goes to its last scene, Back and the scene list go to any other", async () => {

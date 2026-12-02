@@ -221,8 +221,17 @@ test("keyboard navigation: b-1 from Welcome to a passed Check with only the keyb
     await tabTo(page, /^Start$/);
     await focusShows(page);
     await page.keyboard.press("Space");
+    // A first run's first step opens with its tour, focus on Next; Escape
+    // ends it and gives the step's heading focus.
+    const tour = page.getByRole("dialog", { name: "The step" });
+    await expect(tour).toBeVisible();
+    await expect(tour.getByRole("button", { name: "Next" })).toBeFocused();
+    await focusShows(page);
+    await page.keyboard.press("Escape");
+    await expect(tour).toHaveCount(0);
     // Start lands on the first step: the Tab walk below is on its screen.
     await expect(heading(page)).toHaveText("Run the installer");
+    await expect(heading(page)).toBeFocused();
     // The steps list opens, and Escape closes it. The top bar is before the
     // step.
     await tabTo(page, /^Steps$/, "Shift+Tab");

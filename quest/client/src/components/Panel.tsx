@@ -11,7 +11,7 @@ import { usePipInput } from "../pip/PipStage";
 import { FixedLayer } from "./FixedLayer";
 import { IconButton } from "./IconButton";
 
-const FOCUSABLE =
+export const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 export interface PanelProps {
@@ -30,7 +30,7 @@ export interface PanelProps {
 // while it is open. A live region marked data-keep-live (the connection
 // notice's) stays live, so what it says still reaches a screen reader.
 // Returns the undo.
-function makeRestInert(own: Element): () => void {
+export function makeRestInert(own: Element): () => void {
   const made: Element[] = [];
   const mark = (el: Element) => {
     if (
