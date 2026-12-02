@@ -121,9 +121,14 @@ describe("the stride over the driver", () => {
           raised,
           a.quaternion.angleTo(rest[k] ?? a.quaternion),
         );
+        // Normalized first: the mixer's blend of two arm tracks can leave
+        // a turn a hair off unit length, and angleTo reads that as an angle.
         changed = Math.max(
           changed,
-          a.quaternion.angleTo(clips[k] ?? a.quaternion),
+          a.quaternion
+            .clone()
+            .normalize()
+            .angleTo((clips[k] ?? a.quaternion).clone().normalize()),
         );
       });
     }

@@ -307,18 +307,20 @@
                                                             </Stroke>
                                                             <ClippingShape sourceId="0:603" fillRule="evenOdd"/>
                                                         </Shape>
-                                                        <!-- The lids: a clip over both eyes. Moving a lid down cuts the eye's top
-                                                             (a soft, thoughtful look); raising an arch carves its bottom into a
-                                                             smile. Even-odd, so an arch inside a lid is a hole. At rest neither
-                                                             touches the eye or its rim. The rims clip to the lids as the eyes do,
-                                                             so a cut eye never leaves its pale outline standing on the face. -->
-                                                        <Shape name="Lids" id="0:603">
-                                                            <Rectangle x="-100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Left" id="0:604"/>
-                                                            <Rectangle x="100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Right" id="0:605"/>
-                                                            <Ellipse x="-100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Left" id="0:606"/>
-                                                            <Ellipse x="100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Right" id="0:607"/>
-                                                        </Shape>
                                                     </Node>
+                                                    <!-- The lids: a clip over both eyes. Moving a lid down cuts the eye's top
+                                                         (a soft, thoughtful look); raising an arch carves its bottom into a
+                                                         smile. Even-odd, so an arch inside a lid is a hole. At rest neither
+                                                         touches the eye or its rim. The rims clip to the lids as the eyes do,
+                                                         so a cut eye never leaves its pale outline standing on the face.
+                                                         The lids sit outside the Blink node: a blink closes the eyes under them
+                                                         and never carries an arch's smile or a lid's cut down with it. -->
+                                                    <Shape name="Lids" id="0:603">
+                                                        <Rectangle x="-100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Left" id="0:604"/>
+                                                        <Rectangle x="100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Right" id="0:605"/>
+                                                        <Ellipse x="-100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Left" id="0:606"/>
+                                                        <Ellipse x="100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Right" id="0:607"/>
+                                                    </Shape>
                                                 </Node>
                                             </Node>
                                         </Node>

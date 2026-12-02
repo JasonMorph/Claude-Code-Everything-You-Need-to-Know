@@ -528,7 +528,7 @@ export function stillClip(rests: ReadonlyMap<string, Rest>): Clip {
     ["AntennaLeft", ["rotation"]],
     ["AntennaRight", ["rotation"]],
     ["GlanceEyes", ["translation", "scale"]],
-    ["Eyes", ["scale"]],
+    ["Eyes", ["translation", "scale"]],
     ["MouthSmile", ["scale"]],
   ];
   const tracks: Track[] = keyed.flatMap(([node, paths]) => {
