@@ -57,7 +57,7 @@ badge: Advanced
 - beat: do
 - where: terminal
 - verify: self
-- goal: "Start Claude in the project's folder, `juniper-bakery`."
+- goal: "Start Claude in the `project` folder."
 - hint: "The terminal opens in the project's folder."
 - hint: "Type `claude`, and accept the folder trust dialog: it's your practice copy."
 - beat: do

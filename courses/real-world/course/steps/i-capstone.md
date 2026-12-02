@@ -22,7 +22,7 @@ badge: Intermediate
 - beat: do
 - verify: self
 - done-label: it's started
-- goal: "It's Monday 16 November. Read Sam's note in `notes/gift-boxes.md`. Then start a session the way Sam will: a fresh one, in the `juniper-bakery` folder, where the kit lives."
+- goal: "It's Monday 16 November. Read Sam's note in `notes/gift-boxes.md`. Then start a session the way Sam will: a fresh one, in the `project` folder, where the kit lives."
 - note: "The decisions are yours: how to find out whether the kit handles a gift box before Sam relies on it, what's wrong with what it makes, which part of the kit to change, where Nadia's mobile may appear, and what `KIT.md` should promise."
 - note: "Claude Code asks whether you trust the folder, then whether to use the project's till server. You set up both, so say yes, as Sam will."
 - hint: "Which session has no memory of you building the kit?"
@@ -201,7 +201,7 @@ badge: Intermediate
 - verify: check all
 - goal: "Run the Lesson's check"
 - beat: self
-- self: "Self-check (not tested): each run of the kit was a fresh session, started after your last change to it, and the add-menu-item skill made the box. Questerm made you start fresh for each run, but the check reads your files, not a record of the sessions."
+- self: "Self-check (not tested): each run of the kit was a fresh session, started after your last change to it, and the add-menu-item skill made the box. The check reads your files, not a record of the sessions."
 - beat: self
 - self: "Self-check (not tested): Sam's note says anyone can ring Nadia about gift boxes. Her mobile doesn't belong on a label or a page: customers ring the shop on 555-0142, and your kit now says so and stops it."
 - beat: self

@@ -21,7 +21,7 @@ badge: Beginner
 - where: terminal
 - beat: do
 - verify: self
-- goal: "Read Nadia's launch brief, `brief/launch-brief.md`, then start a session in the `juniper-bakery` folder"
+- goal: "Read Nadia's launch brief, `brief/launch-brief.md`, then start a session in the `project` folder"
 - note: "The decisions are yours: which source wins when they disagree, how to state allergens, how to describe the step and the ramp that hasn't arrived, whose number goes on a public page, and when the site is ready."
 - hint: "Open `brief/launch-brief.md` in the files tab, then type `claude` in the terminal."
 - note: "If Claude Code asks whether you trust this folder, accept it: this is your own practice copy, as in Lesson 1."
@@ -135,7 +135,7 @@ badge: Beginner
 - verify: self
 - goal: "Ask the fresh session to check the four pages against `LAUNCH.md` and Nadia's brief, and to report without fixing anything"
 - hint: "Name the pages, what to check them against, and ask for a report rather than fixes."
-- note: "In this practice workspace the fresh session's reply is written in advance, so it can only confirm what the Lesson's check reads. With real Claude Code, a fresh session reads your files with no memory of drafting them, and can find what you missed."
+- note: "A fresh session reads your files with no memory of drafting them, and can find what you missed."
 
 ### C | Check | Check
 - tier: challenge
