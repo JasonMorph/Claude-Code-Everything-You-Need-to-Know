@@ -112,6 +112,11 @@ export interface LearnerView {
   /** The app runs on native Windows: commands are its variants. */
   windows: boolean;
   /**
+   * Whether the host found each setup command on a PATH folder, or null until
+   * it has answered: what How it works shows before the first Lesson.
+   */
+  ready: { claude: boolean | null; git: boolean | null };
+  /**
    * Progress is saved: root `.practice/` exists, and no save there was
    * left in place unread.
    */

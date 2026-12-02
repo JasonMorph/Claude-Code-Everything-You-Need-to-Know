@@ -290,6 +290,18 @@ test("firstLook: a Learner welcomed back runs the lesson's check, then what its 
   );
 });
 
+test("firstLook: How it works learns whether Claude Code and git are on the PATH, and nothing more", async () => {
+  const { host } = fakeHost({ commands: ["git"] });
+  await host.open();
+  assert.deepEqual(host.snapshot()?.learner.ready, { claude: null, git: null });
+  host.firstLook();
+  await turn();
+  assert.deepEqual(host.snapshot()?.learner.ready, {
+    claude: false,
+    git: true,
+  });
+});
+
 test("close stops the clock, the watchers and the children, and nothing that answers later is heard", async () => {
   const { host, adapters, clock, heard } = fakeHost({
     saved: { ...AT_W3, folders: { intermediate: MINE } },

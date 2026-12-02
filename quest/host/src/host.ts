@@ -16,7 +16,7 @@ import {
   folderOf,
   initialState,
   inStepOf,
-  introAsks,
+  firstAsks,
   opensWithCheck,
   project,
   reduce,
@@ -1034,7 +1034,7 @@ export function createHost({
       const dir = folderOf(state);
       if (opensWithCheck(state) && dir)
         void check({}, state.lesson, null, null, dir);
-      run(introAsks(state));
+      run(firstAsks(state));
     },
     // An action, with the instance and revision the tab showed when it sent
     // it. One based on an older place than the Learner's now (the lesson,

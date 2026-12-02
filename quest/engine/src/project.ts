@@ -211,6 +211,7 @@ function learnerView(s: EngineState): LearnerView {
     })),
     mastery: masteryOf(s),
     windows: Boolean(s.facts.win32),
+    ready: { claude: s.commands.claude ?? null, git: s.commands.git ?? null },
     // Progress is saved only while root `.practice/` exists, and never over
     // a save that could not be moved aside (ticket 213).
     saving: Boolean(s.facts.practiceDir) && !s.facts.saveKept,

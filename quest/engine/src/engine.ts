@@ -1007,6 +1007,16 @@ export function introAsks(s: EngineState): Effect[] {
       : []),
   ];
 }
+
+// ---- the Learner's setup (L7b) -------------------------------------------------
+/** The commands How it works says were found: Claude Code, and git for each Lesson's project. */
+export const SETUP_COMMANDS = ["claude", "git"] as const;
+/** What the first look asks the host: the intro's asks, and the setup commands. */
+export const firstAsks = (s: EngineState): Effect[] => [
+  ...introAsks(s),
+  { type: "commands", names: [...SETUP_COMMANDS] },
+];
+
 // A prerequisite the host looked at, in the folder it looked in: a check item
 // passes or not (null: the run couldn't say, an error); a file is read as a
 // `file` beat reads it, done once it holds a line. An answer to an older ask

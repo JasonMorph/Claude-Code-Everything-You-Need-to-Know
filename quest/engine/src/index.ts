@@ -23,6 +23,7 @@ export {
   beatOf,
   contentOf,
   evidence,
+  firstAsks,
   folderOf,
   introAsks,
   onCard,

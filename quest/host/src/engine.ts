@@ -18,6 +18,7 @@ export {
   grewFrom,
   inCopy,
   initialState,
+  firstAsks,
   inStepOf,
   introAsks,
   isStaged,

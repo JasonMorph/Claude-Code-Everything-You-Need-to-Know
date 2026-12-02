@@ -36,7 +36,7 @@ import {
   struggles,
   withCode,
 } from "./drive.mjs";
-import { project, startedLesson } from "../src/index.ts";
+import { firstAsks, project, startedLesson } from "../src/index.ts";
 import { fingerprint } from "../src/content.ts";
 import { PROBES } from "../src/probes.ts";
 import { PROBE_LINES, watchLine } from "../src/status.ts";
@@ -378,6 +378,23 @@ test("overview: the page's Windows note shows on native Windows only", () => {
     assert.deepEqual(notes, win32 ? [{ kind: "win-note", text: note }] : []);
     assert.equal(project(d.state).learner.windows, win32);
   }
+});
+
+test("learner: the first look asks for Claude Code and git, and each is null until the host answers", () => {
+  const d = driver();
+  assert.deepEqual(firstAsks(d.state).at(-1), {
+    type: "commands",
+    names: ["claude", "git"],
+  });
+  assert.deepEqual(project(d.state).learner.ready, {
+    claude: null,
+    git: null,
+  });
+  d.send({ type: "commands", found: { claude: false, git: true } });
+  assert.deepEqual(project(d.state).learner.ready, {
+    claude: false,
+    git: true,
+  });
 });
 
 test("overview: every Lesson's overview lists its Check items in order, slow items kept", () => {

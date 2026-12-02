@@ -72,6 +72,7 @@ export const learner: LearnerView = {
   card: [],
   mastery: {},
   windows: false,
+  ready: { claude: true, git: true },
   saving: true,
 };
 
