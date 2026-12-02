@@ -322,13 +322,14 @@ function useRoomTaps(onTap: (x: number, y: number) => void, on: boolean) {
 /**
  * Places an element at an anchor as the renderer draws it, frame by frame,
  * with no React render: its `transform`, and `data-anchored` (shown or
- * hidden) for its styles. `fit` may move the point, to keep it on screen.
+ * hidden) for its styles. `fit` may move the point, to keep it on screen,
+ * or give none, which hides it.
  * With `offPage`, an anchor ahead of the camera but off the page shows
  * too, where `fit` brings it onto the page.
  */
 function useAnchored<T extends HTMLElement>(
   id: AnchorId,
-  fit: (anchor: Anchor, el: T) => { x: number; y: number } = (a) => a,
+  fit: (anchor: Anchor, el: T) => { x: number; y: number } | null = (a) => a,
   offPage = false,
 ) {
   const workshop = useWorkshop();
@@ -349,7 +350,12 @@ function useAnchored<T extends HTMLElement>(
         el.dataset.anchored = "hidden";
         return;
       }
-      const { x, y } = fitNow.current(anchor, el);
+      const at = fitNow.current(anchor, el);
+      if (at === null) {
+        el.dataset.anchored = "hidden";
+        return;
+      }
+      const { x, y } = at;
       el.dataset.anchored = "shown";
       el.style.transform = `translate(${String(x)}px, ${String(y)}px)`;
     };
@@ -816,21 +822,36 @@ function SupportTag({
 
 /**
  * The support link's fit: the top of the steam, kept inside the window's
- * sides, with its reach set to run from there down to the cup's foot.
+ * sides, with its reach set to run from there down to the cup's foot; none
+ * where the screen's parts the tags keep clear of (Welcome's card on a
+ * short phone) cover any of it, so it never takes focus out of sight.
  */
 function reachOverCup(
   workshop: ReturnType<typeof useWorkshop>,
-): (anchor: Anchor, el: HTMLElement) => { x: number; y: number } {
+): (anchor: Anchor, el: HTMLElement) => { x: number; y: number } | null {
   return (anchor, el) => {
     const cup = workshop.anchors().cup;
     const reach = cup === undefined ? 0 : Math.max(0, cup.y - anchor.y);
     el.style.setProperty("--reach", `${String(Math.round(reach))}px`);
     const link = el.firstElementChild as HTMLElement | null;
     const half = (link?.offsetWidth ?? 0) / 2;
-    return {
-      x: clamp(anchor.x, EDGE_PX + half, window.innerWidth - EDGE_PX - half),
-      y: anchor.y,
-    };
+    const top = anchor.y + reach - (link?.offsetHeight ?? 0);
+    const x = clamp(
+      anchor.x,
+      EDGE_PX + half,
+      window.innerWidth - EDGE_PX - half,
+    );
+    const covered = clearOf(el).some((part) => {
+      if (el.contains(part)) return false;
+      const r = part.getBoundingClientRect();
+      return (
+        x + half > r.left &&
+        x - half < r.right &&
+        top < r.bottom &&
+        anchor.y + reach > r.top
+      );
+    });
+    return covered ? null : { x, y: anchor.y };
   };
 }
 
