@@ -9,6 +9,7 @@ const B1_PAGE = "Install, sign in and look around";
 
 const SCREENS: readonly (readonly [path: string, heading: string])[] = [
   ["/", "Learn Claude Code by using it."],
+  ["/#/how", "Your computer"],
   ["/#/journey", "Learning journey"],
   ["/#/lesson/b-1", "Install, sign in and look around"],
   ["/#/lesson/b-1/step", "Check"],
@@ -227,7 +228,7 @@ test.describe("states from tokens", () => {
   test("hover and pressed change the primary button's fill, and pressing nudges it", async ({
     page,
   }) => {
-    const start = page.getByRole("button", { name: "Start the first lesson" });
+    const start = page.getByRole("link", { name: "See how it works" });
     const fill = () =>
       start.evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(await fill()).toBe("rgb(255, 120, 78)");
@@ -246,7 +247,7 @@ test.describe("states from tokens", () => {
   });
 
   test("keyboard focus draws the focus ring", async ({ page }) => {
-    const start = page.getByRole("button", { name: "Start the first lesson" });
+    const start = page.getByRole("link", { name: "See how it works" });
     await page.keyboard.press("Tab");
     await expect(start).toBeFocused();
     const ring = await start.evaluate((el) => {
@@ -286,7 +287,7 @@ test.describe("motion", () => {
       "0.12s",
     );
 
-    const start = page.getByRole("button", { name: "Start the first lesson" });
+    const start = page.getByRole("link", { name: "See how it works" });
     await start.hover();
     await page.mouse.down();
     await expect

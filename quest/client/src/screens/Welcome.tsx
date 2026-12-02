@@ -1,7 +1,6 @@
 import { useRef, useSyncExternalStore } from "react";
 import type { PlayingLesson, Snapshot, StepDownLesson } from "@quest/contract";
 import { Button, ButtonLink } from "../components/Button";
-import { Icon } from "../components/Icon";
 import { InlineText } from "../components/InlineText";
 import { ProgressBar } from "../components/ProgressBar";
 import { lessonEyebrow, seeLevels } from "../course/labels";
@@ -108,11 +107,9 @@ function useFirstLesson(snapshot: Snapshot | null) {
 }
 
 /**
- * The action that opens the course's next Lesson: Start the first lesson on
- * a first run, or Continue with its title for a Learner who is `returning`.
- * A returning Learner never welcomed (who came in by a Lesson's own link)
- * opens it with lesson.open, as a welcomed one does, so a Lesson under way
- * keeps its place.
+ * Welcome's action: See how it works on a first run (How it works then
+ * starts the first lesson), or Continue with its title for a Learner who is
+ * `returning`.
  */
 function FirstLessonButton({
   lesson,
@@ -121,8 +118,41 @@ function FirstLessonButton({
   lesson: ReturnType<typeof useFirstLesson>;
   returning?: boolean;
 }) {
-  const { first, title, finish, reopen } = lesson;
-  if (first === null) return null;
+  if (lesson.first === null) return null;
+  return returning ? (
+    <StartButton lesson={lesson} returning />
+  ) : (
+    <ButtonLink variant="primary" size="lg" iconEnd="arrow" to="/how">
+      See how it works
+    </ButtonLink>
+  );
+}
+
+/**
+ * How it works' last action, opening the course's next Lesson: Start the
+ * first lesson on a first run, which finishes the welcome, or Continue with
+ * its title for a Learner who is welcomed (How it works opened again).
+ */
+export function StartFirstLesson({ snapshot }: { snapshot: Snapshot | null }) {
+  const lesson = useFirstLesson(snapshot);
+  if (lesson.first === null) return null;
+  return <StartButton lesson={lesson} returning={lesson.welcomed} />;
+}
+
+/**
+ * Start the first lesson, or Continue for a Learner who is `returning`. A
+ * returning Learner never welcomed (who came in by a Lesson's own link)
+ * opens it with lesson.open, as a welcomed one does, so a Lesson under way
+ * keeps its place.
+ */
+function StartButton({
+  lesson,
+  returning,
+}: {
+  lesson: ReturnType<typeof useFirstLesson>;
+  returning: boolean;
+}) {
+  const { title, finish, reopen } = lesson;
   return returning ? (
     <Button variant="primary" size="lg" iconEnd="arrow" {...reopen}>
       {title === undefined ? (
@@ -162,22 +192,6 @@ function FirstRun({ snapshot }: { snapshot: Snapshot | null }) {
           {welcomeLine}
         </p>
       )}
-      <ul className="my-2 grid w-full grid-cols-2 gap-3 text-left max-sm:grid-cols-1">
-        <li className={`${BOX} gap-1 text-sm`}>
-          <Icon name="browser" size="xl" className="mb-1 text-accent-text" />
-          <b className="text-control">This page</b>
-          <span className="text-muted">
-            shows one step at a time and checks your work as you go
-          </span>
-        </li>
-        <li className={`${BOX} gap-1 text-sm`}>
-          <Icon name="terminal" size="xl" className="mb-1 text-accent-text" />
-          <b className="text-control">Your terminal</b>
-          <span className="text-muted">
-            is the other window: each step says what to do there
-          </span>
-        </li>
-      </ul>
       <FirstLessonButton lesson={lesson} />
       <Link to="/journey" className={QUIET_LINK}>
         {welcomed ? see : `${see} first`}

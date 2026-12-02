@@ -5,6 +5,7 @@ import { CourseComplete, LevelComplete } from "./screens/LevelComplete";
 import { LessonOverview } from "./screens/LessonOverview";
 import { NotFound } from "./screens/NotFound";
 import { Progress } from "./screens/Progress";
+import { HowItWorks } from "./screens/HowItWorks";
 import { Welcome } from "./screens/Welcome";
 import { Workspace } from "./screens/Workspace";
 import { Shell } from "./shell/Shell";
@@ -39,6 +40,7 @@ export function questRoutes(added: readonly RouteObject[] = []): RouteObject[] {
       Component: Shell,
       children: [
         { index: true, Component: Welcome },
+        { path: "how", Component: HowItWorks },
         { path: "journey", Component: Journey },
         { path: "lesson/:lessonId", Component: LessonOverview },
         { path: "lesson/:lessonId/step", Component: Workspace },

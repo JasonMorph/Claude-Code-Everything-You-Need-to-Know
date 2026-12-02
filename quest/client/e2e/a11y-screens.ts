@@ -88,6 +88,20 @@ export const SCREENS: Row[] = [
     open: (page) => at(page, "/", watching, { welcomed: true }),
   },
   {
+    name: "How it works",
+    kind: "screen",
+    open: (page) => at(page, "/#/how", overview, { welcomed: false }),
+  },
+  {
+    name: "How it works, its last scene",
+    kind: "screen",
+    open: async (page) => {
+      await at(page, "/#/how", overview, { welcomed: false });
+      await page.getByRole("button", { name: "Skip" }).click();
+      await expect(title(page)).toHaveText("How a step plays");
+    },
+  },
+  {
     name: "Journey",
     kind: "screen",
     open: (page) => at(page, "/#/journey", overviewAt("b-4"), whole),

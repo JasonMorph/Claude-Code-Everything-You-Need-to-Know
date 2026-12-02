@@ -10,6 +10,7 @@ import {
   type PracticeCopy,
 } from "./practice-copy.ts";
 import { watch } from "./watch.ts";
+import { startFirstLesson } from "./first-run.ts";
 
 const test = base.extend<{ copy: PracticeCopy }>({
   copy: [
@@ -37,7 +38,7 @@ const CORRECTED =
 /** From Welcome to the b-1 overview. */
 async function openB1(page: Page, copy: PracticeCopy) {
   await page.goto(copy.url);
-  await page.getByRole("button", { name: "Start the first lesson" }).click();
+  await startFirstLesson(page);
   await expect(heading(page)).toHaveText("Install, sign in and look around");
 }
 
@@ -131,10 +132,19 @@ test.describe("a clean first launch", () => {
     // The first screen never waits for Pip's rig.
     await expect(heading(page)).toHaveText("Learn Claude Code by using it.");
     await expect(page.getByText("Hi Ali!")).toBeVisible();
-    await expect(page.getByText("This page", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText("Your terminal", { exact: true }),
-    ).toBeVisible();
+    await page.getByRole("link", { name: "See how it works" }).click();
+    for (const name of ["Your computer", "Your Claude Code"]) {
+      await expect(heading(page)).toHaveText(name);
+      await page.getByRole("button", { name: "Next" }).click();
+    }
+    await expect(heading(page)).toHaveText("How a step plays");
+    // What the real host found on this machine's PATH: git, and Claude Code
+    // or the line that Lesson 1 installs it.
+    const ready = page.getByRole("list", { name: "On this computer" });
+    await expect(ready.getByRole("listitem")).toHaveText([
+      /^Claude Code (is on this computer\.|isn't on this computer yet: Lesson 1 helps you install it\.)$/,
+      "git is on this computer.",
+    ]);
     await page.getByRole("button", { name: "Start the first lesson" }).click();
     await expect(heading(page)).toHaveText("Install, sign in and look around");
     expect(page.url()).toMatch(/#\/lesson\/b-1$/);

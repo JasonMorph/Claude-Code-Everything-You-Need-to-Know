@@ -39,7 +39,7 @@ describe("the shell", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Start the first lesson" }),
+      screen.getByRole("link", { name: "See how it works" }),
     ).toBeInTheDocument();
   });
 
@@ -744,6 +744,25 @@ describe("Settings", () => {
     await user.click(within(motion).getByRole("radio", { name: "Full" }));
     expect(root.dataset.motion).toBe("full");
     expect(localStorage.getItem("quest.motion")).toBe("full");
+  });
+
+  test("Help's How it works closes Settings and shows How it works again from its first scene", async () => {
+    const { user, page, dialog } = await openSettings();
+    await user.click(
+      within(dialog).getByRole("button", { name: "How it works" }),
+    );
+    await waitFor(() => {
+      expect(page.router.state.location.pathname).toBe("/how");
+    });
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your computer" }),
+    ).toBeInTheDocument();
+    // A Learner mid-Lesson goes back to it from the last scene.
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(
+      screen.getByRole("button", { name: /^Continue: / }),
+    ).toBeInTheDocument();
   });
 
   test("Help opens Commands by level and the Glossary in the page panel", async () => {

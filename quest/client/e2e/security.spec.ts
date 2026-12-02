@@ -318,7 +318,7 @@ test("the app itself connects, and its own POST raises the revision", async ({
   expect(health.status).toBe(200);
   await page.goto(copy.url);
   await expect(
-    page.getByRole("button", { name: "Start the first lesson" }),
+    page.getByRole("link", { name: "See how it works" }),
   ).toBeVisible();
   await expect(page.locator("[data-connection=waiting]")).toHaveCount(0);
   const before = await revision();

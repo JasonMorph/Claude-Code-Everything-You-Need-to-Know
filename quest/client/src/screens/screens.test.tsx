@@ -72,9 +72,15 @@ const APP_WORDS: readonly RegExp[] = [
   /^Learn Claude Code by using it\.$/,
   /^Every lesson happens in a real project, your Practice copy, with this page beside your terminal\.$/,
   /^This page$/,
-  /^shows one step at a time and checks your work as you go$/,
   /^Your terminal$/,
-  /^is the other window: each step says what to do there$/,
+  /^See how it works$/,
+  /^(Your computer|Your Claude Code|How a step plays)$/,
+  /^[123]$/,
+  /^Everything happens on your computer: this page, a real terminal beside each step, and each Lesson's project in your Practice copy\. The course sends nothing anywhere\.$/,
+  /^In the terminal you start Claude Code yourself, with your own account\. The course never reads your sign-in, and keeps nothing you type\.$/,
+  /^Read the step, then do it in the terminal: Insert puts its command there for you\. The page checks your files as you work, and you go on\.$/,
+  /^(Back|Next|Skip|Play again)$/,
+  /^(Claude Code|git) is on this computer\.$/,
   /^Start the first lesson$/,
   /^Practise again$/,
   /^You finished this lesson\. Practise it again any time: your Badge stays\.$/,
@@ -248,7 +254,7 @@ function unquoted(snapshot: Snapshot): string[] {
 }
 
 describe("Welcome", () => {
-  test("a first run greets by first name and starts the course's next Lesson", async () => {
+  test("a first run greets by first name, shows how it works, then starts the course's next Lesson", async () => {
     const user = userEvent.setup();
     const page = renderConnected(
       "/",
@@ -262,6 +268,23 @@ describe("Welcome", () => {
       }),
     ).toBeInTheDocument();
     expect(unquoted(snapshotOf(overview))).toEqual([]);
+    expect(
+      screen.queryByRole("button", { name: "Start the first lesson" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "See how it works" }));
+    await waitFor(() => {
+      expect(page.router.state.location.pathname).toBe("/how");
+    });
+    for (const name of ["Your computer", "Your Claude Code"]) {
+      expect(screen.getByRole("heading", { level: 1, name })).toHaveFocus();
+      expect(unquoted(snapshotOf(overview))).toEqual([]);
+      await user.click(screen.getByRole("button", { name: "Next" }));
+    }
+    expect(
+      screen.getByRole("heading", { level: 1, name: "How a step plays" }),
+    ).toHaveFocus();
+    expect(unquoted(snapshotOf(overview))).toEqual([]);
+    expect(page.posts).toEqual([]);
     const held = page.hold();
     await user.click(
       screen.getByRole("button", { name: "Start the first lesson" }),
@@ -278,6 +301,80 @@ describe("Welcome", () => {
     await waitFor(() => {
       expect(page.router.state.location.pathname).toBe("/lesson/b-1");
     });
+  });
+
+  test("How it works: Skip goes to its last scene, Back and the scene list go to any other", async () => {
+    const user = userEvent.setup();
+    renderConnected("/how", snapshotOf(overview, { welcomed: false }));
+    const scenes = screen.getByRole("navigation", { name: "How it works" });
+    const current = () =>
+      within(scenes)
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-current") === "step")
+        .map((b) => b.textContent);
+    expect(current()).toEqual(["1Your computer"]);
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(current()).toEqual(["3How a step plays"]);
+    expect(
+      screen.getByRole("button", { name: "Start the first lesson" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(current()).toEqual(["2Your Claude Code"]);
+    await user.click(
+      within(scenes).getByRole("button", { name: /Your computer/ }),
+    );
+    expect(current()).toEqual(["1Your computer"]);
+  });
+
+  test("How it works says what the app found on the PATH, and Lesson 1 helps where Claude Code isn't", () => {
+    const at = snapshotOf(overview, { welcomed: false });
+    for (const [ready, words] of [
+      [
+        { claude: false, git: true },
+        [
+          "Claude Code isn't on this computer yet: Lesson 1 helps you install it.",
+          "git is on this computer.",
+        ],
+      ],
+      [
+        { claude: null, git: false },
+        [
+          "Looking for Claude Code on this computer…",
+          "git isn't on this computer yet: install it before you start, as the Lessons use it.",
+        ],
+      ],
+    ] as const) {
+      renderConnected("/how", {
+        ...at,
+        learner: { ...at.learner, ready },
+      });
+      act(() => {
+        screen.getByRole("button", { name: "Skip" }).click();
+      });
+      expect(
+        within(screen.getByRole("list", { name: "On this computer" }))
+          .getAllByRole("listitem")
+          .map((li) => li.textContent),
+      ).toEqual(words);
+      cleanup();
+    }
+  });
+
+  test("a welcomed Learner who opens How it works again continues where the course is", () => {
+    renderConnected(
+      "/how",
+      snapshotOf(overviewAt("b-4"), { welcomed: true, course: fullCourse }),
+    );
+    act(() => {
+      screen.getByRole("button", { name: "Skip" }).click();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Start the first lesson" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /^Continue: / }),
+    ).toBeInTheDocument();
   });
 
   test("no greeting without a name", () => {

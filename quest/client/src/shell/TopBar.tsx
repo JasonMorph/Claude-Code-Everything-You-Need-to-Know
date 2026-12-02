@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useMatch } from "react-router";
+import { useLocation, useMatch, useNavigate } from "react-router";
 import type { Snapshot, StepSummary } from "@quest/contract";
 import { Button } from "../components/Button";
 import { Command } from "../components/Command";
@@ -348,6 +348,7 @@ export function TopBar() {
   // shows its crumbs alone.
   const active = lesson !== null && snapshot?.lesson.id === lesson.id;
   const [panel, setPanel] = useState<OpenPanel>(null);
+  const navigate = useNavigate();
   const [visiting, setVisiting] = useState<StepSummary["id"] | null>(null);
   const closePanel = () => {
     setVisiting(null);
@@ -540,6 +541,10 @@ export function TopBar() {
           onOpenPage={(path) => {
             setPanel(null);
             pages.open(path);
+          }}
+          onShowHowItWorks={() => {
+            setPanel(null);
+            void navigate("/how");
           }}
         />
       </Panel>

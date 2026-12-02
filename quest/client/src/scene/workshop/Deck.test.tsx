@@ -394,7 +394,7 @@ test("the still tier draws no deck: no Explore, no toolbar, no taps on the room,
   const drawn: Drawn = { commands: [], pick: { kind: "pip" }, loads: 0 };
   renderMounted("/", snapshotOf(overview), { scene: sceneWith(drawn) });
   expect(
-    await screen.findByRole("button", { name: "Start the first lesson" }),
+    await screen.findByRole("link", { name: "See how it works" }),
   ).toBeInTheDocument();
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 50));

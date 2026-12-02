@@ -48,16 +48,18 @@ function releaseText(release: Release): string {
 /**
  * The Settings panel's body: the theme and motion choices, and the sound
  * choice where the page has sound, which apply at once and stay in this
- * browser; the Work folders slot; Help, which opens the
- * reference pages in the page panel; and the release the pages came from,
+ * browser; the Work folders slot; Help, which shows How it works again and
+ * opens the reference pages in the page panel; and the release the pages came from,
  * read from the page index when the panel opens. A mount adds its own
  * sections after Work folders and may hide Work folders, the release and the
  * Codespace line.
  */
 export function SettingsBody({
   onOpenPage,
+  onShowHowItWorks,
 }: {
   onOpenPage: (path: string) => void;
+  onShowHowItWorks: () => void;
 }) {
   const [theme, setTheme] = useState<ThemeChoice>(readTheme);
   const [motion, setMotion] = useState<MotionChoice>(readMotion);
@@ -134,6 +136,14 @@ export function SettingsBody({
         <h3 id={helpId} className="text-sm font-semibold">
           Help
         </h3>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-fit"
+          onClick={onShowHowItWorks}
+        >
+          How it works
+        </Button>
         <Button
           variant="ghost"
           size="sm"
