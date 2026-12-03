@@ -12,6 +12,8 @@
 //   - A step file never narrates a mistake Claude made as a fact (an ask's
 //     premise), and an expect on a Claude step never says what Claude will
 //     answer: live Claude may do otherwise.
+//   - A lesson page never says the course is simulated (Questerm's words),
+//     and has no "On your own computer" section: the Learner is on it.
 // ALLOWED lists what the lesson rewrites (ticket L10) still have to fix,
 // rule by rule; a second test fails on any entry that no longer applies, so
 // the list only shrinks, and ends empty.
@@ -32,41 +34,65 @@ const CHECKS = join(COURSE, 'practice-template/checks/lessons');
 
 /**
  * What the rewrites still have to fix: `lesson:rule` pairs. Rules: claude,
- * home, network, env-copy, whole-env, spawn-not-slow, premise, narrated.
+ * home, network, env-copy, whole-env, spawn-not-slow, premise, narrated,
+ * page-words.
  * @type {Set<string>}
  */
 const ALLOWED = new Set([
-  'b-1:claude',
-  'b-1:premise',
+  'b-2:page-words',
   'b-2:premise',
+  'b-6:page-words',
   'b-6:premise',
+  'b-4:page-words',
   'b-4:premise',
+  'b-5:page-words',
+  'b-capstone:page-words',
   'b-3:env-copy',
+  'b-3:page-words',
+  'i-2:page-words',
   'i-2:premise',
+  'i-1:page-words',
   'i-1:premise',
+  'i-4:page-words',
   'i-4:premise',
   'i-6:env-copy',
+  'i-6:page-words',
   'i-6:whole-env',
   'i-7:env-copy',
+  'i-7:page-words',
   'i-7:whole-env',
   'i-capstone:env-copy',
+  'i-capstone:page-words',
   'i-capstone:whole-env',
+  'i-3:page-words',
+  'i-5:page-words',
   'i-5:whole-env',
   'i-8:env-copy',
   'i-8:home',
+  'i-8:page-words',
+  'a-2:page-words',
   'a-2:premise',
   'a-8:env-copy',
+  'a-8:page-words',
   'a-8:premise',
   'a-8:whole-env',
   'a-7:home',
+  'a-7:page-words',
   'a-7:whole-env',
   'a-9:narrated',
+  'a-9:page-words',
   'a-9:premise',
+  'a-6:page-words',
   'a-capstone:env-copy',
   'a-capstone:network',
+  'a-capstone:page-words',
   'a-capstone:whole-env',
+  'a-1:page-words',
+  'a-3:page-words',
   'a-4:home',
+  'a-4:page-words',
   'a-5:network',
+  'a-5:page-words',
 ]);
 
 /** @type {Map<string, string[]>} lesson:rule to what was found */
@@ -263,6 +289,16 @@ for (const id of LESSONS) {
       if (!paths.some((p) => existsSync(join(COURSE, 'practice-template/lessons', id, 'project', p)))) flag(id, 'premise', `${id}.md:${i + 1}`);
     }
     if (key === 'expect' && /^claude/.test(where) && NARRATED.test(value) && !/^If\b/.test(value) && !/\b(?:may|might)\b/.test(value)) flag(id, 'narrated', `${id}.md:${i + 1}`);
+  });
+}
+
+// --- The lesson pages ---
+
+const PAGE_WORDS = /questerm|written in advance|practice workspace|practice terminal|practice account|simulat|in this practice|^## On your own computer/im;
+for (const lesson of manifest.lessons) {
+  const text = readFileSync(join(COURSE, lesson.page), 'utf8');
+  text.split('\n').forEach((line, i) => {
+    if (PAGE_WORDS.test(line)) flag(lesson.id, 'page-words', `${lesson.page}:${i + 1}`);
   });
 }
 

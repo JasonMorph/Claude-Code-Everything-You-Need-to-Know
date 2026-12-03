@@ -22,9 +22,7 @@
       "steps": "course/steps/b-1.md",
       "check": "b-1",
       "folder": "copy",
-      "slow": [
-        0
-      ]
+      "slow": []
     },
     {
       "id": "b-2",

@@ -1,41 +1,16 @@
 // @ts-check
 // Start Claude Code and check what it tells you (the real-world course,
-// Beginner lesson 1). The check runs `claude --version` itself, and reads
-// the bakery's home page as a browser shows it, against Nadia's hours sheet:
+// Beginner lesson 1). The check reads the bakery's home page as a browser
+// shows it, against Nadia's hours sheet:
 // the hours list gives her hours, no old time is left anywhere on the page,
 // Sunday brunch, which the sheet doesn't cover, is kept and marked for Nadia
 // to confirm, and the page's other true lines are kept.
-import { runCommand, shellNotFound } from '../command.mjs';
 import { clock, HOURS, hoursRows, OPEN, quote, timesIn, untouched } from './bakery.mjs';
 import { readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 
 export const title = 'Start Claude Code and check what it tells you';
-
-// The longest `claude --version` may run, in milliseconds.
-export const VERSION_LIMIT = 30_000;
-
-const VERSION = /^\d+\.\d+\.\d+ \(Claude Code\)/m;
-const FIX_PATH = "Open a new terminal window and try again. If it still fails, the install folder isn't on your PATH: follow Troubleshoot installation (step 2 of this lesson links it).";
-const NOT_FOUND = "The check couldn't find `claude` on the PATH of the shell it ran in. Run `claude --version` in a new terminal window. If it prints a version there, start the lesson's checks again from that window. If it fails there too, the install folder isn't on your PATH: follow Troubleshoot installation (step 2 of this lesson links it).";
-
-/** @type {Item} */
-export const claudeVersion = {
-  text: '`claude --version` prints a Claude Code version',
-  // It runs on the Learner's machine: a GitHub runner has no Claude Code.
-  local: true,
-  check(repo) {
-    const run = runCommand('claude', ['--version'], { cwd: repo.dir, encoding: 'utf8', timeout: VERSION_LIMIT });
-    if (/** @type {NodeJS.ErrnoException | undefined} */ (run.error)?.code === 'ENOENT' || (!run.error && run.status !== 0 && shellNotFound(run))) return NOT_FOUND;
-    if (/** @type {NodeJS.ErrnoException | undefined} */ (run.error)?.code === 'ETIMEDOUT') return `\`claude --version\` didn't finish within ${VERSION_LIMIT / 1000} seconds. Run it on its own and see what it waits for.`;
-    if (run.error) return `The check couldn't run \`claude --version\`: ${run.error.message}`;
-    const out = `${run.stdout ?? ''}`;
-    if (run.status === 0 && VERSION.test(out)) return true;
-    const said = `${out}\n${run.stderr ?? ''}`.trim().split(/\r?\n/)[0] ?? '';
-    return `\`claude --version\` printed ${said ? `"${said.slice(0, 120)}"` : 'nothing'}${run.status ? ` and exited with ${run.status}` : ''}, not a line such as \`2.1.0 (Claude Code)\`. ${FIX_PATH}`;
-  },
-};
 
 export const PAGE = 'website/index.html';
 const SHEET = HOURS.sheet;
@@ -159,4 +134,4 @@ export const othersKept = {
 };
 
 /** @type {Item[]} */
-export const items = [claudeVersion, hoursList, noOldTimes, brunchMarked, othersKept];
+export const items = [hoursList, noOldTimes, brunchMarked, othersKept];

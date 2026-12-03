@@ -16,7 +16,7 @@ const b1 = await import(pathToFileURL(join(checks, 'lessons/b-1.mjs')).href);
 
 const ORIGINAL = readFileSync(join(COURSE, 'practice-template/lessons/b-1/project/website/index.html'), 'utf8');
 const MODEL = readFileSync(join(COURSE, 'solutions/b-1/website/index.html'), 'utf8');
-const [, hours, old, brunch, kept] = b1.items;
+const [hours, old, brunch, kept] = b1.items;
 const READ = [hours, old, brunch, kept];
 
 // A practice copy whose first commit holds the nephew's home page, with
@@ -132,4 +132,9 @@ test('a missing page fails with the way back', () => {
   const dir = repo({ 'website/menu.html': '<h1>Menu</h1>' });
   commit(dir, 'start');
   for (const item of READ) says(item, openRepo(dir), /`website\/index\.html` is missing\. Reset this step/);
+});
+
+test('the check reads only the folder: it runs no program, not even `claude --version`', () => {
+  assert.equal(b1.items.length, 4);
+  assert.equal(b1.claudeVersion, undefined);
 });

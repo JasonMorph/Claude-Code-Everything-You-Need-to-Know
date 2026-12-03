@@ -14,8 +14,8 @@ Nadia's nephew built the bakery's website last year: four pages in `website/`, t
 
 ## You need
 
-- In Questerm: nothing. Claude Code is already installed in the practice workspace, and you are signed in as the practice account, **Practice Learner**. Claude's replies are written in advance, and nothing leaves your browser.
-- On your own computer: a terminal and a plan that includes Claude Code: Pro, Max, Ultra, Team or Enterprise, a Claude Console account, or a supported cloud provider. The free Claude plan doesn't include it ([Quickstart](https://code.claude.com/docs/en/quickstart)). Step 2 shows the install.
+- Claude Code on this computer, and a plan that includes it: Pro, Max, Ultra, Team or Enterprise, a Claude Console account, or a supported cloud provider. The free Claude plan doesn't include it ([Quickstart](https://code.claude.com/docs/en/quickstart)). Step 2 shows the install.
+- The course's terminal is a real shell on this computer, and the Claude Code you start in it is your own, signed in to your own account. The course never sees your sign-in or your conversation.
 
 ## The idea
 
@@ -31,14 +31,14 @@ Treat its answer as you would a new colleague's: before you act on it, open the 
    claude --version
    ```
 
-   You should see a version number followed by `(Claude Code)`. Questerm's practice workspace simulates Claude Code 2.1.309, so it prints that number; this lesson was checked against the documentation for 2.1.325, and on your own computer you'll see the version you installed. If the shell says `command not found: claude`, the install folder isn't on your `PATH` yet, the list of folders where the shell looks for programs: step 2 shows how to fix that on your own computer.
-2. **Install it on your own computer** (optional in Questerm). On your own computer you install Claude Code once, then run it in any folder:
+   You should see a version number followed by `(Claude Code)`: the version you installed. This lesson was checked against the documentation for 2.1.325, and any recent version works. If the shell says `command not found: claude`, the install folder isn't on your `PATH` yet, the list of folders where the shell looks for programs: step 2 shows how to fix that.
+2. **Install it, if you need to.** If step 1 showed a version, Claude Code is installed already: skip this step. You install Claude Code once, then run it in any folder:
 
    ```bash
    curl -fsSL https://claude.ai/install.sh | bash
    ```
 
-   **Windows:** `irm https://claude.ai/install.ps1 | iex`
+   **Windows:** `irm https://claude.ai/install.ps1 | iex`. In the Windows Command Prompt, where the prompt doesn't start with `PS`, type `curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd` instead. The installer shows no progress bar while it downloads.
 
    When it finishes, open a new terminal window and run `claude --version` again. If the shell says `command not found: claude`, first try a new terminal window: an open window keeps its old `PATH`. If that still fails, follow [Troubleshoot installation](https://code.claude.com/docs/en/troubleshoot-install#command-not-found-claude-after-installation).
 3. **Start Claude and trust the folder:**
@@ -47,7 +47,7 @@ Treat its answer as you would a new colleague's: before you act on it, open the 
    claude
    ```
 
-   Claude Code asks whether you trust this folder. This is your own practice copy, so read the dialog and accept it. Trust a folder only when you know where its files came from: a folder can carry its own settings, and trusting it lets them take effect. For a stranger's project, read its `.claude/` folder first. From now on, what you type goes to Claude, not to the shell.
+   If Claude Code asks you to sign in, choose your account type at the login prompt; with a Claude subscription or Console account, you then finish in your browser. If it asks whether you trust this folder, read the dialog: it asks the first time you start it in a folder. This is your own practice copy, so accept it. Trust a folder only when you know where its files came from: a folder can carry its own settings, and trusting it lets them take effect. For a stranger's project, read its `.claude/` folder first. From now on, what you type goes to Claude, not to the shell.
 
    When you want one shell command without leaving Claude, start the line with `!`. This one, `ls`, lists what is in a folder:
 
@@ -55,27 +55,26 @@ Treat its answer as you would a new colleague's: before you act on it, open the 
    !ls website
    ```
 
-   The line goes to the shell, not to Claude, and its output is added to the conversation. Without the `!`, the same words would go to Claude as a message. On your own computer Claude then answers that output, and the answer costs the same as a normal prompt.
-4. **Find a command, and see who you are signed in as.** Commands start with `/`. When you don't know a command's name, type `/help`: it lists the commands you can type, with what each one does. You can also type `/` in the input on its own and read the list above it, then type the first letters of a name to filter it, as in `/st` for `/status`. On your own computer that list also holds your skills and the commands your plugins add.
+   The line goes to the shell, not to Claude, and its output is added to the conversation. Without the `!`, the same words would go to Claude as a message. Claude then responds to that output, as it would to a message.
+4. **Find a command, and see who you are signed in as.** Commands start with `/`. When you don't know a command's name, type `/help`: it lists the commands you can type, with what each one does. You can also type `/` in the input on its own and read the list above it, then type the first letters of a name to filter it, as in `/st` for `/status`. That list also holds your skills and the commands your plugins add.
 
    Now type `/status`. The **Status** tab lists the version, the model and the account you signed in with. The account decides which models and features a session can use: when a colleague's Claude does something yours won't, compare accounts first. Press `Esc` to close it.
 5. **Ask, stop and ask again.** Ask `what's in this folder, and what is each file for?` While Claude is still answering, press `Esc`: Claude stops and waits for your next instruction, and keeps the work done so far. Press `Esc` whenever Claude heads the wrong way, then say what you want instead. Send the question again and let it finish. Now ask about the hours Nadia changed: `what hours does Nadia's hours sheet give for each day? Cite the file and line.`
-6. **Open the line yourself.** Open `brief/hours.md` in the files tab and read the lines Claude cited. This time Claude was right, and now you know it from Nadia's sheet, not from Claude.
-7. **Look at the home page.** A web page is for reading in a browser, as a customer reads it, so you check what it says there. Ask Claude `show me the home page`: it starts the website's preview, and the page opens in the **Preview** tab, beside the files tab. Read the line under the heading, the opening hours and the weekend pre-orders box.
+6. **Open the line yourself.** Open `brief/hours.md` in your editor and read the lines Claude cited. If every line matches what Claude said, you now know it from Nadia's sheet, not from Claude. If one doesn't, you've caught a wrong answer before Nadia relied on it.
+7. **Look at the home page.** A web page is for reading in a browser, as a customer reads it, so you check what it says there. Open the home page in the **Preview** tab and read the line under the heading, the opening hours and the weekend pre-orders box.
 
 ## Your turn
 
 1. In your own words, ask Claude to check every time the home page gives against Nadia's hours sheet, with the file and line for each verdict. Don't ask it to change the page yet. For example: `check every time and day on website/index.html against @brief/hours.md. For each one say whether the sheet agrees, and give the file and line.` Typing `@` before a path includes that file in your prompt, without waiting for Claude to find and read it.
 2. Open each line Claude cites for a time it says the sheet contradicts, and read it yourself. Decide from the sheet, not from Claude's verdict. Correct what the evidence contradicts, and mark what it doesn't cover for someone who can confirm it.
-3. Optional: tell Claude exactly what to change: every place the home page gives a time, from the hours sheet, and a mark on the brunch line for Nadia to confirm. Name the page, every place it gives a time, and what to leave as it is. Skip this step if you'd rather edit the page yourself in the files tab.
+3. Optional: tell Claude exactly what to change: every place the home page gives a time, from the hours sheet, and a mark on the brunch line for Nadia to confirm. Name the page, every place it gives a time, and what to leave as it is. Skip this step if you'd rather edit the page yourself in your editor.
 4. Make sure the home page gives Nadia's hours everywhere it states a time, marks the brunch line for Nadia to confirm, and keeps the other lines. Read the page in the Preview tab, and ask Claude to change what's still wrong. Either way, read the result. Change only what the sheet contradicts: the times, and nothing else on the page.
 5. End the session with `/exit`. Your corrected page stays in the files.
 
 ## Check
 
-The Lesson's check reads five things:
+The Lesson's check reads four things:
 
-- `claude --version` prints a Claude Code version
 - the hours list on `website/index.html` gives Nadia's hours from `brief/hours.md`
 - no line of the home page still gives 7am or 4pm
 - the Sunday brunch line is kept and marked for Nadia to confirm
@@ -83,16 +82,17 @@ The Lesson's check reads five things:
 
 What only you can judge: would a customer who reads only the home page know when the shop is open on every day of the week?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
-Everything above ran in Questerm's practice workspace, with Claude's replies written in advance and the practice account. To do it for real you need Claude Code on your computer and a plan that includes it, as **You need** says.
+You did this in the bakery's practice copy. To do the same with your own documents, in a terminal outside the course (macOS: Terminal, in Applications, Utilities; Windows: PowerShell; Linux: your terminal app; new to terminals? Anthropic's [terminal guide for new users](https://code.claude.com/docs/en/terminal-guide) walks through it):
 
-1. **Open a terminal.** macOS: Terminal (in Applications, Utilities). Windows: PowerShell. Linux: your terminal app. New to terminals? Anthropic's [terminal guide for new users](https://code.claude.com/docs/en/terminal-guide) walks through it.
-2. **Install**, as in step 2. To move to the latest version later, run `claude update`; a native install also updates itself in the background. In the Windows Command Prompt, where the prompt doesn't start with `PS`, type `curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd && del install.cmd` instead. The installer shows no progress bar while it downloads. If you'd rather not use a terminal at all, the Claude **Desktop app** (macOS, Windows) has Claude Code in its **Code** tab.
-3. **Make a practice folder** with a page or two and the documents they should agree with, and move into it: `cd` followed by the folder's path. Don't start Claude in your home folder; trust there isn't remembered.
-4. **Start Claude:** `claude`. The first time, it opens your browser to sign in. Then the trust dialog appears; trust a folder you made.
-5. Ask a question about your documents with "cite the file and line", and open what it cites.
-6. To read a page as a visitor does, open its file in your browser. When the project has a preview command, as the bakery's `npm run preview` is, Claude can start it and give you the address to open, such as `http://localhost:8080`.
+1. **Make a folder** with a page or two and the documents they should agree with, and move into it: `cd` followed by the folder's path. Don't start Claude in your home folder; trust there isn't remembered.
+2. **Start Claude:** `claude`, and trust a folder you made.
+3. Ask a question about your documents with "cite the file and line", and open what it cites.
+4. To read a page as a visitor does, open its file in your browser. When the project has a preview command, as the bakery's `npm run preview` is, Claude can start it and give you the address to open, such as `http://localhost:8080`.
+
+To move to the latest version later, run `claude update`; a native install also updates itself in the background. If you'd rather not use a terminal at all, the Claude **Desktop app** (macOS, Windows) has Claude Code in its **Code** tab.
 
 ## Technical detail
 
@@ -116,7 +116,5 @@ Everything above ran in Questerm's practice workspace, with Claude's replies wri
 | `@` and a path | includes that file in your message | the file appears as attached | over the read limit, it isn't included whole | [Common workflows](https://code.claude.com/docs/en/common-workflows) |
 | `Esc` | stops the current answer or tool call; the work so far is kept | Claude waits for your next message | none | [Interactive mode](https://code.claude.com/docs/en/interactive-mode) |
 | `/exit` | ends the session; `claude -c` resumes the latest one in this folder | you're back at the shell prompt | none | [Sessions](https://code.claude.com/docs/en/sessions) |
-
-In this practice terminal `/help` and the `/` list hold the commands the course has taught so far, you type the rest of a command's name instead of pressing `Tab` for it, prompt suggestions are not shown, and a message you type while Claude works is listed above the input but not answered. On your own computer all of these work as the table says.
 
 The habit, ask for the source and open it, is the same everywhere. In the Desktop app's Code tab and the VS Code extension, citations are clickable and there's no shell prompt to confuse with the conversation. In Claude on the web or in the Claude apps without Claude Code, you attach the documents yourself and Claude can't open files you didn't give it, so ask it to quote the passage rather than give a line number.
