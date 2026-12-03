@@ -43,6 +43,9 @@ const PATH: ArgTest = {
 export const PROBES: Readonly<Record<string, Probe>> = {
   worktrees: { args: [COUNT], watching: "git worktree list" },
   "worktree-session": { args: [NAME], watching: "git worktree list" },
+  "worktree-changed": { args: [NAME, PATH], watching: "git status" },
+  committed: { args: [NAME, PATH], watching: "git log" },
+  "merge-ran": { args: [BRANCH], watching: "git status" },
   "branch-ahead": { args: [BRANCH], watching: "git branch", fresh: true },
   merged: { args: [BRANCH], many: true, watching: "git log" },
   gone: { args: [PATH], watching: "git worktree list" },

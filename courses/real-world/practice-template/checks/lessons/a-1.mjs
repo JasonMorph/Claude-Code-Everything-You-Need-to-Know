@@ -780,7 +780,7 @@ function readmeHint(repo) {
       if (after === null) continue;
       const before = new Set((ask(repo, 'show', `${sha}^:./${README}`) ?? '').split(/\r?\n/).map(plainLine));
       const lost = after.split(/\r?\n/).map(plainLine).filter((l) => l && !before.has(l) && !now.has(l));
-      if (lost.length) return `\`${README}\` on \`main\` has lost the line ${job.job}'s commit ${short(sha)} added: "${quote(/** @type {string} */ (lost[0]))}". Both branches added a line at its end, and when that conflict was settled only one was kept. Put it back beside the other one, and commit.`;
+      if (lost.length) return `\`${README}\` on \`main\` has lost the line ${job.job}'s commit ${short(sha)} added: "${quote(/** @type {string} */ (lost[0]))}". Both branches added a line to it, and only one was kept. Put it back beside the other one, and commit.`;
     }
   }
   return null;

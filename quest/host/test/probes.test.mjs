@@ -49,6 +49,9 @@ test("probes: each takes its arguments, and nothing else", () => {
   for (const ok of [
     ["worktrees", ["2"]],
     ["worktree-session", ["comments-fix"]],
+    ["worktree-changed", ["print-view", "kitchen/"]],
+    ["committed", ["gift-boxes", "api/"]],
+    ["merge-ran", ["worktree-gift-boxes"]],
     ["branch-ahead", ["feature/x"]],
     ["merged", ["a", "b-2"]],
     ["gone", [".claude/worktrees/docs-pass"]],
@@ -155,12 +158,28 @@ test("probes: worktrees counts the live ones under .claude/worktrees/, and gone 
     });
   }));
 
-test("probes: worktree-session wants the worktree under .claude/worktrees/ locked by a Claude Code session, not one made in the shell", () =>
+test("probes: worktree-session wants .claude/worktrees/<name> on its branch worktree-<name>, as claude --worktree makes it; no lock is read", () =>
   withRepo(started, (dir) => {
     assert.match(
       probe(dir, "worktree-session", "comments-fix").hint,
-      /no \.claude\/worktrees\/comments-fix yet/,
+      /no \.claude\/worktrees\/comments-fix yet: start one with claude --worktree comments-fix/,
     );
+    git(
+      dir,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "other",
+      ".claude/worktrees/comments-fix",
+    );
+    const wrong = probe(dir, "worktree-session", "comments-fix");
+    assert.equal(wrong.pass, false, "on another branch");
+    assert.match(
+      wrong.hint,
+      /is there, but on other, not worktree-comments-fix/,
+    );
+    git(dir, "worktree", "remove", ".claude/worktrees/comments-fix");
     git(
       dir,
       "worktree",
@@ -170,34 +189,110 @@ test("probes: worktree-session wants the worktree under .claude/worktrees/ locke
       "worktree-comments-fix",
       ".claude/worktrees/comments-fix",
     );
-    const shell = probe(dir, "worktree-session", "comments-fix");
-    assert.equal(shell.pass, false, "a shell-made worktree has no session");
-    assert.match(
-      shell.hint,
-      /is there, but no Claude Code session runs in it: start one with claude --worktree comments-fix/,
-    );
-    git(
-      dir,
-      "worktree",
-      "lock",
-      "--reason",
-      "claude session comments-fix (pid 4242 start 2027-05-28T09:00:00.000Z)",
-      ".claude/worktrees/comments-fix",
-    );
-    const session = probe(dir, "worktree-session", "comments-fix");
+    const made = probe(dir, "worktree-session", "comments-fix");
     assert.deepEqual(
-      [session.pass, session.evidence],
-      [true, "A Claude Code session runs in .claude/worktrees/comments-fix"],
+      [made.pass, made.evidence],
+      [
+        true,
+        ".claude/worktrees/comments-fix is there, on worktree-comments-fix",
+      ],
     );
-    assert.notEqual(session.state, shell.state, "the state follows the lock");
+    assert.notEqual(made.state, wrong.state, "the state follows the branch");
     assert.equal(
       probe(dir, "worktree-session", "schedule-test").pass,
       false,
       "another name's worktree does not count",
     );
-    git(dir, "worktree", "unlock", ".claude/worktrees/comments-fix");
-    assert.equal(probe(dir, "worktree-session", "comments-fix").pass, false);
     git(dir, "worktree", "remove", ".claude/worktrees/comments-fix");
+  }));
+
+test("probes: worktree-changed sees a change under a path, uncommitted or committed; committed wants it all committed; merge-ran sees a merge stopped or done", () =>
+  withRepo(started, (dir) => {
+    write(dir, { "kitchen/list.js": "export {};\n", "README.md": "hi\n" });
+    commit(dir, "kitchen");
+    const wt = join(dir, ".claude/worktrees/print-view");
+    git(
+      dir,
+      "worktree",
+      "add",
+      "-q",
+      "-b",
+      "worktree-print-view",
+      ".claude/worktrees/print-view",
+    );
+    assert.match(
+      probe(dir, "worktree-changed", "print-view", "kitchen/").hint,
+      /Nothing under kitchen\/ has changed in \.claude\/worktrees\/print-view yet\./,
+    );
+    assert.match(
+      probe(dir, "worktree-changed", "gift-boxes", "api/").hint,
+      /shows no \.claude\/worktrees\/gift-boxes/,
+    );
+    write(wt, { "README.md": "hi\nprint\n" });
+    assert.equal(
+      probe(dir, "worktree-changed", "print-view", "kitchen/").pass,
+      false,
+      "a change elsewhere doesn't count",
+    );
+    write(wt, {
+      "kitchen/list.js": "export const a = 1;\n",
+      "kitchen/style.css": "p {}\n",
+    });
+    const changed = probe(dir, "worktree-changed", "print-view", "kitchen/");
+    assert.deepEqual(
+      [changed.pass, changed.evidence],
+      [
+        true,
+        ".claude/worktrees/print-view changed kitchen/: kitchen/list.js, kitchen/style.css",
+      ],
+    );
+    assert.match(
+      probe(dir, "committed", "print-view", "kitchen/").hint,
+      /^worktree-print-view has no commit under kitchen\/ yet\.$/,
+    );
+    git(wt, "add", "kitchen/list.js");
+    git(wt, "commit", "-q", "-m", "Print view");
+    assert.equal(
+      probe(dir, "worktree-changed", "print-view", "kitchen/").pass,
+      true,
+    );
+    assert.match(
+      probe(dir, "committed", "print-view", "kitchen/").hint,
+      /has a commit, but kitchen\/style\.css under kitchen\/ is still uncommitted\.$/,
+    );
+    git(wt, "add", "-A");
+    git(wt, "commit", "-q", "-m", "Print styles");
+    const done = probe(dir, "committed", "print-view", "kitchen/");
+    assert.equal(done.pass, true);
+    assert.match(
+      done.evidence,
+      /^worktree-print-view: \w+ Print styles, \w+ Print view$/,
+    );
+    // A merge that stops on README.md, then one that finishes.
+    write(dir, { "README.md": "hi\nmain\n" });
+    commit(dir, "main's line");
+    assert.match(
+      probe(dir, "merge-ran", "worktree-print-view").hint,
+      /^No merge of worktree-print-view has started yet\.$/,
+    );
+    assert.throws(() => git(dir, "merge", "--no-edit", "worktree-print-view"));
+    assert.equal(
+      probe(dir, "merge-ran", "worktree-print-view").evidence,
+      "A merge of worktree-print-view stopped part way",
+    );
+    write(dir, { "README.md": "hi\nmain\nprint\n" });
+    git(dir, "add", "README.md");
+    git(dir, "commit", "-q", "--no-edit");
+    assert.equal(
+      probe(dir, "merge-ran", "worktree-print-view").evidence,
+      "worktree-print-view is merged into HEAD",
+    );
+    assert.match(
+      probe(dir, "committed", "print-view", "kitchen/").hint,
+      /no commit under kitchen\/ yet/,
+      "once merged, HEAD has its commits",
+    );
+    git(dir, "worktree", "remove", "--force", ".claude/worktrees/print-view");
   }));
 
 test("probes: branch-ahead finds the branch and its state is its commit; merged wants each branch in HEAD", () =>

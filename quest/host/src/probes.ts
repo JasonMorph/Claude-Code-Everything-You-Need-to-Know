@@ -73,32 +73,130 @@ function worktrees(repo: Repo, [n = ""]: string[]): Probed {
   return { pass: false, hint, state };
 }
 
-// `worktree-session <name>`: a Claude Code session runs in
-// .claude/worktrees/<name>. git lists that worktree, locked with the reason
-// `claude --worktree` gives it while its session runs (`claude session
-// <name> (pid <n> start <date>)`, as the guide's a-1 check reads it), so a
-// worktree made in the shell with `git worktree add` doesn't pass.
+// `worktree-session <name>`: .claude/worktrees/<name> is a live worktree on
+// the branch `worktree-<name>`, where `claude --worktree <name>` makes it
+// (code.claude.com/docs/en/worktrees). It reads no lock: what a lock's
+// reason says isn't documented.
+const worktreeAt = (repo: Repo, name: string) =>
+  claudeWorktrees(live(repo)).find((r) => nameOf(r.path) === name);
 function worktreeSession(repo: Repo, [name = ""]: string[]): Probed {
-  const at = claudeWorktrees(live(repo)).find((r) => nameOf(r.path) === name);
-  const state = digest(at ? `${at.path} ${String(at.locked)}` : "");
+  const at = worktreeAt(repo, name);
+  const state = digest(at ? `${at.path} ${String(at.branch)}` : "");
   const where = `${CLAUDE_WORKTREES.slice(1)}${name}`;
   if (!at)
     return {
       pass: false,
-      hint: `git worktree list shows no ${where} yet.`,
+      hint: `git worktree list shows no ${where} yet: start one with claude --worktree ${name}.`,
       state,
     };
-  if (typeof at.locked !== "string" || !/^"?claude session\b/.test(at.locked))
+  if (at.branch !== `worktree-${name}`)
     return {
       pass: false,
-      hint: `${where} is there, but no Claude Code session runs in it: start one with claude --worktree ${name}.`,
+      hint: `${where} is there, but on ${at.branch ?? "no branch"}, not worktree-${name}: claude --worktree ${name} makes it on worktree-${name}.`,
       state,
     };
   return {
     pass: true,
-    evidence: `A Claude Code session runs in ${where}`,
+    evidence: `${where} is there, on worktree-${name}`,
     state,
   };
+}
+
+// The worktree's uncommitted changes under `path`, and the commits on
+// `worktree-<name>` that HEAD lacks and that touch it.
+function workUnder(repo: Repo, name: string, path: string) {
+  const at = worktreeAt(repo, name);
+  const status = at
+    ? (ask(repo, "-C", at.path, "status", "--porcelain", "--", path) ?? "")
+    : "";
+  const commits = branchSha(repo, `worktree-${name}`)
+    ? (ask(
+        repo,
+        "log",
+        "--format=%h %s",
+        `HEAD..refs/heads/worktree-${name}`,
+        "--",
+        path,
+      ) ?? "")
+    : "";
+  const lines = (t: string) => t.split("\n").filter(Boolean);
+  // Paths alone: git's answer is trimmed, so the first status line may have
+  // lost its leading space.
+  const paths = lines(status).map((l) => l.replace(/^\s*\S{1,2}\s+/, ""));
+  return { at, status: paths, commits: lines(commits) };
+}
+
+// `worktree-changed <name> <path>`: the worktree has a change under `path`,
+// uncommitted or in a commit on its branch that HEAD lacks.
+function worktreeChanged(repo: Repo, [name = "", path = ""]: string[]): Probed {
+  const w = workUnder(repo, name, path);
+  const state = digest(`${w.status.join("\n")}\n${w.commits.join("\n")}`);
+  const where = `${CLAUDE_WORKTREES.slice(1)}${name}`;
+  if (!w.at && !w.commits.length)
+    return { pass: false, hint: `git worktree list shows no ${where}.`, state };
+  if (!w.status.length && !w.commits.length)
+    return {
+      pass: false,
+      hint: `Nothing under ${path} has changed in ${where} yet.`,
+      state,
+    };
+  return {
+    pass: true,
+    evidence: `${where} changed ${path}: ${some([...w.status, ...w.commits])}`,
+    state,
+  };
+}
+
+// `committed <name> <path>`: worktree-<name> has a commit HEAD lacks that
+// touches `path`, and nothing under `path` is left uncommitted in its
+// worktree. Not fresh: a commit made before the step counts.
+function committed(repo: Repo, [name = "", path = ""]: string[]): Probed {
+  const w = workUnder(repo, name, path);
+  const state = digest(`${w.status.join("\n")}\n${w.commits.join("\n")}`);
+  const branch = `worktree-${name}`;
+  if (!branchSha(repo, branch))
+    return { pass: false, hint: `No branch ${branch} here.`, state };
+  if (!w.commits.length)
+    return {
+      pass: false,
+      hint: `${branch} has no commit under ${path} yet.`,
+      state,
+    };
+  if (w.status.length)
+    return {
+      pass: false,
+      hint: `${branch} has a commit, but ${some(w.status)} under ${path} is still uncommitted.`,
+      state,
+    };
+  return { pass: true, evidence: `${branch}: ${some(w.commits)}`, state };
+}
+
+// `merge-ran <branch>`: a merge of the branch stopped part way (MERGE_HEAD
+// is its commit) or finished (it's an ancestor of HEAD).
+function mergeRan(repo: Repo, [branch = ""]: string[]): Probed {
+  const sha = branchSha(repo, branch);
+  const head = ask(repo, "rev-parse", "--verify", "-q", "HEAD^{commit}") ?? "";
+  const merging = ask(
+    repo,
+    "rev-parse",
+    "--verify",
+    "-q",
+    "MERGE_HEAD^{commit}",
+  );
+  const state = digest(`${head} ${merging ?? ""}`);
+  if (!sha) return { pass: false, hint: `No branch ${branch} here.`, state };
+  if (merging === sha)
+    return {
+      pass: true,
+      evidence: `A merge of ${branch} stopped part way`,
+      state,
+    };
+  if (
+    ask(repo, "merge-base", "--is-ancestor", `refs/heads/${branch}`, "HEAD") !==
+    null
+  )
+    return { pass: true, evidence: `${branch} is merged into HEAD`, state };
+  return { pass: false, hint: `No merge of ${branch} has started yet.`, state };
 }
 
 // `branch-ahead <branch>`: the branch is there; always fresh, so it passes
@@ -251,6 +349,9 @@ export const RUNS: Readonly<
 > = {
   worktrees,
   "worktree-session": worktreeSession,
+  "worktree-changed": worktreeChanged,
+  committed,
+  "merge-ran": mergeRan,
   "branch-ahead": branchAhead,
   merged,
   gone,

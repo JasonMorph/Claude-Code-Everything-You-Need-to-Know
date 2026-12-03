@@ -603,7 +603,7 @@ test("every probe has a Check line, worded for its arguments (ticket 265)", () =
   assert.equal(line("merged", "a"), "a is merged into your branch");
   assert.equal(
     line("worktree-session", "gift-boxes"),
-    "a Claude Code session runs in .claude/worktrees/gift-boxes",
+    ".claude/worktrees/gift-boxes is there, on its branch worktree-gift-boxes",
   );
   assert.equal(
     line("removed", "a.yml", "b.yml", "c.yml"),

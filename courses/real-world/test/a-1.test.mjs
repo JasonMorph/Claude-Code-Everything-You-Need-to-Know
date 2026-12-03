@@ -218,7 +218,7 @@ test("Claude's first merge, which keeps only the endpoint's README line, fails o
   const dir = bothJobs();
   mergeBoth(dir, readmeWith(BOXES_LINE));
   removeBoth(dir);
-  says(merged, dir, /^`README\.md` on `main` has lost the line the print view's commit [0-9a-f]{7} added: "To print the kitchen list, build it with `npm run kitchen` and print `kitchen\/index\.html`: the totals come first, the\.\.\."\. Both branches added a line at its end, and when that conflict was settled only one was kept/);
+  says(merged, dir, /^`README\.md` on `main` has lost the line the print view's commit [0-9a-f]{7} added: "To print the kitchen list, build it with `npm run kitchen` and print `kitchen\/index\.html`: the totals come first, the\.\.\."\. Both branches added a line to it, and only one was kept/);
   passes(dir, [removed]);
   write(dir, { 'README.md': BOTH });
   git(dir, 'commit', '-q', '-am', 'Keep the print view line in README.md');

@@ -125,6 +125,10 @@ export const PROBE_LINES: Readonly<
 > = {
   worktrees: ([n]) => C.probe.worktrees(Number(n)),
   "worktree-session": ([name = ""]) => C.probe.worktreeSession(name),
+  "worktree-changed": ([name = "", path = ""]) =>
+    C.probe.worktreeChanged(name, path),
+  committed: ([name = "", path = ""]) => C.probe.committed(name, path),
+  "merge-ran": ([branch = ""]) => C.probe.mergeRan(branch),
   "branch-ahead": ([branch = ""]) => C.probe.branchAhead(branch),
   merged: (branches) => C.probe.merged(andList(branches), branches.length),
   gone: ([path = ""]) => C.probe.gone(path),
