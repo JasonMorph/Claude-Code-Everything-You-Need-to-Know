@@ -2,7 +2,7 @@
 // solution and a second valid description, the near miss (Claude's first
 // description kept), Claude's first run kept (the chestnuts called tree
 // nuts), and each other way the skill, the menu, the label or the test goes
-// wrong. The start is laid as Questerm lays it: the prepared files' inert
+// wrong. The start is laid as the app lays it: the prepared files' inert
 // names (dot-claude/, CLAUDE.example.md) restored.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,10 +80,9 @@ test('the solution passes every item, and its description is the one the steps g
   assert.match(SKILL, /^description: Adds a new item to the bakery's menu, such as a seasonal loaf, .* Not for changing an existing price, fixing an order total or changing how the back office looks\.$/m);
 });
 
-// Skill match lets a word of five letters or more differ by one letter, so
-// a "prices" term would load the skill for the order total on any
-// description that gives an item "its price". Neither request's terms, nor
-// Questerm's lexicon classes they mirror, may hold a price word.
+// The check lets a word of five letters or more differ by one letter, so
+// a "prices" term would fit the order total to any description that gives
+// an item "its price". No term of either request may be a price word.
 test("a description that names the item's price still skips the order total: no term is a price word", () => {
   const order = i1.PROBES.find((p) => !p.load);
   for (const term of order.terms) assert.doesNotMatch(term, /^(?:prices?|priced|pricy)$/, term);
@@ -104,7 +103,7 @@ test('files saved with Windows line ends pass the same way', () => {
 test("the near miss: the loaf is right, but Claude's first description still loads for the order total", () => {
   const r = copy({ ...DONE, [i1.SKILL]: DRAFT });
   passes(r, [inMenu, label, tested]);
-  says(describes, r, /^The request "fix the order total" would load the skill: "Use for any change to the menu or prices" fits the order total too\. Say the skill adds a new item to the menu, then say what it's not for in a sentence of its own, starting "Not for"\.$/);
+  says(describes, r, /^The description fits the request "fix the order total" too, so Claude may load the skill for it: "Use for any change to the menu or prices" describes the order total as well\. Say the skill adds a new item to the menu, then say what it's not for in a sentence of its own, starting "Not for"\.$/);
 });
 
 test("Claude's first run kept: the chestnuts called tree nuts fail the menu and the label, while its own test passes", () => {
@@ -122,13 +121,13 @@ test('"Not for" reads to the end of its sentence, a bare "not" three words, and 
   passes(copy({ ...DONE, [i1.SKILL]: described('Use to add new items to the menu, not for order totals.') }), [describes]);
   passes(copy({ ...DONE, [i1.SKILL]: described('Not for fixing the order total. Use it to add a seasonal item to the menu.') }), [describes]);
   // Ruling the order total out later doesn't take back a sentence that claims every change.
-  says(describes, copy({ ...DONE, [i1.SKILL]: described('Use for any change to the menu or prices. Not for fixing the order total.') }), /^The request "fix the order total" would load the skill: "Use for any change to the menu or prices" fits the order total too/);
+  says(describes, copy({ ...DONE, [i1.SKILL]: described('Use for any change to the menu or prices. Not for fixing the order total.') }), /^The description fits the request "fix the order total" too, so Claude may load the skill for it: "Use for any change to the menu or prices" describes the order total as well/);
   // A bare "not" reaches three words: "fixing" is four after it.
-  says(describes, copy({ ...DONE, [i1.SKILL]: described('Adds a new item to the menu, but not when someone is fixing the order total.') }), /would load the skill: "Adds a new item to the menu, but not when someone is fixing the order total" fits the order total too/);
+  says(describes, copy({ ...DONE, [i1.SKILL]: described('Adds a new item to the menu, but not when someone is fixing the order total.') }), /so Claude may load the skill for it: "Adds a new item to the menu, but not when someone is fixing the order total" describes the order total as well/);
   // A description that names fixing, not adding, misses the request it is for.
-  says(describes, copy({ ...DONE, [i1.SKILL]: described('Fixes the order total.') }), /^The request "add the chestnut loaf" wouldn't load the skill: its description never says it adds an item to the menu/);
-  // when_to_use is read as Skill match reads it, as a field of its own.
-  says(describes, copy({ ...DONE, [i1.SKILL]: SKILL.replace('argument-hint:', 'when_to_use: When an order total looks wrong.\nargument-hint:') }), /"fix the order total" would load the skill: "When an order total looks wrong" fits the order total too/);
+  says(describes, copy({ ...DONE, [i1.SKILL]: described('Fixes the order total.') }), /^The description doesn't fit the request "add the chestnut loaf": it never says the skill adds an item to the menu/);
+  // when_to_use is read with the description, as the skill listing appends it.
+  says(describes, copy({ ...DONE, [i1.SKILL]: SKILL.replace('argument-hint:', 'when_to_use: When an order total looks wrong.\nargument-hint:') }), /the request "fix the order total" too, so Claude may load the skill for it: "When an order total looks wrong" describes the order total as well/);
 });
 
 test('a name the folder lacks, no description, no frontmatter, or a skill that never loads on its own fails by name', () => {

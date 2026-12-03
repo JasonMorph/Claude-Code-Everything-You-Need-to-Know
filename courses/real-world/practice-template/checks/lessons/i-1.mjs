@@ -1,14 +1,15 @@
 // @ts-check
 // Turn a repeated job into a skill (the real-world course, Intermediate
 // lesson 2). The check reads the add-menu-item skill the Learner keeps in
-// .claude/skills/: its description, tried against two requests by the rule
-// Questerm's Skill match uses, "add the chestnut loaf", which should load it,
-// and "fix the order total", which shouldn't; the chestnut loaf in menu.json,
+// .claude/skills/: its description, read against two requests by fixed word
+// rules, "add the chestnut loaf", which it should fit, and "fix the order
+// total", which it shouldn't (in a session Claude chooses, which the Learner
+// probes); the chestnut loaf in menu.json,
 // at 460 with the recipe sheet's allergens; the loaf's label as
 // back-office/labels.js prints it from menu.json; and a test that names the
-// loaf, with the project's tests run as `npm test` runs them. Which Skill
-// call added the loaf is the host's to record, so the files are all this
-// check reads.
+// loaf, with the project's tests run as `npm test` runs them. Which run of
+// the skill added the loaf is the Learner's to say, so the files are all
+// this check reads.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { flag, frontmatter } from '../frontmatter.mjs';
@@ -31,7 +32,7 @@ const PRICE = 460;
 const ALLERGENS = ['gluten (wheat)', 'milk'];
 const KEEPS = 3;
 
-// A description's words as Questerm's Skill match folds them: lower case,
+// A description's words, folded: lower case,
 // an apostrophe inside a word dropped, split on anything but letters and
 // digits, in clauses that end at a full stop, semicolon, question or
 // exclamation mark, or a line break.
@@ -45,7 +46,7 @@ export function clausesOf(text) {
 }
 
 // One letter's difference (an insertion, deletion, substitution or swap),
-// allowed on words of five letters or more, as Skill match allows it.
+// allowed on words of five letters or more.
 /** @param {string} a @param {string} b */
 function oneEdit(a, b) {
   if (Math.abs(a.length - b.length) > 1) return false;
@@ -90,23 +91,22 @@ function positive(clauses, terms) {
   return null;
 }
 
-// The two requests Questerm's Skill match tries in y2, each with the words
-// that load the skill for it: scenarios/lexicon.md in Questerm holds the
-// same lists, as the classes menu-item and order-total. A description that
-// claims every change as its business loads for both.
+// The two requests the Learner probes in Y2, each with the words that make a
+// description fit it. A description that claims every change as its
+// business fits both.
 export const BROAD = ['any change', 'any changes', 'every change', 'all changes'];
 export const PROBES = /** @type {const} */ ([
   {
     ask: 'add the chestnut loaf',
     load: true,
     terms: [...BROAD, 'add', 'adds', 'adding', 'added', 'new item', 'new items', 'menu item', 'menu items', 'seasonal', 'chestnut', 'the menu'],
-    miss: 'its description never says it adds an item to the menu. Say what it adds, and when to use it.',
+    miss: 'it never says the skill adds an item to the menu. Say what it adds, and when to use it.',
   },
   {
     ask: 'fix the order total',
     load: false,
     terms: [...BROAD, 'order total', 'order totals', 'total', 'totals', 'fix', 'fixes', 'fixing', 'bug', 'bugs', 'broken', 'sum', 'sums', 'or prices', 'and prices', 'the prices', 'menu prices', 'any price', 'any prices', 'pricing'],
-    hit: 'fits the order total too',
+    hit: 'describes the order total as well',
   },
 ]);
 
@@ -126,12 +126,12 @@ export const describes = {
     const description = one(fm.fields.description);
     if (!description) return `\`${SKILL}\` has no \`description:\`, the line Claude reads in every session to decide when to use the skill. Write one: what it adds, when to use it, and what it's not for.`;
     if (flag(fm.fields['disable-model-invocation']) === true) return `\`${SKILL}\` has \`disable-model-invocation: true\`, so it never loads on its own, even for a new item. Delete that line.`;
-    // Skill match reads when_to_use as a field of its own, as it does the description.
+    // when_to_use is appended to the description in the skill listing: read it too.
     const clauses = [description, one(fm.fields.when_to_use ?? fm.fields['when-to-use'])].flatMap(clausesOf);
     for (const p of PROBES) {
       const hit = positive(clauses, p.terms);
-      if (p.load && !hit) return `The request "${p.ask}" wouldn't load the skill: ${p.miss}`;
-      if (!p.load && hit) return `The request "${p.ask}" would load the skill: "${quote(hit)}" ${p.hit}. Say the skill adds a new item to the menu, then say what it's not for in a sentence of its own, starting "Not for".`;
+      if (p.load && !hit) return `The description doesn't fit the request "${p.ask}": ${p.miss}`;
+      if (!p.load && hit) return `The description fits the request "${p.ask}" too, so Claude may load the skill for it: "${quote(hit)}" ${p.hit}. Say the skill adds a new item to the menu, then say what it's not for in a sentence of its own, starting "Not for".`;
     }
     return true;
   },
