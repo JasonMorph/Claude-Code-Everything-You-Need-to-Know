@@ -1,6 +1,6 @@
 # Bound an unattended run
 
-<sub>**Advanced** · Lesson 3 of 6 · about 30 minutes · Needs: [lesson 2](02-reconcile-findings.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-24, not yet re-run in a real session</sub>
+<sub>**Advanced** · Lesson 3 of 6 · about 30 minutes · Needs: [lesson 2](02-reconcile-findings.md) · Verified against Claude Code v2.1.311 (stable) documentation on 2026-11-24, not yet re-run in a real session</sub>
 
 ## Goal
 
@@ -106,10 +106,10 @@ On a project of your own, a run must still establish that the OS sandbox starts 
 
 1. `claude -p` and all its flags belong to the command line and the Agent SDK ([Headless](https://code.claude.com/docs/en/headless)).
 2. The OS sandbox runs on macOS, Linux and WSL 2, not on native Windows. Without `failIfUnavailable`, a run whose sandbox can't start runs without one ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).
-3. Since 2.1.325, sandboxed commands follow the normal permission flow unless `autoAllowBashIfSandboxed` is set; in `dontAsk` mode that means denied unless allowed ([Permission modes](https://code.claude.com/docs/en/permission-modes)).
+3. From v2.1.325, sandboxed commands follow the normal permission flow unless `autoAllowBashIfSandboxed` is `true`, so in `dontAsk` mode they are denied unless allowed; before that, they ran without asking unless it was `false`, as `run/bounds.json` sets it ([Permission modes](https://code.claude.com/docs/en/permission-modes)).
 4. The sandbox fences commands only: Claude's file tools, MCP servers and hooks run outside it. Your `Edit(...)` rules are what fence file edits ([Permissions](https://code.claude.com/docs/en/permissions)).
 5. To run on a schedule without your laptop, cloud scheduled tasks (`/schedule`) are a research preview and need a claude.ai login; Desktop scheduled tasks run locally. A cron job that calls your runner is the plain option.
-6. `/loop` repeats a prompt in a session you leave open, as in `/loop 15m check whether the move finished`, and Claude paces the repeats itself if you leave the interval out ([Scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks)). It is for watching something while you are at the keyboard, not for an overnight run: it stops when the session ends, and a loop nobody cancels expires on its own, 7 days after it starts on 2.1.325 and 30 days from 2.1.330.
+6. `/loop` repeats a prompt in a session you leave open, as in `/loop 15m check whether the move finished`, and Claude paces the repeats itself if you leave the interval out ([Scheduled tasks](https://code.claude.com/docs/en/scheduled-tasks)). It is for watching something while you are at the keyboard, not for an overnight run: it stops when the session ends, and a loop nobody cancels expires on its own: from v2.1.330, 30 days after it starts; before that, 7 days.
 7. Remote Control lets you read and steer a session from claude.ai or the Claude app while it keeps running on your own machine: `/remote-control` opens the session you are in to it, and `claude remote-control` starts a server with no local session ([Remote Control](https://code.claude.com/docs/en/remote-control)). A cloud session, which `claude --cloud "<task>"` starts, is the other way round: it runs on cloud infrastructure, on a copy of the repository rather than your local checkout: a clone from GitHub or, for a repository with no GitHub remote, an upload of it with its history and uncommitted changes. Remote Control needs a paid Claude plan, your machine has to stay on, and the run still has only the bounds you gave it.
 
 ## Technical detail

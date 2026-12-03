@@ -1,6 +1,6 @@
 # Decide what each part may touch
 
-<sub>**Intermediate** · Lesson 3 of 6 · about 30 minutes · Needs: [Turn a repeated job into a skill](02-turn-a-repeated-job-into-a-skill.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
+<sub>**Intermediate** · Lesson 3 of 6 · about 30 minutes · Needs: [Turn a repeated job into a skill](02-turn-a-repeated-job-into-a-skill.md) · Verified against Claude Code v2.1.311 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
 
 ## Goal
 
@@ -56,7 +56,7 @@ Each rule gets two probes: one request it must block, and one it must let throug
 
    So, would the sandbox alone have kept the key from Claude's own Read tool? No: Claude's file tools run outside it and follow your permission rules instead. You need both: the rule for the tools, the sandbox for the commands.
 
-   Sam's sessions run commands near the key too, so turn the sandbox on in the shared settings: `Turn the sandbox on in the shared .claude/settings.json.` Before you go on: is `"sandbox": { "enabled": true }` in the shared file, beside the deny rule? On its own, that keeps the regular permission prompts for sandboxed commands. If Claude also set `autoAllowBashIfSandboxed`, ask it to take that out: with it, sandboxed commands run without asking, and your allow and ask rules for `npm` stop showing.
+   Sam's sessions run commands near the key too, so turn the sandbox on in the shared settings: `Turn the sandbox on in the shared .claude/settings.json.` Before you go on: is `"sandbox": { "enabled": true }` in the shared file, beside the deny rule? From v2.1.325, that on its own keeps the regular permission prompts for sandboxed commands; before that, sandboxed commands ran without asking unless `autoAllowBashIfSandboxed` was `false`. If Claude also set `autoAllowBashIfSandboxed`, ask it to take that out: with it, sandboxed commands run without asking, and your allow and ask rules for `npm` stop showing.
 
 ## Your turn
 

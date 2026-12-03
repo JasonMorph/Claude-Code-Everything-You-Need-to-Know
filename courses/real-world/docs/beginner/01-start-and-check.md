@@ -1,6 +1,6 @@
 # Start Claude Code and check what it tells you
 
-<sub>**Beginner** · Lesson 1 of 6 · about 15 minutes · Needs: [Beginner index](README.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-24, not yet re-run in a real session</sub>
+<sub>**Beginner** · Lesson 1 of 6 · about 15 minutes · Needs: [Beginner index](README.md) · Verified against Claude Code v2.1.311 (stable) documentation on 2026-11-24, not yet re-run in a real session</sub>
 
 ## Goal
 
@@ -31,7 +31,7 @@ Treat its answer as you would a new colleague's: before you act on it, open the 
    claude --version
    ```
 
-   You should see a version number followed by `(Claude Code)`: the version you installed. This lesson was checked against the documentation for 2.1.325, and any recent version works. If the shell says `command not found: claude`, the install folder isn't on your `PATH` yet, the list of folders where the shell looks for programs: step 2 shows how to fix that.
+   You should see a version number followed by `(Claude Code)`: the version you installed. This lesson was checked against the documentation for 2.1.311, and any recent version works. If the shell says `command not found: claude`, the install folder isn't on your `PATH` yet, the list of folders where the shell looks for programs: step 2 shows how to fix that.
 2. **Install it, if you need to.** If step 1 showed a version, Claude Code is installed already: skip this step. You install Claude Code once, then run it in any folder:
 
    ```bash

@@ -1,6 +1,6 @@
 # Script Claude Code with `claude -p`
 
-<sub>**Advanced** · Optional lab · about 30 minutes · Needs: [Advanced index](README.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
+<sub>**Advanced** · Optional lab · about 30 minutes · Needs: [Advanced index](README.md) · Verified against Claude Code v2.1.311 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
 
 **Optional engineering lab.** This is the hands-on side of Advanced lesson 3, Bound an unattended run, which decides whether a run should go unattended and sets its bounds. Here you have Claude write a script around those bounds, for a review that runs before each commit. No core lesson or capstone depends on it, so you can skip it. It asks you to read a short shell script, read JSON and use Git commands in the shell, and explains each one as you meet it.
 
@@ -43,7 +43,7 @@ If Claude Code asks whether to use the project's MCP server, the till, you can d
    jq '{subtype, is_error, result}' .practice/a-4-denied.json
    ```
 
-   The kit's `.claude/settings.json` turns on the sandbox, which lets a command run inside it without asking. Nothing allows a write with the Edit or Write tool, so `dontAsk` denies one and lists it. If it listed a write of `notes/tests.md`, the run still says `success`: it ended normally, but the job didn't get done. If it listed none, Claude wrote the file another way: `git status` shows whether it changed. If the sandbox can't start on your machine, `npm test` may be denied too. `.practice/` is a folder Git ignores, for files like this one.
+   The kit's `.claude/settings.json` turns on the sandbox and allows `npm test`. From v2.1.325, a sandboxed command still needs a rule that allows it; before that, the sandbox let a command run inside it without asking. Nothing allows a write with the Edit or Write tool, so `dontAsk` denies one and lists it. If it listed a write of `notes/tests.md`, the run still says `success`: it ended normally, but the job didn't get done. If it listed none, Claude wrote the file another way: `git status` shows whether it changed. If the sandbox can't start on your machine, `npm test` may be denied too. `.practice/` is a folder Git ignores, for files like this one.
 3. **Allow one file, then cap the turns.** Allow the one file the job writes, with a turn cap, and run it again:
 
    ```bash

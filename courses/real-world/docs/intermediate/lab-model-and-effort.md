@@ -1,6 +1,6 @@
 # Model and effort, one variable at a time
 
-<sub>**Intermediate** · Optional lab · about 20 minutes · Needs: [Intermediate index](README.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
+<sub>**Intermediate** · Optional lab · about 20 minutes · Needs: [Intermediate index](README.md) · Verified against Claude Code v2.1.311 (stable) documentation on 2026-11-25, not yet re-run in a real session</sub>
 
 **Optional engineering lab.** This is the experiment behind Intermediate lesson 4, Bring in a second reviewer, where you pick a reviewer's model and effort. No core lesson or capstone depends on it, so you can skip it. It asks you to read a test's error, a data file and a skill file, and explains each one as you meet it.
 
@@ -87,7 +87,7 @@ Ask about the crash twice on the same model: once with the error alone, once wit
 
 | Item | What it does | Verify | Failure case | Reference |
 |---|---|---|---|---|
-| `/model`, typed in the session beside `/effort`, with aliases such as `default`, `best` (the same as `opus` since v2.1.321), `sonnet`, `opus`, `haiku` and `opusplan` | picks the session's model: with an alias it also saves your default for new sessions, and with no argument it opens the picker, where `s` on a row changes this session only | `/status`, or the picker's marked row | switching mid-session rebuilds the prompt cache, so the next turn costs more; on some providers an alias resolves to an older model | [Model configuration](https://code.claude.com/docs/en/model-config) |
+| `/model`, typed in the session beside `/effort`, with aliases such as `default`, `best` (from v2.1.321 the same as `opus`; before that, the model `fable` resolves to, where Fable is available), `sonnet`, `opus`, `haiku` and `opusplan` | picks the session's model: with an alias it also saves your default for new sessions, and with no argument it opens the picker, where `s` on a row changes this session only | `/status`, or the picker's marked row | switching mid-session rebuilds the prompt cache, so the next turn costs more; on some providers an alias resolves to an older model | [Model configuration](https://code.claude.com/docs/en/model-config) |
 | `/effort`, `low` to `max` | how long Claude thinks; typed with a level it sets one, with no argument it opens a slider | `/effort status` prints the level in force | `max` lasts only for the session and is "prone to overthinking" | [Model configuration](https://code.claude.com/docs/en/model-config) |
 | `ultrathink` in a prompt | deeper effort for one turn | the word shows a rainbow highlight (VS Code and Desktop, v2.1.316 or later) | "think hard" is ordinary text, not a setting | [Best practices](https://code.claude.com/docs/en/best-practices#change-the-model-and-effort) |
 | `@` and a file's path in a prompt | includes that file in your message, so Claude's answer can rest on it | the file appears as attached, and Claude cites a line of it | over the read limit, it isn't included whole | [Common workflows](https://code.claude.com/docs/en/common-workflows) |
