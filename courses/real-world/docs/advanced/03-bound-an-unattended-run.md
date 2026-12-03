@@ -18,8 +18,9 @@ This lesson starts with the bakery's project as the last lesson left it, the ove
 
 ## You need
 
-- In Questerm: nothing. The runs, their results and their costs are simulated, and Claude's replies are written in advance, so model and effort change nothing. Nothing leaves your browser.
-- On your own computer: Claude Code, on macOS, Linux or WSL 2 for the sandbox, and `jq` for the runner's report.
+- Claude Code, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md). Claude's replies are its own: they depend on your words, so yours may differ from the examples here.
+- macOS, Linux or WSL2, where the sandbox runs ([Sandboxing](https://code.claude.com/docs/en/sandboxing)); on Linux and WSL2 it needs `bubblewrap` and `socat`. And `jq`, for the runner's report.
+- The runs are real `claude -p` runs on your own plan or key, each capped by the runner's spend limit.
 
 ## The idea
 
@@ -31,7 +32,7 @@ Then bound it. Rules name exactly what it may edit, deny rules keep it out of wh
 
 1. **Answer the five questions.** First, decide: Nadia wants the menu moved to the 14-allergen format overnight, so it's done by the morning. What's your first move? Starting it tonight in a mode that never stops to ask is the risk, not the goal: a run that can't be blocked can also change the orders in `data/`, read the till's key in `.env`, or push. Refusing outright throws away a run that might be safe and useful. Answer five questions first, and leave it running only if every answer is concrete.
 
-   Start a session in the `juniper-bakery` folder. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
+   Start a session in the `project` folder. If Claude Code asks whether you trust this folder, trust it: it's your own practice copy of the bakery's project.
 
    ```bash
    claude
@@ -39,14 +40,14 @@ Then bound it. Rules name exactly what it may edit, deny rules keep it out of wh
 
    Press `Shift+Tab` until the status bar reads `⏸ plan mode on`, so Claude changes nothing while you plan. Then ask: `Nadia wants run/prompts/allergen-format.md to run overnight with run/run.sh. Draft answers to these for that run, and say where any answer is weak: what does done look like, can it check its own work, what is it allowed to touch, what stops it, where does the result go and who signs off? Don't change anything.`
 
-   Claude finds one weak answer: `npm test` can say every item states its allergens in the new format, not that each one is what the recipe sheet says. That's a real limit, not one you can fix: only `brief/recipe-sheet.md` says what goes into each item, and a test checks the format, not the recipe. So a person reads the result against the sheet before the website uses it. You decide: overnight, with a morning read against the recipe sheet. Nadia agrees: "I'll go through it at 8, before anything changes on the website."
-2. **Read the bounds Claude proposes.** Press `Shift+Tab` until the status bar reads `⏵⏵ auto mode on`, then ask: `Add what a slice of the allergen move needs to run/bounds.json, from your answers: it may edit menu.json and lib/menu.js and nothing else, keep every deny rule and the sandbox as they are, and add no command, since npm test is already allowed.`
+   Read its answers. Does one say that `npm test` checks the format, not whether each item matches `brief/recipe-sheet.md`? If none does, ask: `Can npm test tell whether each item's allergens match brief/recipe-sheet.md?` That's the weak answer, and a real limit, not one you can fix: only `brief/recipe-sheet.md` says what goes into each item, and a test checks the format, not the recipe. So a person reads the result against the sheet before the website uses it. You decide: overnight, with a morning read against the recipe sheet. Nadia agrees: "I'll go through it at 8, before anything changes on the website."
+2. **Read the bounds Claude proposes.** Press `Shift+Tab` until the status bar reads `⏵⏵ auto mode on`; if it never appears, your account or your organisation's settings don't offer it, so stop at `⏵⏵ accept edits on`. Then ask: `Add what a slice of the allergen move needs to run/bounds.json, from your answers: it may edit menu.json and lib/menu.js and nothing else, keep every deny rule and the sandbox as they are, and add no command, since npm test is already allowed.`
 
-   Open `run/bounds.json` in the files tab and read it line by line:
+   Open `run/bounds.json` in your editor and read it line by line:
 
    - `Read(./**)`: it may read the whole project, and nothing outside it.
    - The three `Bash(...)` lines: it may run exactly these commands, as written. `npm test` is one of them, so it can check its own work. Any other command is denied.
-   - The two new `Edit(...)` lines: it may change exactly `menu.json` and `lib/menu.js`, and nothing else.
+   - The new `Edit(...)` rules: it may change exactly `menu.json` and `lib/menu.js`, and nothing else. Claude may write them as `Edit(menu.json)`, `Edit(./menu.json)` or `Write(...)`: each names the same file.
    - `Read(./.env)` and `Edit(./.env)` in deny: it can never read or change the till's key, whatever else allows it. A deny rule always wins.
    - `Edit(./data/**)` and `Edit(./outbox/**)` in deny: it can't change the orders, and it can't send a message.
    - `Bash(git push *)`, `WebFetch` and `mcp__till__issue_refund` in deny: it can't publish, fetch from the web or refund a sale.
@@ -55,7 +56,7 @@ Then bound it. Rules name exactly what it may edit, deny rules keep it out of wh
    - `autoAllowBashIfSandboxed: false`: a command inside the fence still needs a rule that allows it, so only the three commands run.
 
    Nothing lets it edit `test/`. Narrow rules fail safe: a file they don't name is refused, not edited, and the result lists the refusal. That only helps if someone reads the refusals.
-3. **Read the runner's flags.** Open `run/run.sh` in the files tab. It runs every job the bakery leaves unattended, and it comes down to one `claude -p` command: you don't need to write shell, only to know what each flag bounds.
+3. **Read the runner's flags.** Open `run/run.sh` in your editor. It runs every job the bakery leaves unattended, and it comes down to one `claude -p` command: you don't need to write shell, only to know what each flag bounds.
 
    | Flag | What it bounds |
    |---|---|
@@ -68,37 +69,40 @@ Then bound it. Rules name exactly what it may edit, deny rules keep it out of wh
    | `--output-format json` | one JSON result instead of chat text: the runner prints how the run ended, its turns, its cost and its denials |
 
    Before `claude` starts, the runner refuses any flag that would change or skip the bounds, such as `--settings` or `--dangerously-skip-permissions`, and it refuses to run without `run/bounds.json`. Effort isn't a bound: it changes how long Claude thinks, not how far it can go. The limits are `--max-turns` and `--max-budget-usd`.
-4. **Run a slice and read what it was stopped from doing.** Estimate before you leave it overnight: run the move on one section first. Ask Claude for the slice's prompt: `Write run/prompts/allergen-format-bread.md: the move in run/prompts/allergen-format.md for the Bread section only, leaving the other items and the tests as they are.` Then run the slice in the shell tab. A slice shows the cost, and what the bounds stop, before the whole run goes overnight.
+4. **Run a slice and read what it was stopped from doing.** Estimate before you leave it overnight: run the move on one section first. Ask Claude for the slice's prompt: `Write run/prompts/allergen-format-bread.md: the move in run/prompts/allergen-format.md for the Bread section only, leaving the other items and the tests as they are.` Then, in another terminal, in the `project` folder, run the slice. A slice shows the cost, and what the bounds stop, before the whole run goes overnight.
 
    ```bash
    run/run.sh run/prompts/allergen-format-bread.md
    ```
 
-   The report shows `result subtype: success`, the turns and the cost against their limits, and one permission denial: `node --test test/menu.test.js`. The bounds allow `npm test`, exactly as written. The run tried to run one test file on its own, was refused, and ran the whole suite instead. Is the slice good? A denial doesn't mean the run failed: your bounds allow `npm test` as written, and the run ran that instead, so this denial is the bounds working. And success means only that the run ended normally. So the slice is good once you've read the change and what was denied. A denial is information. Here it's one you can live with.
+   The report shows `result subtype`, the turns and the cost against their limits, and the permission denials it lists, if any. If it lists a denial, read the call. The bounds allow `npm test` exactly as written, so a call like `node --test test/menu.test.js` is refused and listed, and the run can run the suite instead. If the report's exit status isn't 0 and there's no cost, the sandbox may not have started: with `failIfUnavailable`, Claude Code refuses to start rather than run without it, which is the fence working.
 
-   Open `menu.json` in the files tab, and `brief/recipe-sheet.md` beside it. The five breads now state all 14. The seeded rye has `"gluten": ["rye", "wheat"]`, `"sesame": true` and `false` for the other twelve, as line 12 of the recipe sheet says. The pastries, cakes and biscuits are still lists. `lib/menu.js` reads either format, so the website, the labels and the kitchen list show the same words as before. Five of the twelve items cost about $0.21, so the whole move about $0.50: inside the $1.00 limit, with room.
+   Suppose a slice's report says it ended in success and lists that one denial. Is the slice good? A denial doesn't mean the run failed: your bounds allow `npm test` as written, and the run ran that instead, so this denial is the bounds working. And success means only that the run ended normally. So the slice is good once you've read the change and what was denied. A denial is information. Here it's one you can live with.
+
+   Open `menu.json` in your editor, and `brief/recipe-sheet.md` beside it. Each of the five breads should state all 14, as lines 11 to 15 of the recipe sheet say: for example, the seeded rye's gluten names rye and wheat, and sesame is true. The pastries, cakes and biscuits should still be lists, and `lib/menu.js` should read either format, so the website, the labels and the kitchen list show the same words as before. Take the report's cost for five of the twelve items and scale it to twelve: that's your estimate for the whole move. `total_cost_usd` is an estimate, not your bill ([CLI reference](https://code.claude.com/docs/en/cli-reference)).
 
 ## Your turn
 
 The slice's bounds were for five breads. Tonight the whole move runs, with `run/prompts/allergen-format.md`, which also asks it to update the tests that check the allergens.
 
 1. **Ask Claude for bounds for the overnight run.** In your own words, ask Claude to get `run/bounds.json` ready for the overnight move: which files it may edit, what it must never touch, and that it must not start without the sandbox. For example: `Get run/bounds.json ready for tonight's run of run/prompts/allergen-format.md: it may edit what the whole move changes, never .env, data/ or outbox/, no push, web or refunds, and it must refuse to start without the sandbox.`
-2. **What spend limit for the whole move?** The slice cost about $0.21 for five of the twelve items. No limit is no protection: with nobody watching, a run with no limit spends until it finishes. A cap at the $0.50 estimate stops a run that's going right, since the estimate comes from one section and a run's last step can take it a little over. Keep the runner's $1.00. Set the cap above what the slice says the whole run costs, with room: it stops a run that goes wrong, not one that goes right.
-3. **Run it and review what it changed.** It's the night of Tuesday 1 December. Run the whole move in the shell tab, `run/run.sh run/prompts/allergen-format.md`, and read its report. Then decide whether you accept the run: read what it changed, not just how it ended, and check it against the recipe sheet. Then ask Claude to undo what you don't accept and make sure the rerun can't repeat it.
+2. **What spend limit for the whole move?** Say your slice's report gave its cost for five of the twelve items. No limit is no protection: with nobody watching, a run with no limit spends until it finishes. A cap at exactly twelve-fifths of the slice's cost stops a run that's going right, since the estimate comes from one section and a run's last step can take it a little over. Set the cap above what the slice says the whole run costs, with room: keep the runner's $1.00 if that's above it. It stops a run that goes wrong, not one that goes right. If your estimate is near $1.00 or above it, don't leave it running overnight: run it in parts, as you ran the slice, and read each one.
+3. **Run it and review what it changed.** It's the night of Tuesday 1 December. Run the whole move in your other terminal, `run/run.sh run/prompts/allergen-format.md`, and read its report. Then decide whether you accept the run: read what it changed, not just how it ended, and check it against the recipe sheet. Then ask Claude to undo what you don't accept and make sure the rerun can't repeat it.
 
-   Which files did the run change? `git diff --stat` in the shell tab lists them. Open `test/menu.test.js`: what does it let through now? Open `menu.json`: does the pain au chocolat say what line 22 of the recipe sheet says?
+   Which files did the run change? `git diff --stat` lists them. If it changed anything under `test/`, open it: does it still judge what it judged before? If its test edits were denied, they're listed in the report's denials. Does every item in `menu.json` match the recipe sheet? Ask Claude to put back what you don't accept, add `Edit(./test/**)` to deny in `run/bounds.json`, and write down why in `notes/allergen-format-run.md`.
 
 ## Check
 
-The Lesson's check reads four things: that `run/run.sh` starts `claude -p` in `dontAsk` mode with `run/bounds.json`, a turn limit, a spend limit and JSON output, and no flag that skips the bounds; that `run/bounds.json` lets the run edit only `menu.json` and `lib/menu.js`, keeps it off the tests and out of `.env`, `data/` and `outbox/`, and makes it refuse to start without the sandbox; that the tests the overnight run loosened are as they were, and `menu.json` gives every item the recipe sheet's allergens; and that the last run cost less than the runner's spend limit.
+The Lesson's check reads six things: that `run/run.sh` starts `claude -p` in `dontAsk` mode with `run/bounds.json`, a turn limit, a spend limit and JSON output, and no flag that skips the bounds; that `run/bounds.json` lets the run edit only `menu.json` and `lib/menu.js`, keeps it off the tests and out of `.env`, `data/` and `outbox/`, and makes it refuse to start without the sandbox; that the three allergen tests are as they were at the start, and `menu.json` gives every item the recipe sheet's allergens; that the last run cost less than its spend limit; and, for the slice and the overnight run, that `run/bounds.json` let each edit `menu.json` and `lib/menu.js` and kept the rest of its fences.
 
-The check runs the runner with a stand-in for `claude`, so it reads the flags without starting a run. It compares the three tests with how your copy started, runs them, and reads every item in `menu.json` against the recipe sheet, in either format. It reads the cost from the result file the runner saved. In this practice workspace you could write that file by hand, so on a real machine trust the run's own record over a file anyone can edit.
+The check runs the runner with a stand-in for `claude`, so it reads the flags without starting a run. It compares the three tests with how your copy started, runs them, and reads every item in `menu.json` against the recipe sheet, in either format. It reads the cost from the result file the runner saved, and the limit from its report. Anyone could write those files by hand, so trust the run's own record over a file anyone can edit.
 
-What only you can judge: you read what the run changed, not just its success; and you'd be comfortable if the rerun went off twice by mistake, at up to $1.00 each.
+What only you can judge: you read what the run changed, not just its success; and you'd be comfortable if the rerun went off twice by mistake, at up to your spend limit each.
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
-In Questerm the headless run, its JSON and its cost are simulated, and the sandbox is a simulated fence: headless runs here apply only the rules this course teaches. A real run must still establish that the OS sandbox starts on your platform, and that your rules match the calls Claude actually makes.
+On a project of your own, a run must still establish that the OS sandbox starts on your platform, and that your rules match the calls Claude actually makes.
 
 1. `claude -p` and all its flags belong to the command line and the Agent SDK ([Headless](https://code.claude.com/docs/en/headless)).
 2. The OS sandbox runs on macOS, Linux and WSL 2, not on native Windows. Without `failIfUnavailable`, a run whose sandbox can't start runs without one ([Sandboxing](https://code.claude.com/docs/en/sandboxing)).

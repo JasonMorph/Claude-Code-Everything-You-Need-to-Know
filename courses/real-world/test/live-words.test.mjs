@@ -13,7 +13,6 @@ const SIMULATED = /questerm|simulat|written in advance|practice workspace|practi
 
 const PENDING = new Map([
   ['a-4.md', ['git runs no hooks, so this commit', 'Git runs no hooks here']],
-  ['a-7.md', ['the costs are written in advance']],
 ]);
 
 const files = readdirSync(STEPS).filter((name) => name.endsWith('.md'));

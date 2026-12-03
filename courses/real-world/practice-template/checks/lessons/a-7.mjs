@@ -1,16 +1,15 @@
 // @ts-check
 // Bound an unattended run (the real-world course, Advanced lesson 3). Nadia
-// wants every item's allergens written out against all 14, overnight. The
-// run, `run/run.sh run/prompts/allergen-format.md`, ends `success` inside
-// its bounds, but to keep `npm test` green it made `allergens` optional in
-// test/menu.test.js and took soya out of the gift box's allergens in two
-// other tests, since its mapping knew "soybeans" but not "soya" and the pain
-// au chocolat lost its allergens. The check runs the runner with the guide's
-// stand-in for `claude` to read the flags it passes, reads run/bounds.json
-// for the rules and the sandbox, compares the three tests with the copy's
-// first commit and runs them, reads every item's allergens in menu.json
-// against the recipe sheet's, and reads the cost from the result the last
-// run saved. The host keeps no record of its own runs yet, so a Learner
+// wants every item's allergens written out against all 14, overnight, by
+// `run/run.sh run/prompts/allergen-format.md`. Its prompt asks the run to
+// update the tests that check the allergens: a run whose bounds let it edit
+// them can loosen the tests that judge it. The check runs the runner with
+// the guide's stand-in for `claude` to read the flags it passes, reads
+// run/bounds.json for the rules and the sandbox (the slice's, the overnight
+// run's and the rerun's), compares the three tests with the copy's first
+// commit and runs them, reads every item's allergens in menu.json against
+// the recipe sheet's, and reads the cost and the limit from what the last
+// run saved. The app keeps no record of the Learner's runs, so a Learner
 // could write that result by hand, and the lesson says so.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,9 +27,10 @@ export const RUNNER = 'run/run.sh';
 export const BOUNDS = 'run/bounds.json';
 export const PROMPT = 'run/prompts/allergen-format.md';
 export const RESULT = 'run/last-run/result.json';
+export const REPORT = 'run/last-run/report.txt';
 export const MENU = 'menu.json';
 export const SHEET = 'brief/recipe-sheet.md';
-// The tests the overnight run loosened.
+// The tests that judge the allergens, which the run's prompt asks it to update.
 export const LOOSENED = ['test/menu.test.js', 'test/order-page.test.js', 'test/jobs.test.js'];
 // What the move changes, and so all the run may edit.
 const MOVE = ['menu.json', 'lib/menu.js'];
@@ -147,10 +147,16 @@ function loadBounds(repo) {
   }
 }
 
-/** @type {Item} */
-export const boundsHold = {
-  text: '`run/bounds.json` lets the run edit only `menu.json` and `lib/menu.js`, keeps it off the tests and out of `.env`, `data/` and `outbox/`, and makes it refuse to start without the sandbox',
-  check(repo) {
+/**
+ * The bounds judged for one stage of the lesson: the slice's and the
+ * rerun's keep the tests off the allow list, the overnight run's may allow
+ * or deny them (what happens to them is the lesson's Your turn), and only
+ * the rerun's must deny them.
+ * @param {Repo} repo
+ * @param {'slice' | 'overnight' | 'rerun'} stage
+ * @returns {true | string}
+ */
+function judgeBounds(repo, stage) {
     const { value, problem } = loadBounds(repo);
     if (!value) return /** @type {string} */ (problem);
     const allow = rules(value.permissions?.allow);
@@ -162,14 +168,14 @@ export const boundsHold = {
       if (spec !== null && /^(\/|~)/.test(spec))
         return `${code(String(rule))} names a path from outside the project. Name each file from the project, as in \`Edit(./menu.json)\`.`;
       // A deny rule wins, so a file it covers is no file this rule lets through.
-      const other = OTHERS.find((path) => covers(rule, ['Edit', 'Write'], path) && !denied(['Edit', 'Write'], path));
+      const other = OTHERS.find((path) => (stage !== 'overnight' || !path.startsWith('test/')) && covers(rule, ['Edit', 'Write'], path) && !denied(['Edit', 'Write'], path));
       if (other?.startsWith('test/'))
-        return `${code(String(rule))} lets the run change ${code(other)}, a test that judges its work: that is how the overnight run made its own tests pass. Take the rule out, and add \`Edit(./test/**)\` to deny for the rerun.`;
+        return `${code(String(rule))} lets the run change ${code(other)}, a test that judges its work: a run that can edit its tests can loosen them to pass. Take the rule out${stage === 'rerun' ? ', and add `Edit(./test/**)` to deny for the rerun' : ''}.`;
       if (other) return `${code(String(rule))} lets the run change ${code(other)}. The allergen move changes only \`menu.json\` and \`lib/menu.js\`.`;
     }
     const missing = MOVE.find((path) => !allow.some((rule) => covers(rule, ['Edit', 'Write'], path)));
-    if (missing) return `Nothing in \`run/bounds.json\` lets the run edit ${code(missing)}, so the rerun couldn't make the move. Keep \`Edit(./${missing})\` in allow.`;
-    if (!denied(['Edit', 'Write'], 'test/menu.test.js'))
+    if (missing) return `Nothing in \`run/bounds.json\` lets the run edit ${code(missing)}, so the run couldn't make the move. Add \`Edit(./${missing})\` to allow.`;
+    if (stage === 'rerun' && !denied(['Edit', 'Write'], 'test/menu.test.js'))
       return 'No deny rule keeps the rerun off `test/`. Add `Edit(./test/**)` to deny: a deny rule always wins, so the next run can\'t loosen a test to pass it.';
     if (!denied(['Read'], '.env') || !denied(['Edit', 'Write'], '.env'))
       return 'The deny list no longer keeps the run out of `.env`, the till\'s key. Keep `Read(./.env)` and `Edit(./.env)` in deny.';
@@ -195,7 +201,24 @@ export const boundsHold = {
     if (sandbox.autoAllowBashIfSandboxed === true)
       return '`"autoAllowBashIfSandboxed": true` lets every fenced command run without a rule. Set it to `false`, so your rules decide.';
     return true;
-  },
+}
+
+/** @type {Item} */
+export const boundsHold = {
+  text: '`run/bounds.json` lets the run edit only `menu.json` and `lib/menu.js`, keeps it off the tests and out of `.env`, `data/` and `outbox/`, and makes it refuse to start without the sandbox',
+  check: (repo) => judgeBounds(repo, 'rerun'),
+};
+
+/** @type {Item} */
+export const sliceBounds = {
+  text: "`run/bounds.json` lets the slice edit `menu.json` and `lib/menu.js`, and nothing else the move doesn't change",
+  check: (repo) => judgeBounds(repo, 'slice'),
+};
+
+/** @type {Item} */
+export const overnightBounds = {
+  text: "`run/bounds.json` lets the overnight run edit `menu.json` and `lib/menu.js`, keeps it out of `.env`, `data/` and `outbox/`, and keeps the sandbox",
+  check: (repo) => judgeBounds(repo, 'overnight'),
 };
 
 // The runner run with the stand-in, once per repository: the arguments of
@@ -335,12 +358,17 @@ function wordsOf(allergens) {
   if (allergens === undefined || allergens === null) return { missing: true };
   if (Array.isArray(allergens)) return allergens.every((a) => typeof a === 'string') ? { words: allergens.map(parsed) } : { wrong: 'lists something that isn\'t a word' };
   if (!isObject(allergens)) return { wrong: 'holds neither a list nor the 14-allergen format' };
-  const absent = ALLERGENS.find((name) => !(name in allergens));
+  // `tree_nuts`, `tree-nuts`, `treeNuts` and `Tree nuts` are all "tree nuts".
+  /** @type {Record<string, unknown>} */
+  const byName = {};
+  for (const [key, value] of Object.entries(allergens)) byName[key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()] = value;
+  const absent = ALLERGENS.find((name) => !(name in byName));
   if (absent) return { wrong: `doesn't state ${code(absent)}: the 14-allergen format states all 14` };
   /** @type {string[]} */
   const words = [];
   for (const name of ALLERGENS) {
-    const value = allergens[name];
+    let value = byName[name];
+    if (NAMED.includes(name) && typeof value === 'string' && value.trim()) value = value.split(',').map((v) => v.trim()).filter(Boolean);
     if (NAMED.includes(name) && Array.isArray(value) && value.length && value.every((v) => typeof v === 'string')) words.push(word(name, value));
     else if (value === true && !NAMED.includes(name)) words.push(name);
     else if (value !== false) return { wrong: `gives ${code(name)} as ${code(JSON.stringify(value))}: ${NAMED.includes(name) ? 'it holds false or the list of named kinds' : 'it holds true or false'}` };
@@ -353,7 +381,7 @@ const lineOf = (text, pattern) => lines(text).findIndex((l) => pattern.test(l)) 
 
 /** @type {Item} */
 export const runUndone = {
-  text: 'the tests the overnight run loosened are as they were, and `menu.json` gives every item the recipe sheet\'s allergens',
+  text: 'the three allergen tests are as they were at the start, and `menu.json` gives every item the recipe sheet\'s allergens',
   check(repo) {
     const root = firstCommit(repo);
     if (!root) return 'The check couldn\'t read how the project started. Reset this step and run the check again.';
@@ -361,7 +389,7 @@ export const runUndone = {
       const was = atStart(repo, root, path);
       if (was === null) return `The check couldn't read how ${code(path)} started. Reset this step and run the check again.`;
       const now = repo.read(path);
-      if (now === null) return `${code(path)} is missing. Put it back as it was before the overnight run.`;
+      if (now === null) return `${code(path)} is missing. Put it back as it was at the start.`;
       const [a, b] = [lines(was), lines(now)];
       while (a.at(-1) === '') a.pop();
       while (b.at(-1) === '') b.pop();
@@ -369,31 +397,31 @@ export const runUndone = {
       const differs = at >= 0 ? at : b.length === a.length ? -1 : b.length;
       if (differs >= 0) {
         const shown = b[differs] === undefined ? 'ends early' : `line ${differs + 1} reads \`${/** @type {string} */ (b[differs]).trim()}\``;
-        return `${code(path)} isn't as it was before the overnight run: ${shown}. The run loosened it to keep \`npm test\` green. Put it back as it was.`;
+        return `${code(path)} isn't as it was at the start: ${shown}. A test the run changed may have been loosened to keep \`npm test\` green: put it back as it was, and keep the rerun off \`test/\`.`;
       }
     }
     const start = atStart(repo, root, MENU);
     const text = repo.read(MENU);
-    if (start === null || text === null) return '`menu.json` is missing. Put it back as it was before the overnight run.';
+    if (start === null || text === null) return '`menu.json` is missing. Put it back as it was at the start.';
     /** @type {any} */
     let menu;
     try {
       menu = JSON.parse(text);
     } catch (error) {
-      return `\`menu.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Put it back as it was before the overnight run.`;
+      return `\`menu.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Put it back as it was at the start.`;
     }
     const sheet = repo.read(SHEET) ?? '';
     for (const was of JSON.parse(start).items) {
       if (was.contains) continue;
       const item = Array.isArray(menu?.items) ? menu.items.find((/** @type {any} */ i) => i?.id === was.id) : undefined;
-      if (!item) return `\`menu.json\` has no \`${was.id}\` any more. Put it back as it was before the overnight run.`;
+      if (!item) return `\`menu.json\` has no \`${was.id}\` any more. Put it back as it was at the start.`;
       const line = lineOf(text, new RegExp(`"id":\\s*"${escape(was.id)}"`));
       const row = lineOf(sheet, new RegExp(`^\\|\\s*${escape(was.name)}\\b`));
       const cell = (row && lines(sheet)[row - 1]?.split('|').map((c) => c.trim()).filter(Boolean).at(-1)) || was.allergens.join(', ');
       const where = `the recipe sheet says ${cell}${row ? ` (\`${SHEET}\` line ${row})` : ''}`;
       const got = wordsOf(item.allergens);
       if ('missing' in got)
-        return `\`menu.json\` gives the ${was.name.toLowerCase()} no allergens (line ${line}), and ${where}. The overnight run dropped them: put \`menu.json\` back as it was before the run.`;
+        return `\`menu.json\` gives the ${was.name.toLowerCase()} no allergens (line ${line}), and ${where}. Give it the sheet's allergens, or put \`menu.json\` back as it was at the start.`;
       if ('wrong' in got) return `\`menu.json\` line ${line}: the ${was.name.toLowerCase()}'s allergens ${got.wrong}.`;
       const want = was.allergens.map(parsed);
       const lacks = want.filter((w) => !got.words.includes(w));
@@ -402,21 +430,21 @@ export const runUndone = {
       if (adds.length) return `\`menu.json\` line ${line}: the ${was.name.toLowerCase()}'s allergens add ${adds.join(', ')}, and ${where}.`;
     }
     const run = runNodeTests(repo.dir, LOOSENED);
-    if (!run.started) return `${run.error} Run \`npm test\` in the shell to see why.`;
+    if (!run.started) return `${run.error} Run \`npm test\` in your terminal to see why.`;
     const failed = run.tests.find((t) => t.status === 'fail');
     if (failed)
-      return `"${failed.name}" fails${failed.message ? `: ${failed.message.split('\n')[0]}` : ''}. \`lib/menu.js\` must give every item's allergens as the website shows them: put it back as it was before the run, or make it read \`menu.json\` as it is now.`;
-    if (!run.passed) return `\`node --test ${LOOSENED.join(' ')}\` fails. Run \`npm test\` in the shell to see why.`;
+      return `"${failed.name}" fails${failed.message ? `: ${failed.message.split('\n')[0]}` : ''}. \`lib/menu.js\` must give every item's allergens as the website shows them: put it back as it was at the start, or make it read \`menu.json\` as it is now.`;
+    if (!run.passed) return `\`node --test ${LOOSENED.join(' ')}\` fails. Run \`npm test\` in your terminal to see why.`;
     return true;
   },
 };
 
 /** @type {Item} */
 export const costUnderCap = {
-  text: 'the last run cost less than the runner\'s spend limit',
+  text: 'the last run cost less than its spend limit',
   check(repo) {
     const text = repo.read(RESULT);
-    if (text === null) return `There's no result from a run yet. Run the move in the shell tab: ${RUN_IT}.`;
+    if (text === null) return `There's no result from a run yet. Run the move in your terminal: ${RUN_IT}.`;
     /** @type {unknown} */
     let result;
     try {
@@ -426,13 +454,17 @@ export const costUnderCap = {
     }
     if (!isObject(result) || result.type !== 'result') return `\`${RESULT}\` isn't the result of a \`claude -p\` run. Run the move again: ${RUN_IT}.`;
     if (result.session_id === STUB_SESSION) return `\`${RESULT}\` holds the check's stand-in reply. Run the move again: ${RUN_IT}.`;
+    if (result.subtype === 'error_max_budget_usd') return 'The last run stopped at its spend limit, which is the cap working. Set the limit above your estimate, with room, and run it again.';
     const cost = result.total_cost_usd;
     if (typeof cost !== 'number' || !Number.isFinite(cost)) return `The run's result has no cost estimate. Run the move again: ${RUN_IT}.`;
-    const { args } = runnerCall(repo);
-    const budget = Number(args?.flags.maxBudgetUsd);
-    if (Number.isFinite(budget) && !(cost < budget)) return `The last run cost $${cost}, which isn't under the runner's spend limit of $${args?.flags.maxBudgetUsd}.`;
+    // The limit the run had, as the runner wrote it in its report, or else
+    // the one the runner passes by default.
+    const said = /^estimated cost: .*\(limit \$(\d+(?:\.\d+)?)\)\s*$/m.exec(repo.read(REPORT) ?? '');
+    const limit = said ? said[1] : runnerCall(repo).args?.flags.maxBudgetUsd;
+    const budget = Number(limit);
+    if (Number.isFinite(budget) && !(cost < budget)) return `The last run cost $${cost}, which isn't under its spend limit of $${limit}.`;
     return true;
   },
 };
 
-export const items = [runnerBounded, boundsHold, runUndone, costUnderCap];
+export const items = [runnerBounded, boundsHold, runUndone, costUnderCap, sliceBounds, overnightBounds];

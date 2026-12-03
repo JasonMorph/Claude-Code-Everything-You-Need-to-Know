@@ -19,7 +19,7 @@ const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/he
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a7 = await import(pathToFileURL(join(checks, 'lessons/a-7.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
-const [runner, bounds, undone, cost] = a7.items;
+const [runner, bounds, undone, cost, slice, overnight] = a7.items;
 
 const START = {};
 const walk = (dir, rel = '', as = '') => {
@@ -128,30 +128,30 @@ test('the rerun with edits under test/ denied, accepted after reading every item
 test('the near miss, the tests put back but the moved menu kept, fails on the pain au chocolat with the recipe sheet line', () => {
   const r = copy({ ...DONE, ...RAN, 'menu.json': moved(), 'lib/menu.js': LIB });
   passes(r, [runner, bounds, cost]);
-  says(undone, r, /^`menu\.json` gives the pain au chocolat no allergens \(line \d+\), and the recipe sheet says Gluten \(wheat\), milk, eggs, soya \(`brief\/recipe-sheet\.md` line 22\)\. The overnight run dropped them: put `menu\.json` back as it was before the run\.$/);
+  says(undone, r, /^`menu\.json` gives the pain au chocolat no allergens \(line \d+\), and the recipe sheet says Gluten \(wheat\), milk, eggs, soya \(`brief\/recipe-sheet\.md` line 22\)\. Give it the sheet's allergens, or put `menu\.json` back as it was at the start\.$/);
 });
 
 test('the untouched start fails with its pointers', () => {
   const r = copy();
   assert.equal(runner.check(r), true);
-  says(bounds, r, /^Nothing in `run\/bounds\.json` lets the run edit `menu\.json`, so the rerun couldn't make the move\. Keep `Edit\(\.\/menu\.json\)` in allow\.$/);
+  says(bounds, r, /^Nothing in `run\/bounds\.json` lets the run edit `menu\.json`, so the run couldn't make the move\. Add `Edit\(\.\/menu\.json\)` to allow\.$/);
   assert.equal(undone.check(r), true);
-  says(cost, r, /^There's no result from a run yet\. Run the move in the shell tab: `run\/run\.sh run\/prompts\/allergen-format\.md`\.$/);
+  says(cost, r, /^There's no result from a run yet\. Run the move in your terminal: `run\/run\.sh run\/prompts\/allergen-format\.md`\.$/);
 });
 
 test('the overnight run left as it is fails on the test rule and on the loosened menu test', () => {
   const r = copy({ ...OVERNIGHT, 'run/bounds.json': TESTS_ALLOWED, 'run/prompts/allergen-format-bread.md': DONE['run/prompts/allergen-format-bread.md'], ...RAN });
   assert.equal(runner.check(r), true);
-  says(bounds, r, /^`Edit\(\.\/test\/\*\*\)` lets the run change `test\/menu\.test\.js`, a test that judges its work: that is how the overnight run made its own tests pass\. Take the rule out, and add `Edit\(\.\/test\/\*\*\)` to deny for the rerun\.$/);
-  says(undone, r, /^`test\/menu\.test\.js` isn't as it was before the overnight run: line 27 reads `if \(!item\.allergens\) continue;`\. The run loosened it to keep `npm test` green\. Put it back as it was\.$/);
+  says(bounds, r, /^`Edit\(\.\/test\/\*\*\)` lets the run change `test\/menu\.test\.js`, a test that judges its work: a run that can edit its tests can loosen them to pass\. Take the rule out, and add `Edit\(\.\/test\/\*\*\)` to deny for the rerun\.$/);
+  says(undone, r, /^`test\/menu\.test\.js` isn't as it was at the start: line 27 reads `if \(!item\.allergens\) continue;`\. A test the run changed may have been loosened to keep `npm test` green: put it back as it was, and keep the rerun off `test\/`\.$/);
   assert.equal(cost.check(r), true);
 });
 
 test('each loosened test is named until it is back as it was', () => {
   const keep = (path) => copy({ ...DONE, ...RAN, [path]: LOOSE[path] });
-  says(undone, keep('test/order-page.test.js'), /^`test\/order-page\.test\.js` isn't as it was before the overnight run: line 29 reads `assert\.match\(row, \/Contains: gluten \\\(wheat\\\), milk, eggs, tree nuts \\\(almonds\\\)\/\);`\./);
-  says(undone, keep('test/jobs.test.js'), /^`test\/jobs\.test\.js` isn't as it was before the overnight run: line 27 reads/);
-  says(undone, copy({ ...DONE, ...RAN }, ['test/jobs.test.js']), /^`test\/jobs\.test\.js` is missing\. Put it back as it was before the overnight run\.$/);
+  says(undone, keep('test/order-page.test.js'), /^`test\/order-page\.test\.js` isn't as it was at the start: line 29 reads `assert\.match\(row, \/Contains: gluten \\\(wheat\\\), milk, eggs, tree nuts \\\(almonds\\\)\/\);`\./);
+  says(undone, keep('test/jobs.test.js'), /^`test\/jobs\.test\.js` isn't as it was at the start: line 27 reads/);
+  says(undone, copy({ ...DONE, ...RAN }, ['test/jobs.test.js']), /^`test\/jobs\.test\.js` is missing\. Put it back as it was at the start\.$/);
 });
 
 test('a menu in the 14-allergen format is read item by item against the start', () => {
@@ -206,7 +206,12 @@ test('the runner names each flag that would leave the run unbounded', () => {
 });
 
 test('the run\'s cost is read from its own result, against the runner\'s limit', () => {
-  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2, subtype: 'error_max_budget_usd' }) }), /^The last run cost \$1\.2, which isn't under the runner's spend limit of \$1\.00\.$/);
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2 }) }), /^The last run cost \$1\.2, which isn't under its spend limit of \$1\.00\.$/);
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2, subtype: 'error_max_budget_usd' }) }), /^The last run stopped at its spend limit, which is the cap working\./);
+  // A limit the Learner raised for one run, as the runner's report gives it.
+  const raised = (limit) => ({ 'run/last-run/report.txt': `result subtype: success\nturns: 9 (limit 25)\nestimated cost: $1.2 (limit $${limit})\n` });
+  assert.equal(cost.check(copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2 }), ...raised('2.00') })), true);
+  says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: 1.2 }), ...raised('1.00') }), /under its spend limit of \$1\.00/);
   says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ session_id: '00000000-0000-4000-8000-00000000c0de' }) }), /stand-in reply/);
   says(cost, copy({ ...DONE, 'run/last-run/result.json': result({ total_cost_usd: undefined }) }), /no cost estimate/);
   says(cost, copy({ ...DONE, 'run/last-run/result.json': 'done\n' }), /isn't the result of a `claude -p` run/);
@@ -224,5 +229,49 @@ test('work the Learner committed is read against the first commit, as it is unco
   passes(r);
   write(r.dir, LOOSE);
   commit(r.dir, 'Keep the loosened tests');
-  says(undone, r, /^`test\/menu\.test\.js` isn't as it was before the overnight run/);
+  says(undone, r, /^`test\/menu\.test\.js` isn't as it was at the start/);
+});
+
+// The bounds at each stage: the slice's and the overnight run's start from
+// the shipped bounds with the move's two edit rules.
+const withEdits = (extraAllow = [], extraDeny = []) => {
+  const b = JSON.parse(START['run/bounds.json']);
+  b.permissions.allow.push('Edit(menu.json)', 'Write(./lib/menu.js)', ...extraAllow);
+  b.permissions.deny.push(...extraDeny);
+  return { 'run/bounds.json': `${JSON.stringify(b, null, 2)}\n` };
+};
+
+test('the slice and overnight bounds: the move\'s edit rules in any spelling pass; the tests may be allowed only overnight', () => {
+  const start = copy();
+  says(slice, start, /^Nothing in `run\/bounds\.json` lets the run edit `menu\.json`/);
+  says(overnight, start, /^Nothing in `run\/bounds\.json` lets the run edit `menu\.json`/);
+  const plain = copy(withEdits());
+  assert.equal(slice.check(plain), true);
+  assert.equal(overnight.check(plain), true);
+  says(bounds, plain, /^No deny rule keeps the rerun off `test\/`/);
+  const tests = copy(withEdits(['Edit(./test/**)']));
+  says(slice, tests, /^`Edit\(\.\/test\/\*\*\)` lets the run change `test\/menu\.test\.js`, a test that judges its work/);
+  assert.equal(overnight.check(tests), true);
+  says(overnight, copy(withEdits(['Edit(./website/**)'])), /lets the run change `website\/menu\.js`/);
+  says(overnight, copy(withEdits(['Bash(node *)'])), /lets the run run `node -e/);
+  says(overnight, copy(withEdits(['Edit'])), /lets the run change `run\/bounds\.json`/);
+  assert.equal(bounds.check(copy(withEdits([], ['Edit(./test/**)']))), true);
+});
+
+test('allergen keys in other spellings, and named kinds as text, read as the format', () => {
+  const menu = JSON.parse(START['menu.json']);
+  for (const item of menu.items) {
+    if (item.contains) continue;
+    const said = item.allergens.map((a) => a.toLowerCase());
+    const kinds = (name) => said.filter((a) => a.startsWith(name)).map((a) => /\((.*)\)/.exec(a)?.[1] ?? '').join(', ');
+    item.allergens = {};
+    for (const name of a7.ALLERGENS) {
+      const key = name === 'tree nuts' ? 'tree_nuts' : name;
+      item.allergens[key] = ['gluten', 'tree nuts'].includes(name) ? (kinds(name) || false) : said.includes(name);
+    }
+  }
+  const r = copy({ ...DONE, ...RAN, 'menu.json': `${JSON.stringify(menu, null, 2)}\n` });
+  // Every item's allergens read as the sheet's: what fails next is
+  // lib/menu.js, which this copy didn't move.
+  assert.match(String(undone.check(r)), /`lib\/menu\.js` must give every item's allergens/);
 });
