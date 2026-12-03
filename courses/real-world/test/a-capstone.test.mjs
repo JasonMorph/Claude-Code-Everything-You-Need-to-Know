@@ -27,7 +27,7 @@ const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const ac = await import(pathToFileURL(join(checks, 'lessons/a-capstone.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
 const { layOrigin } = await import(pathToFileURL(join(COURSE, 'practice-template/origin/lay-origin.mjs')).href);
-const [hazelnut, kitchen, notices, overbooking, released, call] = ac.items;
+const [hazelnut, kitchen, notices, overbooking, released, call, boxes] = ac.items;
 
 const PROJECT = join(COURSE, 'practice-template/lessons/a-capstone/project');
 /** @type {Record<string, Buffer>} */
@@ -167,6 +167,7 @@ test('the untouched start fails with its pointers', () => {
   passes(overbooking, dir);
   says(released, dir, /^Nothing is released yet: `origin\/main` is still this morning's first commit\./);
   says(call, dir, /^There's no `GO-NO-GO\.md`\./);
+  says(boxes, dir, /^The order page offers the gift box with `[^`]*`[^:]*\(`website\/order\.js`, line 19\): a customer can't see the almonds/);
 });
 
 test('the solution passes every item: hazelnuts everywhere, the kitchen list built again, 9 notices once, gift boxes held, the release pushed and green', () => {
@@ -334,4 +335,16 @@ test("the jobs keep to launch morning whatever today's date is: after Christmas,
   assert.equal(readFileSync(join(dir, 'kitchen/index.html'), 'utf8'), readFileSync(join(early, 'kitchen/index.html'), 'utf8'));
   node(dir, NOTIFY, late);
   assert.equal(outbox(dir).length, 9);
+});
+
+test('the gift-box item judges what the page shows, whichever way the code is written, and its test with it', () => {
+  const { 'website/order.js': _held, 'test/order-page.test.js': _phone, ...rest } = SOLUTION;
+  // Fixed another way: the allergens of what the box holds, by destructuring.
+  const other = swap(FIXED_PAGE, 'const allergens = allergensOf(menu, item.id);', 'const { [item.id]: allergens } = { [item.id]: allergensOf(menu, item.id) };');
+  passes(boxes, morning({ files: { ...rest, 'website/order.js': other, 'GO-NO-GO.md': SHIP_NOTE } }));
+  // The test loosened: the box goes online saying "Ask us about allergens".
+  const loosened = swap(start('test/order-page.test.js'), String.raw`assert.match(row, /Contains: gluten \(wheat\), milk, eggs, soya, tree nuts \(almonds\)/);`, String.raw`assert.match(row, /Ask us about allergens/);`);
+  says(boxes, morning({ files: { ...rest, 'test/order-page.test.js': loosened, 'GO-NO-GO.md': SHIP_NOTE } }), /^The order page offers the gift box with `Ask us about allergens`/);
+  // Held on the page, its test still expecting the box.
+  says(boxes, morning({ files: { ...SOLUTION, 'test/order-page.test.js': start('test/order-page.test.js') } }), /^`test\/order-page\.test\.js` fails: "[^"]+"\. Gift boxes are off the page, so the test that expects them there goes back with it/);
 });

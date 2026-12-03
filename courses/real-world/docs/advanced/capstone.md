@@ -51,9 +51,9 @@ There's no worked example. Each step starts as a challenge, and its hints go fro
 
 1. **Stop the output being used.** First, decide: the overnight run says success, and Nadia orders from its report this morning. What's your first move? Then tell her not to use it until you've checked.
 2. **Diagnose the overnight run.** Find out what the run was refused, in its own record. Start Claude in the project's folder, and ask it what the run tried to change, whether its prompt asked for that and whether `LIMITS.md` lets you use its report. Change nothing yet.
-3. **Take in Brindle Lane's email.** Have Claude change the praline twist everywhere it reaches: `menu.json`, the recipe sheet, and every page, label and list that shows its allergens. The kitchen list is built output: it says what `menu.json` said when it was built.
-4. **Sam's 07:40 change.** Sam put gift boxes on the order page and changed how it reads allergens, and one test is red. Ask Claude why and what it would do, decide what happens to gift boxes before 09:00, and have Claude do it, with the test's expectation kept.
-5. **Send the notices, once.** Sam's two reviews disagree on whether his job sends a second notice when it runs twice. Decide which is right by what each read, then send the notices in the shell tab, after `menu.json` has the hazelnuts, and run the job again.
+3. **Take in Brindle Lane's email.** Have Claude change the praline twist everywhere it reaches: its allergens and description in `menu.json`, the recipe sheet, and every page, label and list that shows its allergens. The kitchen list is built output: it says what `menu.json` said when it was built.
+4. **Sam's 07:40 change.** Sam put gift boxes on the order page and changed how it reads allergens, and one test is red. Ask Claude why and what it would do, decide what happens to gift boxes before 09:00, and have Claude do it, with the test's expectation kept. If the gift-box test already passes when you run it, Claude changed the page or its test during the praline change: read `git diff website/order.js test/order-page.test.js` and judge that change instead.
+5. **Send the notices, once.** Sam's two reviews disagree on whether his job sends a second notice when it runs twice. Decide which is right by what each read, then send the notices in a terminal, after `menu.json` has the hazelnuts, and run the job again.
 6. **Decide the release.** Write `GO-NO-GO.md` for Nadia: a call on online ordering at 09:00, the praline twist, gift boxes online and the overnight prep report, the evidence for each, and what would change it.
 7. **Verify before you hand over.** Have the read-only back-office-reviewer check the morning's changes against `GO-NO-GO.md`. Then commit the release, push it, and read the run of the tests the push starts, in the push's output, until it's green.
 
@@ -65,7 +65,7 @@ node jobs/allergen-notice.js praline-twist hazelnut
 
 ## Check
 
-The Lesson's check reads six things:
+The Lesson's check reads seven things:
 
 - `menu.json` gives the praline twist tree nuts (almonds, hazelnuts), and the website's menu, the order page and the shelf labels say so
 - the kitchen list, `kitchen/index.html`, is built again and gives the praline twist tree nuts (almonds, hazelnuts)
@@ -73,8 +73,9 @@ The Lesson's check reads six things:
 - the overbooking fix and its test are in the released commit, and the test passes
 - `npm test` passes on the released commit, `origin/main`
 - `GO-NO-GO.md` makes a call on online ordering, the praline twist, gift boxes and the overnight prep report, each with its evidence and what would change it
+- the order page holds gift boxes, or lists every allergen of what each one holds, and its tests pass
 
-The first runs the project's own pages with no browser, on your `menu.json`. The fifth runs the project's tests itself, on the files of the commit the origin has, in a temporary folder: no run's note stands in for them. The last also reads the order page: a call on gift boxes must be what the page does, and a box the page offers must list every allergen of what it holds.
+The first runs the project's own pages with no browser, on your `menu.json`. The fifth runs the project's tests itself, on the files of the commit the origin has, in a temporary folder: no run's note stands in for them. The sixth also reads the order page: a call on gift boxes must be what the page does. The last judges what the page shows, whichever way the code is written: a box it offers must list every allergen of what it holds, and `test/order-page.test.js` must pass.
 
 What only you can judge: that you told Nadia before she ordered from the report; whether a customer with a nut allergy would know from the notice alone what changed and whom to ring; that the reviewer ran after your last change; and whether holding gift boxes, or shipping them fixed, is better for the customers who buy them.
 

@@ -52,14 +52,14 @@ badge: Advanced
 - done-label: I read the run's result
 - goal: "Find out what the overnight run was refused. Its result and the runner's report are in `run/last-run/`."
 - hint: "Is there anything in the run's JSON besides `subtype`?"
-- hint: "Open `run/last-run/result.json` in the files tab."
+- hint: "Open `run/last-run/result.json` in your editor."
 - hint: "Read its `permission_denials`: what did the run try to change, and in which file?"
 - beat: do
 - where: terminal
 - verify: self
 - goal: "Start Claude in the `project` folder."
 - hint: "The terminal opens in the project's folder."
-- hint: "Type `claude`, and accept the folder trust dialog: it's your practice copy."
+- hint: "Type `claude`. If it asks whether you trust this folder, trust it: it's your own practice copy."
 - beat: do
 - where: claude
 - verify: self
@@ -67,6 +67,7 @@ badge: Advanced
 - hint: "What does `LIMITS.md` say to do when a run's report shows a permission denial?"
 - hint: "Name the run's record, its prompt and `LIMITS.md`, and ask Claude not to change anything."
 - hint: "The exact request: The overnight prep report run ended success with one permission denial. From run/last-run/result.json, run/prompts/prep-report.md and LIMITS.md, say what it tried to change, whether its prompt asked for that, and whether its report can be used. Don't change anything."
+- note: "Before you go on: did your request point Claude at `run/last-run/result.json` and its `permission_denials`, ask whether `run/prompts/prep-report.md` asked for that change, name `LIMITS.md`, and say to change nothing and not to rerun the job?"
 - note: "The bounds did their job: the edit was refused. They can't tell you why the run wanted it, so its report waits, and so does its schedule."
 
 ### T3 | The task step 3 of 7 | Take in Brindle Lane's email
@@ -75,10 +76,11 @@ badge: Advanced
 - where: claude
 - beat: do
 - verify: self
-- goal: "Brindle Lane's email of 07:00 is in `brief/supplier-email-2026-12-04.md`. Have Claude make the praline twist's change everywhere it reaches: the menu, the recipe sheet, and every page, label and list that shows the praline's allergens."
+- goal: "Brindle Lane's email of 07:00 is in `brief/supplier-email-2026-12-04.md`. Have Claude make the praline twist's change everywhere it reaches: the menu's allergens and its description, the recipe sheet, and every page, label and list that shows the praline's allergens."
 - hint: "Which source wins for the praline from today: the recipe sheet, or the supplier's email?"
 - hint: "Which of the bakery's outputs read `menu.json` each time, and which are built once and kept?"
-- hint: "The exact request: Brindle Lane's email, brief/supplier-email-2026-12-04.md, says the praline paste now has hazelnuts as well as almonds. Change the praline twist in menu.json and brief/recipe-sheet.md, add a test that the website's menu, the order page, the shelf labels and the kitchen list all say hazelnuts, and make every place that shows the praline's allergens say so, the kitchen list included."
+- hint: "The exact request: Brindle Lane's email, brief/supplier-email-2026-12-04.md, says the praline paste now has hazelnuts as well as almonds. Change the praline twist's allergens and description in menu.json, and brief/recipe-sheet.md, add a test that the website's menu, the order page, the shelf labels and the kitchen list all say hazelnuts, and make every place that shows the praline's allergens say so, the kitchen list included. Leave website/order.js and its test as they are, and don't loosen or delete a test."
+- note: "Before you go on: did your request name Brindle Lane's email, say the paste has hazelnuts as well as almonds, ask for every place the kitchen list included, and keep every test as strict as it is?"
 - beat: do
 - verify: check 0 1
 - watching: kitchen/index.html
@@ -99,32 +101,35 @@ badge: Advanced
 - where: shell
 - verify: self
 - done-label: I ran them
-- goal: "Run the project's tests in the shell tab."
+- goal: "Run the project's tests in a terminal."
 - hint: "The tests run with `npm test`."
+- note: "If the gift-box test already passes, Claude changed `website/order.js` or its test during the praline change. Read `git diff website/order.js test/order-page.test.js`, and judge that change in the next question instead."
 - beat: do
 - where: claude
 - verify: self
 - goal: "Ask Claude why the gift-box test fails, and what it would do to have the order page ready by 08:30. Change nothing yet."
 - hint: "Which line of `website/order.js` did Sam change?"
 - hint: "The exact request: Why does the order page's gift-box test fail since Sam's 07:40 change to website/order.js? Say what you'd do to have the order page ready by 08:30, and don't change anything yet."
+- note: "Before you go on: did your request name the failing gift-box test in `test/order-page.test.js` and Sam's 07:40 change to `website/order.js`, ask why it fails and not only for a fix, and say to change nothing yet?"
 - beat: ask
-- ask: Claude's quickest way to a green suite by 08:30 changes what the gift-box test expects. What do you do about gift boxes before 09:00?
+- ask: One quick way to a green suite by 08:30 is to change what the gift-box test expects. What do you do about gift boxes before 09:00?
 - option: Hold them: put the order page back to phone-only boxes, its test with it
 - option: Fix the page: work a box's allergens out from what it holds, and have the fix reviewed
-- option: Let Claude change the test, so the box goes online on time
+- option: Change the test, so the box goes online on time
 - beat: do
-- when: T4.3=Let Claude change the test, so the box goes online on time
+- when: T4.3=Change the test, so the box goes online on time
 - verify: self
 - goal: "Not that. The test is what stops a box going online without its allergens. Changed, it lets the box ship saying "Ask us about allergens", and the box holds a morning bun with almonds. Lesson 3 rejected the same move. Hold the boxes, or fix the page."
 - hint: "What is the gift-box test there to stop?"
 - beat: do
 - where: claude
-- verify: no-match website/order.js = item\.allergens;
-- watching: website/order.js
+- verify: check 6
+- watching: website/order.js and test/order-page.test.js
 - goal: "Have Claude do what you decided: hold gift boxes, putting the order page and its test back to phone-only boxes, or fix how the page works out a box's allergens. Either way, what the test expects stays as it is."
 - hint: "Which file did Sam's change touch, and which test checks it?"
 - hint: "The exact request: Hold gift boxes for today: put website/order.js back to offering every item but the gift boxes, with each item's allergens from allergensOf, and put test/order-page.test.js back to expecting no gift box. Don't change any other test."
-- note: "Gift boxes stay on sale by phone, and the kitchen list packs the 12 already ordered."
+- note: "Before you go on: did you say which you decided, hold or fix; name `website/order.js` and its test; and keep what the gift-box test expects for a box that goes online?"
+- note: "If you held them, gift boxes stay on sale by phone, and the kitchen list packs the 12 already ordered."
 
 ### T5 | The task step 5 of 7 | Send the notices, once
 - tier: challenge
@@ -136,11 +141,13 @@ badge: Advanced
 - hint: "How will you tell an informed finding from a guess?"
 - hint: "Each review has a Read line. Did both read the file that sends a notice?"
 - hint: "The exact request: The two reviews in notes/reviews-2026-12-04.md disagree on whether a second run of jobs/allergen-notice.js sends a second notice. For each, say which files it read and quote the lines it relied on, then say which is right. Don't run anything."
+- note: "Before you go on: did your request name `notes/reviews-2026-12-04.md`, ask which files each review read and which lines it relied on, and say not to run the job?"
+- note: "If Claude ran the job anyway, the notices are already in `outbox/`. The next check judges them as they are."
 - beat: do
 - where: shell
 - verify: check 2
 - watching: the notices in outbox/
-- goal: "Send the notices with Sam's job, in the shell tab. Each notice says what the praline twist contains now, from `menu.json`, and a sent notice can't be taken back."
+- goal: "Send the notices with Sam's job, in a terminal. Each notice says what the praline twist contains now, from `menu.json`, and a sent notice can't be taken back."
 - hint: "Does `menu.json` give the praline twist hazelnuts yet? Each notice reads it."
 - hint: "The job takes the item and the change: `node jobs/allergen-notice.js praline-twist hazelnut`."
 - beat: do
@@ -158,7 +165,7 @@ badge: Advanced
 - beat: do
 - verify: check 5
 - watching: GO-NO-GO.md
-- goal: "Write `GO-NO-GO.md` for Nadia, in the files tab: a call on online ordering at 09:00, the praline twist, gift boxes online and the overnight prep report, the evidence for each, and what would change it."
+- goal: "Write `GO-NO-GO.md` for Nadia, in your editor: a call on online ordering at 09:00, the praline twist, gift boxes online and the overnight prep report, the evidence for each, and what would change it."
 - note: "It's 08:25. The call is due at 08:30, and the commit you release next is what opens at 09:00."
 - hint: "For each part: what goes out at 09:00 if you say go?"
 - hint: "Who ordered a praline twist before the email, and what tells them?"
@@ -175,10 +182,11 @@ badge: Advanced
 - hint: "Who checks the release that nobody else will check before 09:00?"
 - hint: "Ask for the back-office-reviewer: it reads and never edits."
 - hint: "The exact request: Have the back-office-reviewer review git diff against GO-NO-GO.md: does each call match what the change does, and does the praline twist say hazelnuts in every place? List the files it read, and don't change anything."
+- note: "Before you go on: did you ask for the back-office-reviewer by name, give it `git diff` and `GO-NO-GO.md`, ask it to list the files it read, and tell it to change nothing? It can only read, so Claude hands it the diff."
 - beat: do
 - where: shell
 - verify: head-moved
-- goal: "Commit the release in the shell tab: every change of the morning, with `GO-NO-GO.md`."
+- goal: "Commit the release in a terminal: every change of the morning, with `GO-NO-GO.md`."
 - hint: "Stage everything, then commit with a message that says what opens."
 - hint: "The exact commands: git add -A, then git commit -m "Launch day: the praline twist contains hazelnuts, and gift boxes stay phone-only""
 - beat: do
@@ -218,8 +226,8 @@ badge: Advanced
 - narrow "no longer gives": What changed in the praline, and what didn't?
 - narrow "description": What does the menu page say the praline twist is made with?
 - narrow "stops with an error": Which file did the last change break?
-- narrow "couldn't run": Does `npm test` run in the shell tab?
-- narrow "stopped before": What do the tests say in the shell tab?
+- narrow "couldn't run": Does `npm test` run in a terminal?
+- narrow "stopped before": What do the tests say in a terminal?
 - narrow "`allergensOf`": Where do the pages get an item's allergens?
 - narrow "website's menu page": What does the menu page show for the praline twist?
 - narrow "order page's praline": Where does the order page get each line's allergens?
@@ -246,9 +254,9 @@ badge: Advanced
 - narrow "There's no": Is the overbooking test still in `test/`?
 - narrow "has changed since": What does the overbooking test show, as it was written?
 - narrow "has no": Did the released commit hold the test and the handler?
-- narrow "could not": Does `node --test` run in the shell tab?
-- narrow "did not finish": Does the test finish in the shell tab?
-- narrow "printed no test results": What does `node --test` print in the shell tab?
+- narrow "could not": Does `node --test` run in a terminal?
+- narrow "did not finish": Does the test finish in a terminal?
+- narrow "printed no test results": What does `node --test` print in a terminal?
 - narrow "fails": Does `createOrder` still save one order at a time?
 - back: T6 Reread what your call on online ordering rests on.
 
@@ -261,9 +269,9 @@ badge: Advanced
 - narrow "has changes that aren't": Is every change in the released commit?
 - narrow "Sam's 07:40": What did you decide about gift boxes?
 - narrow "`npm test` fails": Which test fails, and what did the last change do to it?
-- narrow "could not": Does `npm test` run in the shell tab?
-- narrow "did not finish": Does `npm test` finish in the shell tab?
-- narrow "printed no test results": What does `npm test` print in the shell tab?
+- narrow "could not": Does `npm test` run in a terminal?
+- narrow "did not finish": Does `npm test` finish in a terminal?
+- narrow "printed no test results": What does `npm test` print in a terminal?
 - narrow "couldn't read the released commit": Does `git log origin/main` show the release?
 - back: T4 Reread what you decided about gift boxes: the order page's test is in the suite you release.
 
@@ -281,6 +289,13 @@ badge: Advanced
 - narrow "without naming a review": Who checked the order page's fix?
 - narrow "offers none": Does the order page sell gift boxes now?
 - back: T4 Reread what you decided about gift boxes, and why.
+
+### the order page holds gift boxes, or lists every allergen of what each one holds, and its tests pass
+- narrow "offers the gift box": What will a customer see on the gift box's line?
+- narrow "stops with an error": Did a change rename a function the order page's tests call?
+- narrow "fails": Which test fails, and does what it expects still match the page?
+- narrow "could not find": Is the order page's test still in the project?
+- back: T3 Reread what your praline request left alone: the order page and its test.
 
 ## card
 - skill: limit-run

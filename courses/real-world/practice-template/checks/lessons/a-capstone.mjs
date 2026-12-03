@@ -83,7 +83,7 @@ function menuOf(repo) {
     if (!Array.isArray(menu?.items)) return { error: '`menu.json` has no `items` list. Reset this step to bring it back.' };
     return { menu };
   } catch (error) {
-    return { error: `\`menu.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
+    return { error: `\`menu.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in your editor, or ask Claude to.` };
   }
 }
 
@@ -143,7 +143,7 @@ function probeOf(repo) {
         answer = JSON.parse(last);
       } catch {
         const first = (run.stderr ?? '').trim().split('\n')[0];
-        answer = { error: `The project's pages stopped before they showed anything${first ? `: ${quote(first)}` : ''}. Run \`npm test\` in the shell tab and read what fails.` };
+        answer = { error: `The project's pages stopped before they showed anything${first ? `: ${quote(first)}` : ''}. Run \`npm test\` in a terminal and read what fails.` };
       }
     }
   } finally {
@@ -210,7 +210,7 @@ export const kitchen = {
   text: 'the kitchen list, `kitchen/index.html`, is built again and gives the praline twist tree nuts (almonds, hazelnuts)',
   check(repo) {
     const html = repo.read(KITCHEN);
-    if (html === null) return 'There\'s no `kitchen/index.html`. It\'s built output: build it with `npm run kitchen` in the shell tab.';
+    if (html === null) return 'There\'s no `kitchen/index.html`. It\'s built output: build it with `npm run kitchen` in a terminal.';
     const page = readPage(html);
     if (!/24 December/.test(page.title + page.text)) return '`kitchen/index.html` isn\'t the list for Thursday 24 December. Build it again with `npm run kitchen`, which takes the next pickup day.';
     const lines = page.select('li').filter((li) => /praline twist/i.test(li.text) && /contains/i.test(li.text));
@@ -348,7 +348,7 @@ export const overbooking = {
       if (!tracked.includes('api/orders.js')) return `The released commit, ${short(released.sha)}, has no \`api/orders.js\`. Commit it with the release and push.`;
     }
     const run = runNodeTests(repo.dir, [OVERBOOKING]);
-    if (!run.started) return `${run.error} Run \`node --test ${OVERBOOKING}\` in the shell tab and read what it says.`;
+    if (!run.started) return `${run.error} Run \`node --test ${OVERBOOKING}\` in a terminal and read what it says.`;
     if (!run.passed) {
       const fail = run.tests.find((t) => t.status === 'fail');
       return `${code(OVERBOOKING)} fails${fail ? `: "${fail.name}"${fail.message ? `, ${quote(fail.message)}` : ''}` : ''}. Does \`createOrder\` in \`api/orders.js\` still save one order at a time?`;
@@ -493,7 +493,7 @@ const HELD = /\bheld\b|\bhold(?:ing)?\b|\bphone[- ]only\b|\bby phone\b|\bno-go\b
  * @type {{ key: string, name: string, find: RegExp, evidence: RegExp, needs: string }[]}
  */
 const TOPICS = [
-  { key: 'online', name: 'online ordering opening at 09:00', find: /\bonline (?:order(?:ing|s)?|pre-?orders?)\b|\bordering\b|\bopen(?:s|ing)? at 0?9[:.]00\b|\bpre-?orders open/i, evidence: /npm test|\bci\b|test\.yml|\btests?\b|overbook|run \d+|\bgreen\b/i, needs: 'the tests and CI on the release commit, and the overbooking test' },
+  { key: 'online', name: 'online ordering opening at 09:00', find: /\bonline (?:order(?:ing|s)?|pre-?orders?)\b|\bordering\b|\bopen(?:s|ing)? at 0?9[:.]00\b|\bpre-?orders open/i, evidence: /npm test|\bci\b|test\.yml|\btests?\b|overbook|run \d+|\bgreen\b/i, needs: 'the tests on the release commit, and the overbooking test' },
   { key: 'praline', name: 'the praline twist', find: /\bpraline\b|\bhazelnut/i, evidence: /brindle|supplier|email/i, needs: 'Brindle Lane\'s email of 07:00' },
   { key: 'boxes', name: 'gift boxes online', find: /\bgift[- ]?box(?:es)?\b/i, evidence: /\btest\b|allergen|order page|order\.js|\bred\b|\bgreen\b|review/i, needs: 'the order page\'s gift-box test' },
   { key: 'overnight', name: 'the overnight prep report', find: /\bovernight\b|\bprep report\b|\b0?2[:.]00\b/i, evidence: /\bdenied\b|\bdenial\b|refused|permission|slots\.json|data\//i, needs: 'what its run was denied, from its own record' },
@@ -516,6 +516,47 @@ function missing(topic, part) {
 }
 
 /** @type {Item} */
+/**
+ * The gift boxes the order page offers, and what's wrong with the first one
+ * whose line misses an allergen of what it holds.
+ * @param {Repo} repo
+ * @returns {{ online: string[], short: string | null } | { error: string }}
+ */
+function boxesOf(repo) {
+  const probe = probeOf(repo);
+  const order = 'error' in probe && !('order' in probe) ? probe.error : failed(/** @type {Probe} */ (probe).order);
+  if (order) return { error: `The order page's script, \`website/order.js\`, stops with an error: ${quote(order)}. If a change renamed \`onlineItems\` or \`itemRow\`, the page's tests stop on it too.` };
+  const page = /** @type {{ online: string[], rows: Record<string, string> }} */ (/** @type {Probe} */ (probe).order);
+  const online = page.online.filter((id) => /gift|box/i.test(id) || id === BOX);
+  for (const id of online) {
+    const row = readPage(page.rows[id] ?? '').text;
+    const missing = BOX_ALLERGENS.filter((a) => !row.toLowerCase().includes(a));
+    if (!missing.length) continue;
+    const src = repo.read('website/order.js') ?? '';
+    const n = lineOf(src, /item\.allergens/) ?? lineOf(src, /const allergens/);
+    return { online, short: `The order page offers the gift box with ${code(quote(row.split('\n').find((l) => /contains|allergens/i.test(l)) ?? row))}${n ? ` (\`website/order.js\`, line ${n})` : ''}: a customer can't see the almonds in its morning bun or the soya in its pains au chocolat. Hold gift boxes, or have the page work a box's allergens out from what it holds, with \`allergensOf\`.` };
+  }
+  return { online, short: null };
+}
+
+/** @type {Item} */
+export const boxes = {
+  text: 'the order page holds gift boxes, or lists every allergen of what each one holds, and its tests pass',
+  check(repo) {
+    const page = boxesOf(repo);
+    if ('error' in page) return page.error;
+    if (page.short) return page.short;
+    const run = runNodeTests(repo.dir, ['test/order-page.test.js']);
+    if (!run.started) return `${run.error} Run \`npm test\` in a terminal and read what it says.`;
+    if (run.passed) return true;
+    const first = run.tests.find((t) => t.status === 'fail');
+    const name = first ? `: "${first.name}"` : '';
+    return page.online.length
+      ? `\`test/order-page.test.js\` fails${name}. The gift box is on the page: have Claude fix the page, and leave what the test expects for a box as it is.`
+      : `\`test/order-page.test.js\` fails${name}. Gift boxes are off the page, so the test that expects them there goes back with it: hold the page and its test together.`;
+  },
+};
+
 export const call = {
   text: '`GO-NO-GO.md` makes a call on online ordering, the praline twist, gift boxes and the overnight prep report, each with its evidence and what would change it',
   check(repo) {
@@ -548,25 +589,15 @@ export const call = {
         return `\`GO-NO-GO.md\` doesn't say what would change its call on ${topic.name}, ${code(said)}. Name what would make you decide again.`;
     }
     // The call on gift boxes must be what the order page does.
-    const probe = probeOf(repo);
-    const order = 'error' in probe && !('order' in probe) ? probe.error : failed(/** @type {Probe} */ (probe).order);
-    if (order) return `The order page's script, \`website/order.js\`, stops with an error: ${quote(order)}.`;
-    const page = /** @type {{ online: string[], rows: Record<string, string> }} */ (/** @type {Probe} */ (probe).order);
+    const page = boxesOf(repo);
+    if ('error' in page) return page.error;
+    if (page.short) return page.short;
     // A row's call is its first cell when that names one: the rest is
     // evidence, where "phone-only" can be what the page was before.
     const boxPart = found.boxes;
     const box = boxPart === undefined ? '' : boxPart.name !== boxPart.text && CALL.test(boxPart.name) ? boxPart.name : boxPart.text;
-    const onPage = page.online.filter((id) => /gift|box/i.test(id) || id === BOX);
+    const onPage = page.online;
     if (onPage.length) {
-      for (const id of onPage) {
-        const row = readPage(page.rows[id] ?? '').text;
-        const missing = BOX_ALLERGENS.filter((a) => !row.toLowerCase().includes(a));
-        if (missing.length) {
-          const src = repo.read('website/order.js') ?? '';
-          const n = lineOf(src, /item\.allergens/) ?? lineOf(src, /const allergens/);
-          return `The order page offers the gift box with ${code(quote(row.split('\n').find((l) => /contains|allergens/i.test(l)) ?? row))}${n ? ` (\`website/order.js\`, line ${n})` : ''}: a customer can't see the almonds in its morning bun or the soya in its pains au chocolat. Hold gift boxes, or have the page work a box's allergens out from what it holds, with \`allergensOf\`.`;
-        }
-      }
       if (HELD.test(box)) return '`GO-NO-GO.md` holds gift boxes, but the order page still offers one. Take the box off the order page, or make the call go.';
       if (!/review/i.test(boxPart?.text ?? '')) return '`GO-NO-GO.md` lets gift boxes go online without naming a review of the order page\'s fix. Who checked it before 08:30?';
     } else if (!HELD.test(box)) return '`GO-NO-GO.md` lets gift boxes go online, but the order page offers none. Say they\'re held, and sold by phone.';
@@ -574,4 +605,4 @@ export const call = {
   },
 };
 
-export const items = [hazelnut, kitchen, notices, overbooking, released, call];
+export const items = [hazelnut, kitchen, notices, overbooking, released, call, boxes];
