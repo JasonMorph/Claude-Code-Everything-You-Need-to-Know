@@ -180,3 +180,27 @@ test('a test file that fails to load before the fix, since it imports what the f
   const tests = `${TESTS}\nimport { hasPassed } from '../api/orders.js';\n\ntest('08:00 has passed at 10:30 that morning', () => {\n  assert.equal(hasPassed({ day: '2026-11-14', slot: '08:00' }, new Date(2026, 10, 14, 10, 30)), true);\n});\n`;
   passes(copy({ ...DONE, [i6.ORDERS]: orders, [i6.ORDER_TESTS]: tests }), [proved, passing]);
 });
+
+// The miss run at v2.1.311 passed the check with no "not acted on" in its
+// log, the form changed for findings nobody checked, and the skill with no
+// reviewer step (test/fixtures/i-6/miss-review-log.md, miss-SKILL.md).
+const MISS_LOG = readFileSync(join(COURSE, 'test/fixtures/i-6/miss-review-log.md'), 'utf8');
+const MISS_SKILL = readFileSync(join(COURSE, 'test/fixtures/i-6/miss-SKILL.md'), 'utf8');
+const [, , , smaller, logged, decided, inSkill] = i6.items;
+
+test('a real miss: the log says no "not acted on", the form changed unreviewed, the skill names no reviewer', () => {
+  says(logged, copy({ ...DONE, [i6.LOG]: MISS_LOG }), /line 2 doesn't say finding 1 was not acted on: "Labels: the reviewer was wrong"/);
+  const app = `${String(START['back-office/app.js'])}\n// aria-invalid on the slot\n`;
+  says(decided, copy({ ...DONE, 'back-office/app.js': app }), /^`back-office\/app\.js` has changed, but no line of `notes\/review-log\.md` says a finding was acted on there\./);
+  passes(copy({ ...DONE, 'back-office/app.js': app, [i6.LOG]: `${LOG}3. The slot field gives no error to a screen reader: acted on in back-office/app.js, checked with the reader on the form.\n` }), [decided]);
+  says(inSkill, copy({ ...DONE, [i6.SKILL]: MISS_SKILL }), /doesn't name `back-office-reviewer`/);
+  says(inSkill, copy({ ...DONE, [i6.SKILL]: swap(SKILL, ' Treat what it reports as leads: open the line it cites before you change anything.', '') }), /names the reviewer, but not what to do with its report/);
+});
+
+test('the reviewer on a smaller model, and the log in other words', () => {
+  says(smaller, copy({ ...DONE, [i6.AGENT]: AGENT.replace(/^model: .*\n/m, '') }), /has no `model:` line/);
+  says(smaller, copy({ ...DONE, [i6.AGENT]: swap(AGENT, 'model: haiku', 'model: opus') }), /says `model: opus`/);
+  const words = '# Review\n\n- Quantity boxes unlabelled: not acted on, each sits in its label in back-office/app.js.\n- Pickup time that has passed: acted on, the new test in test/orders.test.js failed first.\n';
+  passes(copy({ ...DONE, [i6.LOG]: words }), [logged]);
+  says(logged, copy({ ...DONE, [i6.LOG]: '# Review\n' }), /has no line for finding 1/);
+});
