@@ -337,7 +337,7 @@ export const TAKEAWAY = {
  * The takeaway cup's parts, its foot at the origin and a face, not an
  * edge, toward the room, set in the world by `place` and each baked there:
  * the cream cup, the sleeve in `colour`, and the lid with its sip spout.
- * The workbench cup and the giant one in Pip's portrait are this build.
+ * The workbench cup and the big one in Pip's portrait are this build.
  */
 export function takeawayCup(
   paint: Paint,

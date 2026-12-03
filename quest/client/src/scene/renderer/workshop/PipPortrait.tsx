@@ -1,11 +1,12 @@
 // Pip's portrait on the workshop's back wall (SceneMount.support): the
-// frame, the painting and a posed copy of the room's Pip with his giant
-// cup (./portrait.ts), hung askew from its nail, the cup steaming as the
-// workbench cup does (./steam.ts). It shows once the room's Pip has loaded
-// his model, which it copies with no second fetch, and goes with it. Its
-// caffeine fits (./caffeine.ts) move only where the room's frames are
-// drawn: on a desktop that runs, and on a phone while Welcome shows, riding
-// the steam's frames there and asking for none of its own.
+// frame, the painting, a posed copy of the room's Pip with his big cup
+// and the tower of empties (./portrait.ts), hung askew from its nail, the
+// cup steaming as the workbench cup does (./steam.ts). It shows once the
+// room's Pip has loaded his model, which it copies with no second fetch,
+// and goes with it. Its caffeine fits (./caffeine.ts) move only where the
+// room's frames are drawn: on a desktop that runs, and on a phone while
+// Welcome shows, riding the steam's frames there and asking for none of
+// its own; elsewhere a fit pauses as it stands.
 import { useFrame, useThree } from "@react-three/fiber";
 import {
   memo,
@@ -27,16 +28,18 @@ import {
   portraitFrameGeometry,
   portraitMarksCentre,
   portraitMarksGeometry,
+  portraitTowerFoot,
+  portraitTowerGeometry,
 } from "./portrait";
 import { steamAt, steamGeometry, steamMaterial, type Plume } from "./steam";
 import { useDisposed, useWelcome, type FollowedScreen } from "./SupportCup";
 
-/** The giant cup's steam: two plumes, out of step with the workbench cup's, rising short of the frame's top. */
+/** The big cup's steam: two plumes, out of step with the workbench cup's, rising beside his head and short of the frame's top. */
 const PLUMES: readonly Plume[] = [
-  [-0.02, 0.27, 1],
-  [0.024, 0.83, 0.78],
+  [-0.065, 0.27, 1],
+  [-0.025, 0.83, 0.78],
 ];
-const STEAM = { rise: 0.45, opacity: 0.62, size: 0.9 } as const;
+const STEAM = { rise: 0.42, opacity: 1.15, size: 1.1 } as const;
 
 interface Props {
   look: SceneLook;
@@ -80,6 +83,7 @@ export const PipPortrait = memo(function PipPortrait({
     invalidate();
     return () => {
       figure.body.dispose();
+      figure.eyes.geometry.dispose();
       figure.drop.dispose();
       for (const a of figure.antennas) a.geometry.dispose();
     };
@@ -89,6 +93,10 @@ export const PipPortrait = memo(function PipPortrait({
   );
   const marks = useDisposed(useMemo(() => portraitMarksGeometry(look), [look]));
   const marksAt = useMemo(() => portraitMarksCentre(), []);
+  const tower = useDisposed(
+    useMemo(() => portraitTowerGeometry(look, colour), [look, colour]),
+  );
+  const towerAt = useMemo(() => portraitTowerFoot(), []);
   const baked = useDisposed(
     useMemo(() => new MeshBasicMaterial({ vertexColors: true }), []),
   );
@@ -105,22 +113,27 @@ export const PipPortrait = memo(function PipPortrait({
 
   const hanging = useRef<Group>(null);
   const shaking = useRef<Group>(null);
+  const eyes = useRef<Group>(null);
+  const towering = useRef<Group>(null);
   const antennas = useRef<(Group | null)[]>([]);
   const drop = useRef<Group>(null);
   const marked = useRef<Group>(null);
   const steamMesh = useRef<Mesh>(null);
-  const drawn = useRef<FitPose | null>(null);
+  const drawn = useRef<FitPose>(REST);
   useFrame(({ clock }, delta) => {
     const pose = fit(delta);
     steamAt(steamMesh.current?.material, clock.elapsedTime, pose.puff);
-    // At rest, as last drawn: nothing to set.
-    if (pose === REST && drawn.current === REST) return;
+    // As last drawn, at rest or paused: nothing to set.
+    if (pose === drawn.current) return;
     drawn.current = pose;
     const h = hanging.current;
     const s = shaking.current;
     if (h === null || s === null || figure === null) return;
     h.rotation.z = PORTRAIT.tilt + pose.swing;
-    marked.current?.scale.setScalar(pose.marks);
+    // The shock marks start up and out from his head, never out of the painting.
+    marked.current?.scale.set(1 + (pose.marks - 1) * 0.2, pose.marks, 1);
+    eyes.current?.scale.setScalar(pose.eyes);
+    if (towering.current !== null) towering.current.rotation.z = pose.tower;
     const { shake } = pose;
     s.position.set(
       figure.soles.x + shake.x,
@@ -132,7 +145,7 @@ export const PipPortrait = memo(function PipPortrait({
     pose.antennas.forEach((a, i) => {
       const g = antennas.current[i];
       if (g === null || g === undefined) return;
-      g.rotation.z = a.turn;
+      g.rotation.z = (figure.antennas[i]?.outward ?? 1) * a.turn;
       g.scale.set(1 / Math.sqrt(a.stretch), a.stretch, 1);
     });
     const d = drop.current;
@@ -143,7 +156,7 @@ export const PipPortrait = memo(function PipPortrait({
         figure.spout.y + pose.drop.y,
         figure.spout.z,
       );
-      d.scale.set(pose.drop.wide, pose.drop.tall, 1);
+      d.scale.setScalar(pose.drop.spread);
     }
   });
 
@@ -159,8 +172,14 @@ export const PipPortrait = memo(function PipPortrait({
       <group ref={marked} position={marksAt}>
         <mesh geometry={marks} material={baked} />
       </group>
+      <group ref={towering} position={towerAt}>
+        <mesh geometry={tower} material={baked} />
+      </group>
       <group ref={shaking} position={figure.soles}>
         <mesh geometry={figure.body} material={baked} />
+        <group ref={eyes} position={figure.eyes.foot}>
+          <mesh geometry={figure.eyes.geometry} material={baked} />
+        </group>
         {figure.antennas.map((a, i) => (
           <group
             key={i}

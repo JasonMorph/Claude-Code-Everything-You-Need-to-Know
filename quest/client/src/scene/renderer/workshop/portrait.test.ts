@@ -1,8 +1,9 @@
 // @vitest-environment node
 // Pip's portrait: the pose reads only nodes the committed model has, so a
 // model change that drops one fails here, never on the wall; posed and
-// baked, the real model and his giant cup stand inside the painting, his
-// two antennas apart from him so the fits can boing them.
+// baked, the real model, his big cup and the tower of empties stand
+// inside the painting, his eyes and two antennas apart from him so the
+// fits can move them, each antenna turning outward, away from the other.
 import { Box3, Vector3, type Object3D } from "three";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { SceneLook } from "../../../mount/types";
@@ -12,6 +13,8 @@ import {
   PAINTING_INNER,
   PORTRAIT_NODES,
   portraitFigure,
+  portraitTowerFoot,
+  portraitTowerGeometry,
   posedPip,
 } from "./portrait";
 
@@ -83,12 +86,36 @@ describe("Pip's portrait", () => {
     expect(figure.body.getAttribute("position").count).toBeGreaterThan(1000);
     expect(inside(figure.body, figure.soles)).toBe(true);
     expect(figure.antennas).toHaveLength(2);
-    for (const a of figure.antennas) {
+    for (const a of [...figure.antennas, figure.eyes]) {
       a.geometry.computeBoundingBox();
       expect(a.geometry.getAttribute("position").count).toBeGreaterThan(0);
       expect(inside(a.geometry, a.foot.clone().add(figure.soles))).toBe(true);
     }
+    const tower = portraitTowerGeometry(LOOK, "#FFDD00");
+    tower.computeBoundingBox();
+    expect(inside(tower, portraitTowerFoot())).toBe(true);
     // The posed copy leaves the room's Pip as he loaded.
     expect(smile()).toEqual(before);
+  });
+
+  test("each antenna turns outward, its tip away from the other's", () => {
+    const figure = portraitFigure(model, LOOK, "#FFDD00");
+    const z = new Vector3(0, 0, 1);
+    const [a, b] = figure.antennas.map(({ geometry, foot, outward }) => {
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox ?? new Box3();
+      const tip = new Vector3((box.min.x + box.max.x) / 2, box.max.y, 0);
+      return {
+        rest: tip.clone().add(foot),
+        turned: tip
+          .clone()
+          .applyAxisAngle(z, 0.5 * outward)
+          .add(foot),
+      };
+    });
+    if (a === undefined || b === undefined) throw new Error("two antennas");
+    expect(a.turned.distanceTo(b.turned)).toBeGreaterThan(
+      a.rest.distanceTo(b.rest) + 0.1,
+    );
   });
 });

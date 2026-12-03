@@ -1,15 +1,17 @@
 // Pip's portrait on the workshop's back wall over the shelf (SceneMount.
 // support): "Too much coffee". A crooked frame hangs from a nail by its
 // string over a bright painted ground, a jagged burst behind Pip's head in
-// the support's colour; Pip, bug-eyed and wired, hugs a takeaway cup as big
-// as he is, its sleeve in the support's colour, and one empty lies tipped
-// at his feet. The frame and the paint are baked like the room (./bake.ts);
-// Pip is a copy of the model the room's Pip loaded, posed once by setting
-// his nodes and morph weights and baked in his own unlit colours, so his
-// whole figure is one geometry; only what the fits move apart from him
-// (his antennas, a coffee drop and the shock marks over his head) are
-// geometries of their own. Plain Three.js, no renderer, so a test can pose
-// the real model.
+// the support's colour; Pip, bug-eyed and wired, hugs a big takeaway cup at
+// his side, its sleeve in the support's colour, his near arm across its
+// front, and a teetering tower of empties stands at his other side. The
+// frame is baked like the room (./bake.ts); the painting keeps its own
+// colours in either look, as Pip does. Pip is a copy of the model the room's
+// Pip loaded, posed once by setting his nodes and morph weights and baked
+// in his own unlit colours, so his whole figure is one geometry, inked
+// round with his cup as one silhouette; only what the fits move apart from
+// him (his eyes, his antennas, a splash of coffee, the tower and the shock
+// marks over his head) are geometries of their own. Plain Three.js, no
+// renderer, so a test can pose the real model.
 import {
   BoxGeometry,
   BufferGeometry,
@@ -24,7 +26,7 @@ import {
   Vector3,
 } from "three";
 import type { SceneLook } from "../../../mount/types";
-import { baked, merged, mix } from "./bake";
+import { baked, merged, mix, type Lighting } from "./bake";
 import {
   box,
   cylinder,
@@ -62,16 +64,24 @@ const BOARD_Z = 0.008;
 
 /**
  * Where the painting puts things, on the painting with its centre at 0:
- * Pip's soles, his size and how flat he is front to back; the giant cup's
- * foot, its size over the workbench cup's and how flat; the burst's centre
- * behind his head; and the empty at his feet.
+ * Pip's soles, his size and how flat he is front to back; the big cup's
+ * foot, its size over the workbench cup's, how flat and how far it leans
+ * into him; the burst's centre behind his head; and the tower of empties'
+ * foot, each empty's size, and how many.
  */
 export const PAINTING = {
-  pip: { x: 0.08, y: -0.5, z: 0.07, scale: 0.73, flat: 0.3 },
-  cup: { x: -0.27, y: -0.53, z: 0.1, scale: 1.45, flat: 0.4, lean: 0.05 },
-  burst: { x: 0.08, y: -0.07 },
-  empty: { x: 0.24, y: -0.5, z: 0.12, scale: 0.5 },
+  pip: { x: 0.08, y: -0.5, z: 0.07, scale: 0.73, flat: 0.15 },
+  cup: { x: -0.25, y: -0.53, z: 0.1, scale: 1, flat: 0.18, lean: -0.03 },
+  burst: { x: 0.09, y: -0.02 },
+  tower: { x: 0.375, y: -0.53, z: 0.13, scale: 0.42, flat: 0.2, count: 3 },
 } as const;
+
+/**
+ * The ink round Pip, his cup and the empties: how far out it reaches, and
+ * how far behind what it inks it lies, so it shows round the silhouette
+ * and where a part stands well in front of another, never over a part.
+ */
+const INK = { width: 0.014, back: 0.006 } as const;
 
 /** The model's nodes the pose reads: a model without any one of them draws no portrait. */
 export const PORTRAIT_NODES = [
@@ -132,6 +142,33 @@ function clipped(poly: readonly XY[]): XY[] {
     if (out.length === 0) break;
   }
   return out;
+}
+
+/**
+ * The room's light as the painting takes it: a face toward the room shows
+ * its colour as painted in either look, as Pip's do, and the rest are
+ * shaded from it as the room shades them, so the support's yellow stays
+ * yellow in the evening too.
+ */
+function asPainted(paint: Paint): Paint {
+  const [nx, ny, nz] = PORTRAIT.nail;
+  const facing = paint.light.colour(
+    new Color(1, 1, 1),
+    new Vector3(nx, ny + CENTRE_Y, nz + 0.1),
+    new Vector3(0, 0, 1),
+    new Color(),
+  );
+  const light: Lighting = {
+    colour: (base, at, normal, out) => {
+      paint.light.colour(base, at, normal, out);
+      return out.setRGB(
+        Math.min(1, out.r / Math.max(facing.r, 0.05)),
+        Math.min(1, out.g / Math.max(facing.g, 0.05)),
+        Math.min(1, out.b / Math.max(facing.b, 0.05)),
+      );
+    },
+  };
+  return { ...paint, light };
 }
 
 /** Flat paint on the board: fans of convex polygons at `z` over the board, cut to the painting, baked at their place on the wall. */
@@ -197,9 +234,9 @@ function shockMarks(): XY[][] {
   for (const side of [-1, 1]) {
     const corner: XY = [x + side * HEAD_HALF * scale, top];
     for (const [turn, from, length] of [
-      [0.35, 0.05, 0.075],
-      [0.85, 0.055, 0.09],
-      [1.35, 0.05, 0.07],
+      [0.6, 0.04, 0.06],
+      [1.0, 0.045, 0.075],
+      [1.4, 0.04, 0.06],
     ] as const) {
       const a = side === 1 ? turn : Math.PI - turn;
       const dx = Math.cos(a);
@@ -234,6 +271,7 @@ export function portraitFrameGeometry(
   colour: string,
 ): BufferGeometry {
   const paint = paintOf(look);
+  const art = asPainted(paint);
   const w = look.workshop;
   const { width, border, depth } = PORTRAIT;
   const support = new Color(colour);
@@ -242,32 +280,26 @@ export function portraitFrameGeometry(
   const gilt = mix(w.wood, w.glow, 0.5);
   const parts: BufferGeometry[] = [
     // The board, painted.
-    onPainting(paint, ground, [0, 0, BOARD_Z / 2], [2 * IN_X, 2 * IN_Y, 0.004]),
-    painted(
-      paint,
-      mix(ground, w.paper, 0.14),
-      rays(burst, 24, 0.1),
-      0.001,
-      0.2,
-    ),
+    onPainting(art, ground, [0, 0, BOARD_Z / 2], [2 * IN_X, 2 * IN_Y, 0.004]),
+    painted(art, mix(ground, w.paper, 0.14), rays(burst, 24, 0.1), 0.001, 0.2),
     // The burst behind his head: a jagged star in the support's colour, a pale one in it.
     painted(
-      paint,
+      art,
       support,
-      star(burst, 0.34, 0.6, 13, [1, 0.84, 1.12, 0.9, 1.06, 0.8, 1.16], 0.2),
+      star(burst, 0.32, 0.56, 13, [1, 0.84, 1.12, 0.9, 1.06, 0.8, 1.16], 0.2),
       0.002,
       0.45,
     ),
     painted(
-      paint,
+      art,
       mix(w.glow, w.paper, 0.5),
-      star(burst, 0.27, 0.43, 13, [1.04, 0.86, 0.96, 1.1, 0.88, 1.0], 0.45),
+      star(burst, 0.25, 0.4, 13, [1.04, 0.86, 0.96, 1.1, 0.88, 1.0], 0.45),
       0.003,
       0.6,
     ),
     // The floor he stands on.
     painted(
-      paint,
+      art,
       mix(w.teal, w.ink, 0.3),
       [
         [
@@ -280,7 +312,6 @@ export function portraitFrameGeometry(
       0.004,
       0.1,
     ),
-    ...emptyCup(paint, support),
     // The frame: four bars deep enough to read as a box, a gilt lip inside.
     onPainting(
       paint,
@@ -404,49 +435,28 @@ function hanger(paint: Paint): BufferGeometry[] {
   return parts;
 }
 
-/** The empty at his feet, tipped on its side and spilling its last drop. */
-function emptyCup(paint: Paint, sleeve: Color): BufferGeometry[] {
-  const [nx, ny, nz] = PORTRAIT.nail;
-  const { x, y, z, scale } = PAINTING.empty;
-  const lying = new Matrix4()
-    .makeTranslation(nx + x, ny + CENTRE_Y + y + TAKEAWAY.lip * scale, nz + z)
-    .multiply(new Matrix4().makeRotationZ(-Math.PI / 2 + 0.1))
-    .multiply(new Matrix4().makeRotationY(0.5))
-    .multiply(new Matrix4().makeScale(scale, scale, scale));
-  return [
-    ...takeawayCup(paint, sleeve, lying),
-    painted(
-      paint,
-      mix(paint.look.wood, paint.look.ink, 0.55),
-      [
-        Array.from({ length: 10 }, (_, k): XY => {
-          const a = (k / 10) * Math.PI * 2;
-          return [
-            x + 0.17 + Math.cos(a) * 0.075,
-            y - 0.005 + Math.sin(a) * 0.018,
-          ];
-        }),
-      ],
-      0.006,
-      0.2,
-    ),
-  ];
-}
-
 // ---------------------------------------------------------------------------
 // Pip and his cup.
 
+/** A part the fits move apart from him: its geometry about its foot, in the portrait's space less his soles. */
+export interface PortraitPart {
+  geometry: BufferGeometry;
+  foot: Vector3;
+}
+
 /** What the renderer moves: each part's geometry about its own pivot, and the pivots, all in the portrait's space. */
 export interface PortraitFigure {
-  /** Pip and his cup, about his soles: the shake moves it. */
+  /** Pip and his cup, inked round, about his soles: the shake moves it. */
   body: BufferGeometry;
   soles: Vector3;
-  /** Each antenna and its stalk, about its foot on his head: the boing turns and stretches it. */
-  antennas: { geometry: BufferGeometry; foot: Vector3 }[];
-  /** The drop that sloshes up out of the cup, about the spout. */
+  /** His eyes, about their middle: they bulge in a fit. */
+  eyes: PortraitPart;
+  /** Each antenna and its stalk, about its foot on his head, and the way its turn points outward (1 or -1): the boing turns it out and stretches it. */
+  antennas: (PortraitPart & { outward: 1 | -1 })[];
+  /** The splash of coffee that leaps out of the cup, about the spout. */
   drop: BufferGeometry;
   spout: Vector3;
-  /** The steam's foot on the cup's lid. */
+  /** The steam's foot on the cup's lid, set back behind Pip, so his side hides it where they meet. */
   lid: Vector3;
 }
 
@@ -514,16 +524,22 @@ function rounded(w: number, h: number, r: number, colour: Color): Mesh {
   return new Mesh(tinted(g, colour));
 }
 
-/** Marks a node the fits move: what is under it bakes about `foot`, its place in its parent. */
+/** Marks a node the fits move: what is under it bakes about its foot, its rest place in its parent. */
 const PART = "portraitPart";
+interface Part {
+  role: "eyes" | "antenna";
+  foot: Vector3;
+}
+const partOf = (node: Object3D): Part | undefined =>
+  node.userData[PART] as Part | undefined;
 
 /**
  * Poses a copy of Pip's model at rest: saucer eyes, white round tiny
  * pupils that look two ways, an O mouth, his antennas sprung straight up
- * on zig-zag stalks, the head jolted and the body leaning into the cup
- * his arms hug. Every change is a node's own
- * transform or morph weight, or a mesh added under a node. Throws naming
- * a node the model lacks.
+ * on zig-zag stalks, the head jolted and the body leaning into the big
+ * cup, his near arm reaching across its front to hug it, the other flung
+ * out. Every change is a node's own transform or morph weight, or a mesh
+ * added under a node. Throws naming a node the model lacks.
  */
 export function posedPip(model: Object3D): Object3D {
   const pip = model.clone(true);
@@ -565,6 +581,12 @@ export function posedPip(model: Object3D): Object3D {
       c.position.z + 14 * U,
     );
   }
+  // The eyes, whites and all, bulge as one part about their middle.
+  const both = node("Eyes");
+  both.userData[PART] = {
+    role: "eyes",
+    foot: both.position.clone(),
+  } satisfies Part;
   // The O mouth, round with shock.
   node("MouthSmile").scale.setScalar(0);
   const mouth = node("MouthO");
@@ -576,7 +598,10 @@ export function posedPip(model: Object3D): Object3D {
     ["AntennaRight", 150, 32, 14],
   ] as const) {
     const a = node(name);
-    a.userData[PART] = a.position.clone();
+    a.userData[PART] = {
+      role: "antenna",
+      foot: a.position.clone(),
+    } satisfies Part;
     a.position.y += rise * U;
     a.scale.setScalar(1.2);
     a.add(...zigzag(half, rise / 1.2, swing / 1.2));
@@ -584,9 +609,15 @@ export function posedPip(model: Object3D): Object3D {
   // The head jolts aside; the body leans into the cup.
   node("Head").rotation.z = -0.08;
   node("Lean").rotation.z = 0.07;
-  // His arms hug the cup on his right: the near arm across his front.
-  node("ArmRight").rotation.z = -0.55;
-  node("ArmLeft").rotation.z = -1.05;
+  // He hugs the cup on his right: that arm, longer, reaches out across the
+  // cup's front, its hand on the sleeve; the other is flung out.
+  const near = node("ArmRight");
+  near.position.z += 520 * U;
+  near.rotation.z = -0.5;
+  near.scale.setScalar(1.5);
+  const far = node("ArmLeft");
+  far.rotation.z = 0.55;
+  far.scale.setScalar(1.45);
   return pip;
 }
 
@@ -611,7 +642,47 @@ function bakeMesh(
   }
 }
 
-function geometryOf(positions: number[], colours: number[]): BufferGeometry {
+interface Baking {
+  positions: number[];
+  colours: number[];
+}
+
+/** Appends a baked geometry's triangles, set by `matrix`. */
+function bakeGeometry(g: BufferGeometry, matrix: Matrix4, into: Baking): void {
+  const at = g.getAttribute("position");
+  const colour = g.getAttribute("color");
+  const v = new Vector3();
+  for (let i = 0; i < at.count; i++) {
+    v.fromBufferAttribute(at, i).applyMatrix4(matrix);
+    into.positions.push(v.x, v.y, v.z);
+    into.colours.push(colour.getX(i), colour.getY(i), colour.getZ(i));
+  }
+}
+
+/**
+ * Inks a part round: copies of its triangles in Pip's dark, each pushed
+ * out one way by INK.width and back by INK.back, so the ink shows round
+ * its silhouette, and where one part stands well in front of another
+ * (his arm over the cup, the cup over his ear), as a painting's lines.
+ */
+function inked({ positions, colours }: Baking): void {
+  const n = positions.length;
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const dx = Math.cos(a) * INK.width;
+    const dy = Math.sin(a) * INK.width;
+    for (let i = 0; i + 2 < n; i += 3) {
+      positions.push(
+        (positions[i] ?? 0) + dx,
+        (positions[i + 1] ?? 0) + dy,
+        (positions[i + 2] ?? 0) - INK.back,
+      );
+      colours.push(PIP_DARK.r, PIP_DARK.g, PIP_DARK.b);
+    }
+  }
+}
+
+function geometryOf({ positions, colours }: Baking): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute("position", new Float32BufferAttribute(positions, 3));
   g.setAttribute("color", new Float32BufferAttribute(colours, 3));
@@ -620,9 +691,9 @@ function geometryOf(positions: number[], colours: number[]): BufferGeometry {
 }
 
 /**
- * Pip, posed, and his giant cup, baked into the parts the fits move, in
+ * Pip, posed, and his big cup, baked into the parts the fits move, in
  * the portrait's space. The cup is the workbench cup's build, its sleeve
- * in the support's `colour`, baked under the room's light where it hangs.
+ * in the support's `colour`, in the painting's own colours.
  */
 export function portraitFigure(
   model: Object3D,
@@ -639,16 +710,15 @@ export function portraitFigure(
   const soles = holder.position.clone();
 
   // Each mesh shown, baked about the soles, or about the foot of the part it moves with.
-  const body = { positions: [] as number[], colours: [] as number[] };
-  const parts = new Map<Object3D, typeof body>();
+  const body: Baking = { positions: [], colours: [] };
+  const parts = new Map<Object3D, Baking>();
   const relative = new Matrix4();
   pip.traverse((object) => {
     if (!(object instanceof Mesh) || !object.visible) return;
     const mesh = object as Mesh;
     if (mesh.matrixWorld.determinant() === 0) return;
     let owner: Object3D | null = mesh;
-    while (owner !== null && owner.userData[PART] === undefined)
-      owner = owner.parent;
+    while (owner !== null && partOf(owner) === undefined) owner = owner.parent;
     let into = body;
     let about = soles;
     if (owner !== null) {
@@ -661,65 +731,143 @@ export function portraitFigure(
     bakeMesh(mesh, relative, into.positions, into.colours);
   });
 
-  // The giant cup, baked on the wall where it hangs, then brought into the portrait's space.
+  // The big cup, leaning into him, baked on the wall where it hangs in
+  // the painting's colours, then brought about his soles.
   const c = PAINTING.cup;
   const [nx, ny, nz] = PORTRAIT.nail;
   const foot = new Vector3(c.x, CENTRE_Y + c.y, BOARD_Z + c.z);
+  const leaning = new Matrix4().makeRotationZ(c.lean);
   const place = new Matrix4()
     .makeTranslation(nx + foot.x, ny + foot.y, nz + foot.z)
-    .multiply(new Matrix4().makeRotationZ(c.lean))
+    .multiply(leaning)
     .multiply(new Matrix4().makeScale(c.scale, c.scale, c.scale * c.flat));
-  const cup = merged(takeawayCup(paintOf(look), new Color(colour), place));
-  cup.translate(-nx - soles.x, -ny - soles.y, -nz - soles.z);
-  const cupPositions = cup.getAttribute("position");
-  const cupColours = cup.getAttribute("color");
-  for (let i = 0; i < cupPositions.count; i++) {
-    body.positions.push(
-      cupPositions.getX(i),
-      cupPositions.getY(i),
-      cupPositions.getZ(i),
-    );
-    body.colours.push(
-      cupColours.getX(i),
-      cupColours.getY(i),
-      cupColours.getZ(i),
-    );
-  }
+  const cup = merged(
+    takeawayCup(asPainted(paintOf(look)), new Color(colour), place),
+  );
+  bakeGeometry(
+    cup,
+    new Matrix4().makeTranslation(-nx - soles.x, -ny - soles.y, -nz - soles.z),
+    body,
+  );
   cup.dispose();
+  inked(body);
 
   const onCup = (p: V3) =>
     new Vector3(p[0], p[1], p[2] * c.flat)
       .multiplyScalar(c.scale)
-      .applyMatrix4(new Matrix4().makeRotationZ(c.lean))
+      .applyMatrix4(leaning)
       .add(foot)
       .sub(soles);
-  const coffee = mix(
-    look.workshop.wood,
-    look.workshop.ink,
-    0.42,
-  ).multiplyScalar(0.8);
-  const drop = tinted(
-    new IcosahedronGeometry(0.042, 1).scale(0.85, 1.15, 0.6),
-    coffee,
-  );
-  drop.computeBoundingSphere();
 
+  const all = [...parts];
+  const antennas = all.filter(([owner]) => partOf(owner)?.role === "antenna");
+  const middle =
+    antennas.reduce((sum, [owner]) => sum + footOf(owner).x, 0) /
+    Math.max(1, antennas.length);
+  const eyes = all.find(([owner]) => partOf(owner)?.role === "eyes");
+  if (eyes === undefined) throw new Error("Pip's model has no Eyes");
   return {
-    body: geometryOf(body.positions, body.colours),
+    body: geometryOf(body),
     soles,
-    antennas: [...parts].map(([owner, into]) => ({
-      geometry: geometryOf(into.positions, into.colours),
-      foot: footOf(owner).sub(soles),
-    })),
-    drop,
+    eyes: {
+      geometry: geometryOf(eyes[1]),
+      foot: footOf(eyes[0]).sub(soles),
+    },
+    antennas: antennas.map(([owner, into]) => {
+      inked(into);
+      const at = footOf(owner);
+      return {
+        geometry: geometryOf(into),
+        foot: at.clone().sub(soles),
+        // A turn about z swings the tip toward -x: outward for one on his
+        // right of the two, inward for the other.
+        outward: at.x < middle ? 1 : -1,
+      };
+    }),
+    drop: splashGeometry(look),
     spout: onCup(TAKEAWAY.spout),
-    lid: onCup([0, TAKEAWAY.top - 0.01, 0]),
+    lid: onCup([0, TAKEAWAY.top - 0.01, -0.15]),
   };
+}
+
+/** The splash: three drops of coffee about the spout, the middle one the largest, each with a glint. */
+function splashGeometry(look: SceneLook): BufferGeometry {
+  const coffee = mix(look.workshop.wood, look.workshop.ink, 0.18);
+  const glint = mix(PIP_WHITE, coffee, 0.25);
+  const splash: Baking = { positions: [], colours: [] };
+  for (const [dx, dy, r] of [
+    [0, 0.02, 0.05],
+    [-0.065, -0.012, 0.034],
+    [0.06, -0.02, 0.03],
+  ] as const) {
+    const drop = tinted(
+      new IcosahedronGeometry(r, 1).scale(0.85, 1.15, 0.6),
+      coffee,
+    );
+    bakeGeometry(drop, new Matrix4().makeTranslation(dx, dy, 0), splash);
+    drop.dispose();
+    const shine = tinted(new IcosahedronGeometry(r * 0.28, 0), glint);
+    bakeGeometry(
+      shine,
+      new Matrix4().makeTranslation(dx - r * 0.3, dy + r * 0.45, r * 0.5),
+      splash,
+    );
+    shine.dispose();
+  }
+  return geometryOf(splash);
+}
+
+/**
+ * The tower of empties at his other side, in the painting's colours and
+ * inked round: PAINTING.tower.count takeaway cups stacked each on the
+ * last's lid, a little askew, about its foot, so the fits can wobble it.
+ */
+export function portraitTowerGeometry(
+  look: SceneLook,
+  colour: string,
+): BufferGeometry {
+  const t = PAINTING.tower;
+  const [nx, ny, nz] = PORTRAIT.nail;
+  const foot = portraitTowerFoot();
+  const art = asPainted(paintOf(look));
+  const sleeve = new Color(colour);
+  const tower: Baking = { positions: [], colours: [] };
+  // Each empty stands on the last one's lid, turned a little its own way.
+  const stack = new Matrix4().makeTranslation(
+    nx + foot.x,
+    ny + foot.y,
+    nz + foot.z,
+  );
+  const size = new Matrix4().makeScale(t.scale, t.scale, t.scale * t.flat);
+  for (let k = 0; k < t.count; k++) {
+    if (k > 0)
+      stack.multiply(
+        new Matrix4().makeTranslation(0, (TAKEAWAY.top - 0.006) * t.scale, 0),
+      );
+    stack.multiply(
+      new Matrix4().makeRotationZ([0.02, 0.09, -0.11, 0.07][k % 4] ?? 0),
+    );
+    const cup = merged(takeawayCup(art, sleeve, stack.clone().multiply(size)));
+    bakeGeometry(
+      cup,
+      new Matrix4().makeTranslation(-nx - foot.x, -ny - foot.y, -nz - foot.z),
+      tower,
+    );
+    cup.dispose();
+  }
+  inked(tower);
+  return geometryOf(tower);
+}
+
+/** The tower's foot, in the portrait's space: it wobbles about it. */
+export function portraitTowerFoot(): Vector3 {
+  const t = PAINTING.tower;
+  return new Vector3(t.x, CENTRE_Y + t.y, BOARD_Z + t.z);
 }
 
 /** A moving part's foot: its rest place in its parent, in the portrait's space. */
 function footOf(part: Object3D): Vector3 {
-  const rest = part.userData[PART] as Vector3;
+  const rest = partOf(part)?.foot ?? new Vector3();
   return rest.clone().applyMatrix4(part.parent?.matrixWorld ?? new Matrix4());
 }
 
