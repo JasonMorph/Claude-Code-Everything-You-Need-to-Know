@@ -1,12 +1,14 @@
 // @ts-check
 // Model and effort, one variable at a time (the real-world course, the
 // Intermediate lab i-3). Sam's slot list crashed on an order for 12:00, a
-// slot `data/slots.json` doesn't list, and Claude's first answer, from the
-// error alone, blamed a missing `await`. The check reads the Learner's notes
+// slot `data/slots.json` doesn't list, and Claude's first answer to Sam, from
+// the error alone and kept in `notes/sams-first-answer.md`, blamed a missing
+// `await`. The check reads the Learner's notes
 // for what the answer was missing: the fixture, its 12:00 order and
 // `slotsFor`, not a bigger model. It reads the changelog skill's settings
-// against the session's, Sonnet at medium, in the working tree and in the
-// last commit, and when the Learner changed the code, it runs the tests.
+// against the lab's baseline, Sonnet at medium, in the working tree and in
+// the commit that last changed it, which must also hold the entry and the
+// notes, and when the Learner changed the code, it runs the tests.
 import { frontmatter } from '../frontmatter.mjs';
 import { timesIn } from './bakery.mjs';
 import { testsPass } from './b-3.mjs';
@@ -19,14 +21,16 @@ export const NOTES = 'notes/slot-crash.md';
 export const SKILL = '.claude/skills/changelog/SKILL.md';
 export const FIXTURE = 'test/fixtures/late-order/orders.json';
 export const LATE_TEST = 'test/late-order.test.js';
+export const CHANGELOG = 'CHANGELOG.md';
 // What a fix may change, and what the check runs the tests for.
 const CODE = ['api', 'lib', 'test', 'server.js', 'package.json'];
 
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
-// The session's settings, which Worked example step 1 shows with /status.
+// The lab's baseline settings, Sonnet at medium. The check can't read the
+// Learner's session, and doesn't try: the skill must cost less than these.
 const SESSION_EFFORT = 'medium';
-// Model aliases and names by size against the session's, Sonnet. `default`
-// is the session's own model; `best` and `opusplan` plan or run on Opus.
+// Model aliases and names by size against the baseline, Sonnet. `default`
+// is counted as the baseline; `best` and `opusplan` plan or run on Opus.
 const SMALL = /^(?:haiku|claude-haiku-[\w.-]+)$/i;
 const SAME = /^(?:sonnet|default|claude-sonnet-[\w.-]+)(?:\[1m\])?$/i;
 const LARGE = /^(?:opus|best|opusplan|fable|claude-opus-[\w.-]+|claude-fable-[\w.-]+)(?:\[1m\])?$/i;
@@ -91,14 +95,14 @@ function routine(text) {
   const model = String(parsed.fields.model ?? '').trim();
   const effort = String(parsed.fields.effort ?? '').trim().toLowerCase();
   const at = (/** @type {string} */ field) => fieldLine(text, field);
-  if (!model) return `Set the model in the changelog skill's \`model:\` line, inside its frontmatter: one smaller than the session's Sonnet, such as \`haiku\` (Your turn step 2).`;
-  if (LARGE.test(model)) return `\`${SKILL}\` line ${at('model')} says \`model: ${model}\`, larger than the session's Sonnet, so the skill costs more than the session, not less. One line Sam reads before the commit is routine work: use a smaller model, such as \`haiku\` (Your turn step 2).`;
+  if (!model) return `Set the model in the changelog skill's \`model:\` line, inside its frontmatter: one smaller than the lab's baseline, Sonnet, such as \`haiku\` (Your turn step 2).`;
+  if (LARGE.test(model)) return `\`${SKILL}\` line ${at('model')} says \`model: ${model}\`, larger than the lab's baseline, Sonnet, so the skill costs more than the baseline, not less. One line Sam reads before the commit is routine work: use a smaller model, such as \`haiku\` (Your turn step 2).`;
   const small = SMALL.test(model);
   if (!small && !SAME.test(model)) return `\`model: ${model}\` on line ${at('model')} of \`${SKILL}\` isn't a model alias or name Claude Code knows. Use an alias such as \`haiku\`, \`sonnet\` or \`opus\`.`;
-  if (!effort) return `Set the effort in the changelog skill's \`effort:\` line, inside its frontmatter: lower than the session's medium, such as \`low\` (Your turn step 2).`;
+  if (!effort) return `Set the effort in the changelog skill's \`effort:\` line, inside its frontmatter: lower than the lab's baseline, medium, such as \`low\` (Your turn step 2).`;
   if (!LEVELS.includes(effort)) return `\`effort: ${effort}\` on line ${at('effort')} of \`${SKILL}\` isn't an effort level. Use one of ${LEVELS.join(', ')}.`;
-  if (LEVELS.indexOf(effort) > LEVELS.indexOf(SESSION_EFFORT)) return `\`${SKILL}\` line ${at('effort')} says \`effort: ${effort}\`, higher than the session's medium, so the skill thinks longer than the session does. One line from an exact diff needs little thinking: use \`low\` (Your turn step 2).`;
-  if (!small && effort === SESSION_EFFORT) return `With \`model: ${model}\` and \`effort: medium\` the changelog skill runs as the session does, Sonnet at medium, so it costs no less. Pick a smaller model or a lower effort (Your turn step 2).`;
+  if (LEVELS.indexOf(effort) > LEVELS.indexOf(SESSION_EFFORT)) return `\`${SKILL}\` line ${at('effort')} says \`effort: ${effort}\`, higher than the lab's baseline, medium, so the skill thinks longer than the baseline does. One line from an exact diff needs little thinking: use \`low\` (Your turn step 2).`;
+  if (!small && effort === SESSION_EFFORT) return `With \`model: ${model}\` and \`effort: medium\` the changelog skill runs at the lab's baseline, Sonnet at medium, so it costs no less. Pick a smaller model or a lower effort (Your turn step 2).`;
   return true;
 }
 
@@ -132,12 +136,30 @@ function committed(repo) {
   const work = repo.read(SKILL);
   const head = show(repo, 'HEAD', SKILL);
   if (head === null) return work === null ? `There is no \`${SKILL}\`. Run the check in this lab's practice copy.` : `\`${SKILL}\` is not committed. Ask Claude to commit it, with its entry and your notes (Your turn step 4).`;
-  if (routine(head) === true) return true;
+  if (routine(head) === true) return together(repo);
   const start = startCommit(repo);
   const fresh = work !== null && !same(work, head) && routine(work) === true;
   if (fresh) return `Your change to \`${SKILL}\` isn't committed yet. Ask Claude to commit it, with its entry and your notes (Your turn step 4).`;
   if (start !== null && same(head, show(repo, start, SKILL))) return `No commit holds the changelog skill's change yet: the last commit's \`${SKILL}\` still runs \`model: opus\` at \`effort: high\`. Give it a smaller model and a lower effort, then ask Claude to commit it (Your turn steps 2 and 4).`;
   return `The committed changelog skill doesn't fit a routine job yet: ${routine(head)}`;
+}
+
+/**
+ * Whether the commit that last changed the skill also holds the changelog
+ * entry and the notes, so the entry sits beside the change it describes.
+ * @param {Repo} repo
+ */
+function together(repo) {
+  let files;
+  try {
+    const sha = repo.gitLocal('log', '-1', '--format=%H', '--', SKILL).trim();
+    files = repo.gitLocal('show', '--name-only', '--format=', '--relative', sha).split('\n').map((l) => l.trim());
+  } catch {
+    return true;
+  }
+  const missing = [CHANGELOG, NOTES].filter((path) => !files.includes(path));
+  if (!missing.length) return true;
+  return `The commit that changes the changelog skill doesn't hold ${missing.map((m) => `\`${m}\``).join(' or ')}: ${missing.includes(CHANGELOG) ? 'the entry sits apart from the change it describes' : 'your notes sit apart from it'}. Ask Claude to put the skill, its entry and your notes in one commit (Your turn step 4).`;
 }
 
 /**
@@ -175,14 +197,14 @@ export const items = [
     check: diagnosis,
   },
   {
-    text: "the changelog skill's `model:` and `effort:` cost less than the session's Sonnet at medium, as a routine job needs",
+    text: "the changelog skill's `model:` and `effort:` cost less than the lab's baseline, Sonnet at medium, as a routine job needs",
     check(repo) {
       const text = repo.read(SKILL);
       return text === null ? `There is no \`${SKILL}\`. Run the check in this lab's practice copy.` : routine(text);
     },
   },
   {
-    text: "a commit holds the changelog skill's change",
+    text: "one commit holds the changelog skill's change, its entry and your notes",
     check: committed,
   },
   {

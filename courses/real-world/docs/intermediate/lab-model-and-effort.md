@@ -16,8 +16,8 @@ The back office lists each pickup day's slots from `data/slots.json` and the ord
 
 ## You need
 
-- In Questerm, nothing to install: the bakery's repository, Git and Node.js are in the practice workspace.
-- On your own computer: Claude Code, Git and Node.js. See [On your own computer](#on-your-own-computer).
+- Claude Code, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md). Claude's replies are its own: they depend on your words, the model and the effort, so yours may differ from the examples here.
+- Git and Node.js, and an editor for the lesson's files. See [On your own project](#on-your-own-project).
 
 ## The idea
 
@@ -25,50 +25,50 @@ When an answer is weak, find out why before you change anything. An answer that 
 
 The model sets the capability Claude starts with, and effort is how long it thinks. A skill's `model:` and `effort:` lines apply while that skill runs, then the session's settings come back. So a routine skill, such as a one-line changelog entry Sam reads before the commit, can run smaller and cheaper, and a hard one can think longer.
 
-In Questerm, Claude's words are written in advance. Changing the model or effort here changes what `/status` shows and what the skill's file records, not the answer. This lab teaches the decision and where it is configured. On your own computer you'll compare real answers.
+Claude's answers vary from run to run, so this lab changes one thing at a time against the session's default, and compares real answers.
 
 ## Worked example
 
-1. **Decide first, then see what you're running.** Sam's Claude blamed a missing await for the crash, but its answer never mentions the orders the slot list crashed on. Decide what you change first. Then start a session in the `juniper-bakery` folder:
+1. **Decide first, then see what you're running.** Sam's Claude blamed a missing await for the crash, but its answer never mentions the orders the slot list crashed on. Decide what you change first. Then start a session in the `project` folder:
 
    ```bash
    claude
    ```
 
-   Type `/status`: it lists the model and the effort this session runs, Sonnet at medium. Then type `/effort status`: it prints the effort in force. Plain `/effort` opens a slider to change it, and `/model` opens the model picker. Don't change the default: this lab compares every setting against it.
-2. **Diagnose before escalating.** Ask Claude as Sam did, with the error alone:
+   If Claude Code asks whether you trust this folder, trust it. Type `/status`: its Status tab lists the model this session runs. Your account may run another model: this lab's baseline is Sonnet at medium, and Your turn step 2 measures the changelog skill against it. Then type `/effort status`: it prints the effort in force. Plain `/effort` opens a slider to change it, and `/model` opens the model picker. Don't change the default: this lab compares every setting against it.
+2. **Diagnose before escalating.** Sam asked with the error alone:
 
    ```text
    npm test fails with TypeError: Cannot read properties of undefined (reading 'taken') in slotsFor. Why? Don't edit anything.
    ```
 
-   `test/late-order.test.js` lists Saturday's slots from Sam's copy of the data, and fails with that error. Open the line Claude cites in `api/slots.js` and read it: is the `await` missing? The line already awaits the orders: a plausible answer alone is not evidence. Now give Claude the orders it crashed on with `@`, and ask again, on the same model and effort:
+   Claude's answer to Sam is in `notes/sams-first-answer.md`: read it. `test/late-order.test.js` lists Saturday's slots from Sam's copy of the data, and fails with that error. Open the line Sam's answer cites, line 29 of `api/slots.js`, and read it: is the `await` missing? The line already awaits the orders: a plausible answer alone is not evidence. Now give Claude the orders it crashed on with `@`, and ask again, on the same model and effort:
 
    ```text
    @test/fixtures/late-order/orders.json is the data test/late-order.test.js reads. Why does slotsFor crash on it? Cite the order and the line, and don't edit anything.
    ```
 
-   Open the order it cites in the fixture and read its pickup slot, then find that slot in `test/fixtures/late-order/slots.json`. With the orders in front of it, Claude finds the cause on the same model and effort.
+   Open the order Claude cites, or else the fixture's last order, JSB-1029, and read its pickup slot. Then look for that slot in `test/fixtures/late-order/slots.json`. If Claude's answer still doesn't name an order, it hasn't read the file: check the `@` path and ask again, still without changing the model.
 
 ## Your turn
 
 1. **Write down what fixed the answer.** In `notes/slot-crash.md`, under its heading, write what Claude needed to see and what it found there: the file you added with `@`, the order's pickup time, and the function the error came from. Sam asked why Claude's answer was useless: the notes answer it, so the next weak answer gets context before a bigger model.
-2. **Give the changelog skill less.** In `.claude/skills/changelog/SKILL.md`, change `model: opus` and `effort: high` so the skill costs less than the session's Sonnet at medium: a smaller model, and a lower effort.
+2. **Give the changelog skill less.** In `.claude/skills/changelog/SKILL.md`, change `model: opus` and `effort: high` so the skill costs less than the lab's baseline, Sonnet at medium: a smaller model, and a lower effort.
 3. **Get the entry at the new settings.** Read the diff with `/diff`: it lists every file this session changed, with the lines added and removed. Then run `/changelog`: the skill now runs at the settings you gave it. Read the entry it writes against the diff: does it say what changed, and nothing the diff doesn't do? If it doesn't, correct it yourself in `CHANGELOG.md`.
-4. **Commit the skill, its entry and the notes together.** Ask Claude to commit the changelog skill, its entry and your notes as one commit.
+4. **Commit the skill, its entry and the notes together.** Ask Claude to commit the changelog skill, its entry and your notes as one commit. If Claude asks before committing, say yes.
 
 ## Check
 
 The lab's check reads four things:
 
 - `notes/slot-crash.md` names the fixture Claude needed, its 12:00 order and `slotsFor`
-- the changelog skill's `model:` and `effort:` cost less than the session's Sonnet at medium, as a routine job needs
-- a commit holds the changelog skill's change
+- the changelog skill's `model:` and `effort:` cost less than the lab's baseline, Sonnet at medium, as a routine job needs
+- one commit holds the changelog skill's change, its entry and your notes
 - a fix to the code, if you made one, leaves every test passing
 
 If the check names a file, correct what its line says, then press Check again.
 
-What the check can't see: whether a smaller model wrote a worse entry. In Questerm every setting gets the same words; on your own computer, compare them.
+What the check can't see: whether the smaller model wrote a worse entry. Compare it against the diff yourself.
 
 What only you can judge: would the notes tell Sam why Claude's first answer was useless?
 
@@ -78,7 +78,8 @@ What only you can judge: would the notes tell Sam why Claude's first answer was 
 - **Student:** a flashcard-making prompt and an essay-feedback prompt: which deserves more effort, and why?
 - **Software:** a commit-message helper versus a bug investigation: set each one's skill frontmatter.
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
 Ask about the crash twice on the same model: once with the error alone, once with the fixture added with `@`. Then ask with the error alone on a bigger model, and compare the three answers. Run `/changelog` on the same change twice: once with the skill at `model: haiku` and `effort: low`, once at `model: opus` and `effort: high`. Compare the two entries against the diff, and note how long each took. Keep the cheaper settings unless the entry got worse.
 

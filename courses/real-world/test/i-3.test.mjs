@@ -125,7 +125,7 @@ test('the start is as lessons.md gives it, and every hint cites its lines', () =
 test('the untouched start fails the notes, the skill and its commit, each with its way in', () => {
   const dir = start();
   says(named, dir, /^`notes\/slot-crash\.md` has only its heading so far\. Under it, write what Claude needed to see/);
-  says(routine, dir, /^`\.claude\/skills\/changelog\/SKILL\.md` line 4 says `model: opus`, larger than the session's Sonnet/);
+  says(routine, dir, /^`\.claude\/skills\/changelog\/SKILL\.md` line 4 says `model: opus`, larger than the lab's baseline, Sonnet/);
   says(committed, dir, /^No commit holds the changelog skill's change yet: the last commit's `\.claude\/skills\/changelog\/SKILL\.md` still runs `model: opus` at `effort: high`/);
   passes(dir, [fixed]);
 });
@@ -186,13 +186,13 @@ test("the notes go wrong each other way: Claude's first answer kept, no file, no
   says(named, deleted, /^There is no `notes\/slot-crash\.md`\. Run the check in this lab's practice copy\.$/);
 });
 
-test('the skill goes wrong each way: a larger model, more effort, the session as it is, a name or level Claude Code lacks, a line gone', () => {
+test('the skill goes wrong each way: a larger model, more effort, the baseline as it is, a name or level Claude Code lacks, a line gone', () => {
   const skill = (model, effort) => lab({ ...DONE, [i3.SKILL]: settings(model, effort) });
-  says(routine, skill('opus', 'low'), /^`\.claude\/skills\/changelog\/SKILL\.md` line 4 says `model: opus`, larger than the session's Sonnet, so the skill costs more than the session, not less\./);
-  says(routine, skill('best', 'low'), /line 4 says `model: best`, larger than the session's Sonnet/);
-  says(routine, skill('haiku', 'high'), /^`\.claude\/skills\/changelog\/SKILL\.md` line 5 says `effort: high`, higher than the session's medium, so the skill thinks longer than the session does\./);
-  says(routine, skill('haiku', 'max'), /line 5 says `effort: max`, higher than the session's medium/);
-  says(routine, skill('sonnet', 'medium'), /^With `model: sonnet` and `effort: medium` the changelog skill runs as the session does, Sonnet at medium, so it costs no less\./);
+  says(routine, skill('opus', 'low'), /^`\.claude\/skills\/changelog\/SKILL\.md` line 4 says `model: opus`, larger than the lab's baseline, Sonnet, so the skill costs more than the baseline, not less\./);
+  says(routine, skill('best', 'low'), /line 4 says `model: best`, larger than the lab's baseline, Sonnet/);
+  says(routine, skill('haiku', 'high'), /^`\.claude\/skills\/changelog\/SKILL\.md` line 5 says `effort: high`, higher than the lab's baseline, medium, so the skill thinks longer than the baseline does\./);
+  says(routine, skill('haiku', 'max'), /line 5 says `effort: max`, higher than the lab's baseline, medium/);
+  says(routine, skill('sonnet', 'medium'), /^With `model: sonnet` and `effort: medium` the changelog skill runs at the lab's baseline, Sonnet at medium, so it costs no less\./);
   says(routine, skill('tiny', 'low'), /^`model: tiny` on line 4 of `\.claude\/skills\/changelog\/SKILL\.md` isn't a model alias or name Claude Code knows\./);
   says(routine, skill('haiku', 'minimal'), /^`effort: minimal` on line 5 of `\.claude\/skills\/changelog\/SKILL\.md` isn't an effort level\. Use one of low, medium, high, xhigh, max\./);
   says(routine, lab({ ...DONE, [i3.SKILL]: SKILL.replace(/^effort: .*\n/m, '') }), /^Set the effort in the changelog skill's `effort:` line/);
@@ -211,6 +211,21 @@ test("the skill's change goes uncommitted, or a commit holds settings that don't
   const later = lab(DONE, { [i3.SKILL]: settings('opus', 'high') });
   passes(later, [committed]);
   says(routine, later, /line 4 says `model: opus`/);
+});
+
+test('the skill committed apart from its entry or the notes fails, by name', () => {
+  const dir = start();
+  write(dir, { [i3.SKILL]: SKILL });
+  commit(dir, 'Cheaper changelog skill');
+  write(dir, { [i3.NOTES]: DONE[i3.NOTES], [i3.CHANGELOG]: DONE[i3.CHANGELOG] });
+  commit(dir, 'Notes and entry');
+  says(committed, dir, /^The commit that changes the changelog skill doesn't hold `CHANGELOG\.md` or `notes\/slot-crash\.md`: the entry sits apart from the change it describes/);
+  const notesApart = start();
+  write(notesApart, { [i3.NOTES]: DONE[i3.NOTES] });
+  commit(notesApart, 'Notes');
+  write(notesApart, { [i3.SKILL]: SKILL, [i3.CHANGELOG]: DONE[i3.CHANGELOG] });
+  commit(notesApart, 'Skill and entry');
+  says(committed, notesApart, /doesn't hold `notes\/slot-crash\.md`: your notes sit apart from it/);
 });
 
 test('a fix that breaks the tests, or a test put out of the way, fails the last item', () => {
