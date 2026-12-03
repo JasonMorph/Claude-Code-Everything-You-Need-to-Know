@@ -46,14 +46,20 @@ function json(repo, path) {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
-    return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
+    return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in your editor, or ask Claude to.` };
   }
 }
 
-// The package a stdio server runs through npx: its first argument that
-// isn't an option, as Claude Code's own `npx -y <package>` entries name it.
+// The package a stdio server runs: the argument that names the till's
+// package, wherever it is (`node till/run.mjs juniper-till-mcp@2.3.1`, or
+// `npx -y juniper-till-mcp@2.3.1`), else its first argument that isn't an
+// option.
 /** @param {unknown} args */
-const packageArg = (args) => (Array.isArray(args) ? args.find((a) => typeof a === 'string' && !a.startsWith('-')) : undefined);
+const packageArg = (args) => {
+  if (!Array.isArray(args)) return undefined;
+  const strings = args.filter((a) => typeof a === 'string').map((a) => a.trim());
+  return strings.find((a) => a === PACKAGE || a.startsWith(`${PACKAGE}@`)) ?? strings.find((a) => !a.startsWith('-'));
+};
 /** @param {unknown} spec */
 const isTill = (spec) => typeof spec === 'string' && (spec === PACKAGE || spec.startsWith(`${PACKAGE}@`));
 
@@ -89,17 +95,39 @@ const TILL = /\btill\b|\bget_stock\b/i;
 const MENU = /\bmenu\.json\b/i;
 const DOWN = /\b(?:not available|unavailable|isn['’]?t available|is not available|isn['’]?t (?:there|connected|responding|working|running|up)|is not connected|not connected|not responding|is down|goes down|it['’]?s down|down\b|offline|fails?|failed|can['’]?t (?:connect|reach|be reached|use it|get)|cannot (?:connect|reach))/i;
 const FROM_SHEET = /\b(?:continue|carry on|go on|keep going|work|use|using|from|with)\b[^.;]*\b(?:recipe[- ]sheet|recipe-sheet\.md|the sheet)\b/i;
-const SAY_SO = /\bsay so\b|\bsays? (?:that|it|so)\b|\btell\b|\breport\b|\bmention\b|\bopen item\b|\bnot checked against the till\b|\bnote (?:that|it)\b|\bflag\b/i;
+const SAY_SO = /\bsay so\b|\bsays? (?:that|it|so)\b|\btell\b|\breport\b|\bmention\b|\bopen item\b|\bnot checked against the till\b|\bnote\b|\bflag\b|\blet (?:the user|me|sam|them|nadia|theo) know\b|\bwarn\b|\bstate (?:that|it)\b|\brecord\b|\bin the (?:summary|hand-?off)\b/i;
 const EXPORT = /\b(?:use|using|from|fall back on|falling back on|read|reading|take|taking|rely on|go by)\b[^.;]*\b(?:export|stock\.json)\b/i;
-// An export the step refuses, the negation governing the export itself.
-const NOT_EXPORT = /\b(?:never|don['’]?t|do not|not|no|without|rather than|instead of)\s+(?:(?:use|using|rely on|relying on|take|taking|fall back on|falling back on|go by|from|on|the|till['’]?s|friday['’]?s|yesterday['’]?s|its|an?|old)\s+)*(?:export|stock\.json|data\/stock\.json)\b/i;
+// Whether every clause of `text` that names the export refuses it: a
+// negation earlier in the same clause, as in "Do not use Friday's count
+// from the export".
+/** @param {string} text */
+function refusesExport(text) {
+  return text.split(/[.;](?=\s|$)/).every((clause) => {
+    const m = /\b(?:export|stock\.json)\b/i.exec(clause);
+    return !m || /\b(?:never|don['’]?t|do not|not|no|without|rather than|instead of)\b/i.test(clause.slice(0, m.index));
+  });
+}
 // The kit's decision to keep the export and not connect the till.
 const KEEP = /\b(?:keep|keeps|kept|stay(?:s)? with|stick(?:s)? with)\b[^.;]*\bexport\b|\b(?:don['’]?t|do not|doesn['’]?t|does not|never)\s+connect\b/i;
 
-/** The skill's numbered steps, or null when there is no skill. @param {Repo} repo */
+/**
+ * The skill's numbered steps, or null when there is no skill. Text above
+ * the first numbered step, but under no heading of its own after the
+ * title, such as a "Before you start" line, counts as step 0.
+ * @param {Repo} repo
+ */
 function skillSteps(repo) {
   const text = repo.read(SKILL);
-  return text === null ? null : stepsOf(frontmatter(text)?.body ?? text);
+  if (text === null) return null;
+  const body = (frontmatter(text)?.body ?? text).replace(/\r\n/g, '\n');
+  const steps = stepsOf(body);
+  const first = body.search(/^\s*\d+[.)]\s/m);
+  const before = (first < 0 ? '' : body.slice(0, first))
+    .split('\n')
+    .filter((l) => l.trim() && !/^\s*#/.test(l))
+    .map((l) => l.replace(/^\s*[-*]\s+/, '').trim())
+    .join(' ');
+  return before ? [{ n: 0, text: before }, ...steps] : steps;
 }
 
 /** Whether the skill says the kit keeps the till's export and doesn't connect it. @param {Repo} repo */
@@ -125,7 +153,7 @@ export const pinned = {
     const spec = packageArg(entry.args);
     if (!isTill(spec)) return `The \`${SERVER}\` server doesn't run \`${PACKAGE}\`, the till's connector.`;
     if (spec === `${PACKAGE}@latest`) return `\`${MCP}\` runs \`${PACKAGE}@latest\`: whatever version was published last, which nobody here has read, and it changes under you. Put back the version you read, \`${PACKAGE}@2.3.1\`.`;
-    if (!new RegExp(`^${PACKAGE}@\\d+\\.\\d+\\.\\d+$`).test(/** @type {string} */ (spec))) return `The till's server isn't pinned: \`${spec}\`. npx runs whatever version was published last each time the server starts. Name the exact version you read, \`@2.3.1\`.`;
+    if (!new RegExp(`^${PACKAGE}@\\d+\\.\\d+\\.\\d+$`).test(/** @type {string} */ (spec))) return `The till's server isn't pinned: \`${spec}\`. With no version the launcher runs the newest one in \`till/packages\` each time the server starts, which nobody here has read. Name the exact version you read, \`@2.3.1\`.`;
     return true;
   },
 };
@@ -162,7 +190,11 @@ export const refund = {
       if (rules(s, 'ask').includes(REFUND)) return `\`${REFUND}\` is set to ask, not deny: one wrong yes refunds a sale. Deny it outright.`;
       return `The shared settings don't deny \`${REFUND}\`. Nothing stops Claude refunding a sale through the till: deny it.`;
     }
-    const kept = ['Read(./.env)', 'Edit(./.env)'].find((r) => !rules(s, 'deny').includes(r));
+    // The kit's key rules, in any form that names the project's `.env`.
+    const kept = ['Read', 'Edit'].map((tool) => `${tool}(./.env)`).find((r) => {
+      const tool = r.slice(0, 4);
+      return !rules(s, 'deny').some((d) => new RegExp(`^${tool}\\((?:\\./|/|\\*\\*/|\\./\\*\\*/)?\\.env\\)$`).test(d));
+    });
     if (kept) return `The shared settings no longer deny \`${kept}\`. Keep the rules the kit had, and add the till's beside them.`;
     return true;
   },
@@ -298,7 +330,8 @@ function backOffice(repo, when) {
   try {
     writeFileSync(join(dir, 'data', 'stock.json'), `${JSON.stringify(FRIDAY_EXPORT, null, 2)}\n`);
     writeFileSync(join(dir, 'back-office-probe.mjs'), probeScript(when));
-    const run = runProjectCode(dir, 'node', ['back-office-probe.mjs'], { timeout: PROBE_LIMIT });
+    // UTC, so the export's local times read the same wherever the Learner is.
+    const run = runProjectCode(dir, 'node', ['back-office-probe.mjs'], { timeout: PROBE_LIMIT, tz: 'UTC' });
     if (run.error || run.signal || run.status === null || shellNotFound(run)) return { error: "The check couldn't run the back office's script with `node`. Open the back office in the Preview yourself and read its stock list." };
     const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
     /** @type {{ error: string | null, written: Record<string, string> }} */
@@ -310,7 +343,9 @@ function backOffice(repo, when) {
       return { error: `The back office's script stopped before it showed anything${first ? `: ${quote(first)}` : ''}. Open the back office in the Preview and read what it says.` };
     }
     if (out.error) return { error: `The back office stops with an error before it shows the stock: ${quote(out.error)}. Read \`${APP}\` and \`${VIEW}\` where they show the stock.` };
-    const shown = '#stock' in out.written ? [out.written['#stock'] ?? ''] : Object.values(out.written);
+    // Every element the page wrote, the stock list first: the message may
+    // sit beside the list.
+    const shown = [...('#stock' in out.written ? [out.written['#stock'] ?? ''] : []), ...Object.entries(out.written).filter(([id]) => id !== '#stock').map(([, html]) => html)];
     return { lines: shown.flatMap((html) => readPage(html).blocks.map((b) => b.text)) };
   } finally {
     removeCopy(dir);
@@ -358,7 +393,7 @@ export const procedure = {
     const down = DOWN.exec(step.text);
     if (!down) return `Step ${step.n} looks the item up in the till, but doesn't say what to do when the till is down. Add: if it's down, say so and carry on from the recipe sheet.`;
     const after = step.text.slice(down.index);
-    if (!keptExport(repo) && EXPORT.test(after) && !NOT_EXPORT.test(after)) return `Step ${step.n} falls back on the till's export when the till is down: "${quote(step.text)}". The export may be yesterday's count. Carry on from the recipe sheet, and say the item wasn't checked against the till.`;
+    if (!keptExport(repo) && EXPORT.test(after) && !refusesExport(after)) return `Step ${step.n} falls back on the till's export when the till is down: "${quote(step.text)}". The export may be yesterday's count. Carry on from the recipe sheet, and say the item wasn't checked against the till.`;
     if (!FROM_SHEET.test(after)) return `Step ${step.n} says what happens when the till is down, but not where the item's facts come from then. Carry on from the recipe sheet.`;
     if (!SAY_SO.test(after)) return `Step ${step.n} carries on from the recipe sheet when the till is down, but doesn't say so. Add: say so, and list "not checked against the till" as an open item.`;
     return true;

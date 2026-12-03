@@ -2,9 +2,9 @@
   "mcpServers": {
     "till": {
       "type": "stdio",
-      "command": "npx",
+      "command": "node",
       "args": [
-        "-y",
+        "${CLAUDE_PROJECT_DIR:-.}/till/run.mjs",
         "juniper-till-mcp@2.3.1"
       ],
       "env": {

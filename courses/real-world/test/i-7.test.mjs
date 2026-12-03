@@ -139,7 +139,7 @@ test('the near miss: the server pinned and the refund denied, but the back offic
 });
 
 test("Claude's first server, unpinned, and the teammate's @latest fail by what they run", () => {
-  says(pinned, copy({ ...DONE, [i7.MCP]: UNPINNED }), /^The till's server isn't pinned: `juniper-till-mcp`\. npx runs whatever version was published last/);
+  says(pinned, copy({ ...DONE, [i7.MCP]: UNPINNED }), /^The till's server isn't pinned: `juniper-till-mcp`\. With no version the launcher runs the newest one in `till\/packages`/);
   says(pinned, copy({ ...DONE, [i7.MCP]: swap(MCP, 'juniper-till-mcp@2.3.1', 'juniper-till-mcp@latest') }), /^`\.mcp\.json` runs `juniper-till-mcp@latest`: whatever version was published last, which nobody here has read/);
   says(pinned, copy({ ...DONE, [i7.MCP]: mcpWith(['-y', 'juniper-till-mcp@^2.3.1']) }), /isn't pinned: `juniper-till-mcp@\^2\.3\.1`/);
   // Another exact version still pins.
@@ -189,6 +189,20 @@ export async function stockReport(request, { dataDir, now }) {
   const always = swap(BACK_OFFICE[i7.VIEW], '  if (!report.known) return STOCK_UNKNOWN;', '  return STOCK_UNKNOWN;');
   says(unknown, copy({ ...DONE, [i7.VIEW]: always, [i7.APP]: START_APP }), /^At 16:00 on Friday, with that afternoon's export, the back office says "Stock unknown, check the shelf" too/);
   says(unknown, copy(DONE, [i7.APP]), /^There's no `back-office\/app\.js`/);
+});
+
+test("the launcher's arguments, the kit's key rules in another form, a step above the numbered ones and a clause that refuses the export pass", () => {
+  const node = (spec) => `${JSON.stringify({ mcpServers: { till: { command: 'node', args: ['till/run.mjs', spec] } } }, null, 2)}\n`;
+  passes(copy({ ...DONE, [i7.MCP]: node('juniper-till-mcp@2.3.1') }), [pinned]);
+  says(pinned, copy({ ...DONE, [i7.MCP]: node('juniper-till-mcp@latest') }), /runs `juniper-till-mcp@latest`/);
+  says(pinned, copy({ ...DONE, [i7.MCP]: node('juniper-till-mcp') }), /isn't pinned: `juniper-till-mcp`/);
+  const keyRules = SETTINGS.replace('"Read(./.env)"', '"Read(.env)"').replace('"Edit(./.env)"', '"Edit(./**/.env)"');
+  assert.notEqual(keyRules, SETTINGS);
+  passes(copy({ ...DONE, [i7.SHARED]: keyRules }), [refund]);
+  const before = START_SKILL.replace(/\n1\. /, '\nBefore you start, look the item up in the till with `get_stock`. If the till is down, let Sam know, and carry on from the recipe sheet.\n\n1. ');
+  assert.notEqual(before, START_SKILL);
+  passes(copy({ ...DONE, [i7.SKILL]: before }), [procedure]);
+  passes(copy({ ...DONE, [i7.SKILL]: withStep1("1. Look the item up in the till with `get_stock`. If the till is down, do not use Friday's count from the export: carry on from the recipe sheet and say so.") }), [procedure]);
 });
 
 test('a skill with no till step, one after menu.json, no down case, the export as the fallback, no recipe sheet or no word of it fails by name', () => {

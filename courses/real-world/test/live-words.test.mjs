@@ -14,7 +14,6 @@ const SIMULATED = /questerm|simulat|written in advance|practice workspace|practi
 const PENDING = new Map([
   ['a-4.md', ['git runs no hooks, so this commit', 'Git runs no hooks here']],
   ['a-7.md', ['the costs are written in advance']],
-  ['i-7.md', ['Simulated service', 'Simulated outage']],
   ['i-capstone.md', ['Claude\'s replies here are written in advance']],
 ]);
 
