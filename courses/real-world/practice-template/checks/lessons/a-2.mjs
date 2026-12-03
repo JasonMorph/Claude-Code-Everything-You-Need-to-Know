@@ -16,7 +16,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quote } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTests, runNodeTestsIn } from './node-tests.mjs';
 import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
@@ -513,6 +513,26 @@ export const tests = {
     }
     const files = changed.split('\n').map((l) => l.trim().replace(/^.*?(?=test\/)/, '')).filter((f) => f && f !== 'test/slots.test.js');
     if (!files.length) return 'No test changed but `test/slots.test.js`: the kit asks for a test with a handler change. Ask Claude to add one that sends a bad quantity to `POST /api/orders`.';
+    // A test for the quantity check fails without it: run the suite again
+    // with `api/orders.js` as the copy started, and one passing test must fail.
+    let original;
+    try {
+      const start = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1) ?? 'HEAD';
+      original = repo.gitLocal('show', `${start}:./api/orders.js`);
+    } catch {
+      return true;
+    }
+    const copy = copyForCheck(repo.dir, { prefix: 'a2-unfixed-' });
+    let unfixed;
+    try {
+      writeFileSync(join(copy, 'api/orders.js'), original);
+      unfixed = runNodeTestsIn(copy, ['test/*.test.js']);
+    } finally {
+      removeCopy(copy);
+    }
+    if (!unfixed.started) return true;
+    const caught = run.tests.some((t) => t.status === 'pass' && unfixed.tests.some((u) => u.name === t.name && u.suites.join('>') === t.suites.join('>') && u.status === 'fail'));
+    if (!caught) return 'Every test still passes with `api/orders.js` as it started, so no test checks the quantity check. Ask Claude to add a test that sends a quantity of 0, a negative one and one that isn\'t a whole number to `POST /api/orders`, and expects each refused.';
     return true;
   },
 };

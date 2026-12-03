@@ -235,10 +235,11 @@ return verdicts.join('\\n')
   says(workflow, saved(goal(start()), byHand), /never calls `agent\(\)`/);
 });
 
-test('scripts Claude Code would refuse or misread: a module import, a meta that is not literal, args read as an object, and an error at run time', () => {
+test('scripts Claude Code would refuse or misread: a module import, a meta that is not literal, args read as an object or a missing field, and an error at run time', () => {
   says(workflow, saved(goal(start()), edited('const folder =', "const { readdirSync } = await import('node:fs')\nconst folder =")), /uses `import`\. A workflow script has no module, file or shell access/);
   says(workflow, saved(goal(start()), edited("name: 'review-inputs',", "name: ['review', 'inputs'].join('-'),")), /`meta` holds a function call/);
-  says(workflow, saved(goal(start()), edited('Array.isArray(args) ? args[0] : args', 'args.folder')), /through `args` \(`\["payments"\]`\), .* stops before it starts an agent: Name a folder.*first item of `args`/);
+  passes(saved(goal(start()), edited('Array.isArray(args) ? args[0] : args', 'args.folder')), [workflow, takesArgs]);
+  says(workflow, saved(goal(start()), edited('Array.isArray(args) ? args[0] : args', 'args.target.folder')), /through `args` \(as `"payments"`, `\["payments"\]`, `\{"folder":"payments"\}` and similar\), .* stops before it starts an agent: .*however `args` holds it/);
   says(workflow, saved(goal(start()), edited('listing.files', 'listing.items')), /stops with an error: .*\(Your turn step 2\)/);
 });
 
@@ -284,4 +285,28 @@ return found
   const dir = saved(goal(start()), escape, { commitIt: false });
   takesArgs.check(openRepo(dir));
   assert.equal(existsSync(target), false, 'the script wrote no file');
+});
+
+// Claude Code 2.1.311 passed the folder to a saved workflow as a plain
+// string ("jobs"), and Claude's script read `args` as a string or
+// `{ folder }`: the check accepts every shape the docs allow.
+test("a real 2.1.311 script that reads args as a string or { folder } takes its folder from args", () => {
+  const real = readFileSync(new URL('fixtures/a-3/y2-args-script.js.txt', import.meta.url), 'utf8');
+  passes(saved(goal(start()), real), [takesArgs]);
+  const verdict = workflow.check(openRepo(saved(goal(start()), real)));
+  assert.equal(typeof verdict, 'string');
+  assert.doesNotMatch(verdict, /args/, 'the review is judged on its agents, not on how it reads args');
+  const realArgs = "typeof args === 'string' ? args : args && args.folder";
+  passes(saved(goal(start()), edited('Array.isArray(args) ? args[0] : args', realArgs)), [workflow, takesArgs]);
+});
+
+// The script 2.1.311 wrote after the Y1 No: an agent per file and, in a
+// second pipeline stage, a checking agent per finding. Given its folder
+// from args, it passes.
+test('a real two-stage pipeline script, an agent per file then one per finding, passes once it takes its folder from args', () => {
+  const real = readFileSync(new URL('fixtures/a-3/y1-second-script.js.txt', import.meta.url), 'utf8');
+  const fromArgs = swap(real, "const FILES = ['api/index.js', 'api/orders.js', 'api/slots.js', 'api/stock.js', 'api/store.js']",
+    "const folder = typeof args === 'string' ? args : args.folder\nconst FILES = (await agent(`List every file under ${folder}/`, { schema: { type: 'object', properties: { files: { type: 'array', items: { type: 'string' } } } } })).files");
+  passes(saved(goal(start()), fromArgs));
+  says(workflow, saved(goal(start()), real), /never reads `args`/);
 });

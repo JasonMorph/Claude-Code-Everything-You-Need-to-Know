@@ -1,0 +1,260 @@
+diff --git a/api/orders.js b/api/orders.js
+index 03e4ed9..ba6a683 100644
+--- a/api/orders.js
++++ b/api/orders.js
+@@ -34,7 +34,10 @@ export async function createOrder({ body }, { dataDir, now }) {
+   const { customer = {}, pickup = {}, items = [], notes = '' } = input;
+   if (!customer.name?.trim()) return refuse(400, 'Give the customer\'s name.');
+   if (!customer.email?.includes('@')) return refuse(400, 'Give an email address for the confirmation.');
+-  if (items.length === 0) return refuse(400, 'The order has no items.');
++  if (!Array.isArray(items) || items.length === 0) return refuse(400, 'The order has no items.');
++  if (items.some((line) => !Number.isInteger(line?.quantity) || line.quantity < 1)) {
++    return refuse(400, 'Each item needs a quantity of 1 or more, in whole numbers.');
++  }
+ 
+   const menu = await readMenu();
+   if (items.some((line) => !hasItem(menu, line.id))) {
+diff --git a/data/slots.json b/data/slots.json
+index c19242e..0d13002 100644
+--- a/data/slots.json
++++ b/data/slots.json
+@@ -1,5 +1,5 @@
+ {
+-  "capacity": 12,
++  "capacity": 20,
+   "days": {
+     "2026-11-14": [
+       "08:00",
+diff --git a/kitchen/list.js b/kitchen/list.js
+index ec3a64b..5ed7500 100644
+--- a/kitchen/list.js
++++ b/kitchen/list.js
+@@ -13,14 +13,20 @@ export function nextPickupDay(slots, now) {
+   return Object.keys(slots.days).sort().find((day) => day >= today);
+ }
+ 
+-/** How many of each menu item the day's orders need, in the menu's order. Extras such as paper bags are not baked. */
++/**
++ * How many of each menu item the day's orders need, in the menu's order. A gift
++ * box counts as what it holds. Extras such as paper bags are not baked.
++ */
+ export function bakeTotals(menu, orders) {
+   const count = new Map();
++  const add = (id, quantity) => {
++    const item = menu.items.find((i) => i.id === id);
++    if (!item) return;
++    if (item.contains) return item.contains.forEach((part) => add(part.id, part.quantity * quantity));
++    count.set(id, (count.get(id) ?? 0) + quantity);
++  };
+   for (const order of orders) {
+-    for (const line of order.items) {
+-      if (!menu.items.some((item) => item.id === line.id)) continue;
+-      count.set(line.id, (count.get(line.id) ?? 0) + line.quantity);
+-    }
++    for (const line of order.items) add(line.id, line.quantity);
+   }
+   return menu.items
+     .filter((item) => count.has(item.id))
+diff --git a/notes/split.md b/notes/split.md
+new file mode 100644
+index 0000000..b42087d
+--- /dev/null
++++ b/notes/split.md
+@@ -0,0 +1,58 @@
++# Endpoint validation audit, 3 December 2026
++
++One read-only check per endpoint in `api/index.js`. No code was changed. Line numbers are as of commit b472e4f. Any crash below reaches `server.js:79`, which answers 500 with plain text and not an `error` Theo can read out. None of the gaps below has a test.
++
++## GET /api/days (`listDays`, api/slots.js:17)
++
++- slots.json with no `days`, or `days: null`, makes `Object.keys(slots.days)` throw (slots.js:20).
++- Days are sorted as text, so a key that isn't `YYYY-MM-DD` (such as `2026-1-5`) would sort in the wrong place. Today's data is fine (test/slots.test.js:21).
++- The handler doesn't use the request at all, so there is nothing to validate there.
++
++## GET /api/slots (`listSlots`, api/slots.js:25)
++
++- `?day=constructor`, `__proto__` or `toString` gets past `!slots.days[query.day]` because the lookup finds Object.prototype. `slotsFor` then calls `.map` on it and throws (slots.js:26, :7).
++- An order whose `pickup.slot` isn't in slots.json, for example after a slot is removed, makes `row` undefined and throws (slots.js:10-11). That breaks the whole day's listing, and every new order for that day too, because `createOrder` calls `slotsFor`.
++- `day` is never checked for its type or format. Malformed strings get a 404, and the raw value is repeated in the error text (slots.js:27).
++
++## GET /api/orders (`listOrders`, api/orders.js:21)
++
++- With no `day`, or `?day=` empty, it returns every order on every day, with names, emails and notes (orders.js:23).
++- A malformed day such as `?day=yesterday` gets 200 with `[]` instead of a 400.
++- Every listing includes `customer.email` and `notes`. The back office shows the name, the items and the total (back-office/app.js:52-53) but never the email, so the email needn't leave the server.
++- Only a valid day is tested (test/orders.test.js:61-66).
++
++## POST /api/orders (`createOrder`, api/orders.js:27)
++
++Crashes (500):
++- The body `null`, `"customer": null` or `"pickup": null`: destructuring defaults don't replace null (orders.js:34-35, :44).
++- `"items": "abc"` or `{}`: `items.some` isn't a function (:40). `"items": [null]` makes `hasItem` read `null.id`.
++- `"name": 5` (no `.trim`, :35) or `"email": {}` (no `.includes`, :36).
++- `pickup.day` of `"constructor"`: the prototype lookup gives `.includes` of undefined (:44).
++
++Accepted but wrong:
++- `quantity` is never checked (:61). 0 and -1 are saved, and -1 gives a negative total. 1.5 gives fractional pence. `"2"` is saved as a string. A missing or huge quantity gives NaN or Infinity, which is saved as `null`. The order page filters these out (website/order.js:43), but a direct POST does not.
++- `pickup.day: ["2026-11-14"]` passes the lookup because the array turns into the text `2026-11-14`, and then the array itself is saved. `slotsFor` and `listOrders` then skip that order, so it gets round the slot limit and is missing from the day's list.
++- `notes` is saved with any type and any length. Name and email have no length limit, and `"@"` passes as an email.
++- Lines for the same item are kept separately and added up.
++
++Refused correctly: a body of `5` or `[]`, and a day or slot that doesn't exist (400 at :35 and :44).
++
++## GET /api/stock (`stockReport`, api/stock.js:7)
++
++- If stock.json has no `counted`, or it is null, `stock.counted.slice` throws (stock.js:9).
++- `stock.items` is passed through unchecked (stock.js:12). Negative or text counts and ids that aren't on the menu all go through.
++- `chestnut-loaf` is on the menu (menu.json:53) but not in data/stock.json, so `stockText` shows it as "0 left" (back-office/view.js:24).
++- An Invalid Date `now` makes `localTime` give "NaN…", so the reply is silently `known: false`.
++- test/stock.test.js reads the real `data/` folder and not a copy, which `.claude/rules/api.md` asks for.
++
++## How the five jobs ran
++
++| Job | How it ran | Why |
++| --- | --- | --- |
++| Raise each slot to 20 orders | This session | One value in data/slots.json and its tests |
++| Audit every endpoint for missing validation | Five parallel readers, one per endpoint | Five reads that change nothing and don't depend on each other |
++| Gift boxes on the order page, the back office and the kitchen list | This session, one part after another | All three use the box rules in lib/menu.js, so each part depends on the others |
++| Fix the Chirstmas typo | This session, directly | One word |
++| The prep report | A scheduled run every evening | It runs when nobody is there |
++
++Cost: the audit's five readers spent about $0.71 in all, more than one session reading the five handlers would, to finish sooner.
+diff --git a/test/kitchen.test.js b/test/kitchen.test.js
+index c252498..c4121f5 100644
+--- a/test/kitchen.test.js
++++ b/test/kitchen.test.js
+@@ -31,6 +31,20 @@ test('paper bags and cake boxes are not baked', () => {
+   assert.deepEqual(totals, [{ id: 'lemon-drizzle', name: 'Lemon drizzle slice', quantity: 3 }]);
+ });
+ 
++test('a gift box is baked as the six pastries it holds', () => {
++  const totals = bakeTotals(menu, [{ items: [{ id: 'pastry-gift-box', quantity: 2 }, { id: 'butter-croissant', quantity: 1 }] }]);
++  const count = Object.fromEntries(totals.map((t) => [t.id, t.quantity]));
++  assert.deepEqual(count, { 'butter-croissant': 5, 'pain-au-chocolat': 4, 'morning-bun': 2, 'cardamom-knot': 2 });
++});
++
++test('a gift box on the kitchen list carries every allergen of what it holds', () => {
++  const list = kitchenList(menu, [{ id: 'JSB-9999', customer: { name: 'Test' }, pickup: { day: CHRISTMAS_EVE, slot: '08:00' }, items: [{ id: 'pastry-gift-box', quantity: 1 }] }], CHRISTMAS_EVE, slots);
++  const line = list.slots.find((slot) => slot.time === '08:00').orders[0].lines[0];
++  assert.equal(line.name, 'Pastry gift box');
++  assert.ok(line.contains.includes('tree nuts (almonds)'));
++  assert.ok(line.contains.includes('soya'));
++});
++
+ test('npm run kitchen builds the next pickup day', () => {
+   assert.equal(nextPickupDay(slots, new Date(2026, 11, 4, 9, 0)), CHRISTMAS_EVE);
+   assert.equal(nextPickupDay(slots, new Date(2026, 11, 25, 9, 0)), undefined);
+diff --git a/test/order-page.test.js b/test/order-page.test.js
+index a31dd02..5d6db9d 100644
+--- a/test/order-page.test.js
++++ b/test/order-page.test.js
+@@ -16,11 +16,18 @@ function freshData() {
+ }
+ after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+ 
+-test('the order page offers every item on the menu except the gift boxes', () => {
++test('the order page offers every item on the menu, gift boxes included', () => {
+   const ids = onlineItems(menu).map((item) => item.id);
+-  assert.equal(ids.length, menu.items.filter((item) => item.section !== 'Gift boxes').length);
++  assert.equal(ids.length, menu.items.length);
+   assert.ok(ids.includes('praline-twist'));
+-  assert.ok(!ids.includes('pastry-gift-box'));
++  assert.ok(ids.includes('pastry-gift-box'));
++});
++
++test('the gift box on the order page shows its price and every allergen in it', () => {
++  const row = itemRow(menu, menu.items.find((item) => item.id === 'pastry-gift-box'));
++  assert.match(row, /Pastry gift box, £15\.10/);
++  assert.match(row, /Contains: .*tree nuts \(almonds\)/);
++  assert.match(row, /soya/);
+ });
+ 
+ test('each item on the order page shows its price and its allergens', () => {
+diff --git a/test/orders.test.js b/test/orders.test.js
+index 8f3ebc4..209e296 100644
+--- a/test/orders.test.js
++++ b/test/orders.test.js
+@@ -80,3 +80,22 @@ test('an order can include a paper bag', async () => {
+   assert.equal(reply.status, 201);
+   assert.equal(reply.body.total, 530);
+ });
++
++test('an item with a quantity that is not a whole number of 1 or more is refused', async () => {
++  const dataDir = freshData();
++  for (const quantity of [0, -1, 1.5, '2', null, undefined]) {
++    const reply = await post(dataDir, order('09:30', { items: [{ id: 'seeded-rye', quantity }] }));
++    assert.equal(reply.status, 400, `quantity ${quantity} was not refused`);
++    assert.match(reply.body.error, /quantity/);
++  }
++  const saved = JSON.parse(readFileSync(join(dataDir, 'orders.json'), 'utf8'));
++  const original = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'data', 'orders.json'), 'utf8'));
++  assert.equal(saved.length, original.length);
++});
++
++test('items that are not a list are refused', async () => {
++  const dataDir = freshData();
++  for (const items of ['abc', {}, [null]]) {
++    assert.equal((await post(dataDir, order('09:30', { items }))).status, 400);
++  }
++});
+diff --git a/test/slots.test.js b/test/slots.test.js
+index 34a4368..5e3445e 100644
+--- a/test/slots.test.js
++++ b/test/slots.test.js
+@@ -5,10 +5,10 @@ import { handle } from '../api/index.js';
+ 
+ const dataDir = join(import.meta.dirname, '..', 'data');
+ 
+-test('the 08:00 slot on Saturday has 4 places left', async () => {
++test('the 08:00 slot on Saturday has 12 places left', async () => {
+   const reply = await handle({ method: 'GET', path: '/api/slots', query: { day: '2026-11-14' } }, { dataDir });
+   assert.equal(reply.status, 200);
+-  assert.deepEqual(reply.body[0], { time: '08:00', capacity: 12, taken: 8, left: 4 });
++  assert.deepEqual(reply.body[0], { time: '08:00', capacity: 20, taken: 8, left: 12 });
+   assert.equal(reply.body.length, 8);
+ });
+ 
+@@ -22,10 +22,10 @@ test('the pickup days are listed earliest first', async () => {
+   assert.deepEqual(reply.body, ['2026-11-14', '2026-11-15', '2026-12-24']);
+ });
+ 
+-test('Christmas Eve has 16 slots, and the phone orders leave 1 place at 08:00', async () => {
++test('Christmas Eve has 16 slots, and the phone orders leave 9 places at 08:00', async () => {
+   const reply = await handle({ method: 'GET', path: '/api/slots', query: { day: '2026-12-24' } }, { dataDir });
+   assert.equal(reply.body.length, 16);
+-  assert.deepEqual(reply.body.find((slot) => slot.time === '08:00'), { time: '08:00', capacity: 12, taken: 11, left: 1 });
++  assert.deepEqual(reply.body.find((slot) => slot.time === '08:00'), { time: '08:00', capacity: 20, taken: 11, left: 9 });
+   assert.equal(reply.body.reduce((sum, slot) => sum + slot.taken, 0), 70);
+ });
+ 
+diff --git a/website/order.html b/website/order.html
+index b356831..77c6215 100644
+--- a/website/order.html
++++ b/website/order.html
+@@ -19,7 +19,7 @@
+   <p class="notice"><strong>Christmas:</strong> we're closed from Thursday 24 to Saturday 26 December. On Christmas Eve the door is open 07:00 to 11:00 for collecting Christmas pre-orders only. We're open again on Sunday 27 December.</p>
+ 
+   <main>
+-    <h1>Pre-order for Chirstmas Eve</h1>
++    <h1>Pre-order for Christmas Eve</h1>
+     <p class="lead">Choose a time to collect on Thursday 24 December and what you'd like. You pay when you collect. The allergens in each item are listed with it, and our <a href="menu.html#allergens">allergen note</a> says what the kitchen handles.</p>
+ 
+     <form id="order-form" class="order-form">
+diff --git a/website/order.js b/website/order.js
+index 993d15f..a1285f9 100644
+--- a/website/order.js
++++ b/website/order.js
+@@ -9,11 +9,9 @@ export const CHRISTMAS_EVE = '2026-12-24';
+ const escape = (text) =>
+   String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+ 
+-/** What a customer can order online, in the menu's order. Gift boxes are sold by phone only. */
++/** What a customer can order online, in the menu's order, gift boxes included. */
+ export function onlineItems(menu) {
+-  return SECTIONS.filter((section) => section !== 'Gift boxes').flatMap((section) =>
+-    menu.items.filter((item) => item.section === section),
+-  );
++  return SECTIONS.flatMap((section) => menu.items.filter((item) => item.section === section));
+ }
+ 
+ /** One line of the form: a quantity box, the item, its price and its allergens. */

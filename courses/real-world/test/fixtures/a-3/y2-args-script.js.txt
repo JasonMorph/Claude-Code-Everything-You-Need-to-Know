@@ -1,0 +1,94 @@
+export const meta = {
+  name: 'api-input-review',
+  description: 'Find input the handlers in a folder (passed as args) accept but should refuse, then have a second agent verify each finding',
+  whenToUse: 'Pass the folder to review as args, e.g. "api" or {folder: "api"}',
+  phases: [
+    { title: 'Find', detail: 'one reviewer reads every file under the folder' },
+    { title: 'Verify', detail: 'a second agent tries to refute each finding' },
+  ],
+}
+
+const raw = typeof args === 'string' ? args : args && args.folder
+if (typeof raw !== 'string' || !raw.trim()) {
+  throw new Error('Pass the folder to review as args, e.g. "api" or {folder: "api"}')
+}
+const FOLDER = raw.trim().replace(/\/+$/, '') + '/'
+log(`Reviewing ${FOLDER}`)
+
+const FINDINGS = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          file: { type: 'string' },
+          line: { type: 'integer' },
+          input: { type: 'string', description: 'the concrete request/input that is accepted' },
+          why_refuse: { type: 'string', description: 'why it should be refused, citing a project rule or data invariant' },
+          consequence: { type: 'string' },
+        },
+        required: ['id', 'file', 'line', 'input', 'why_refuse', 'consequence'],
+      },
+    },
+  },
+  required: ['findings'],
+}
+
+const VERDICTS = {
+  type: 'object',
+  properties: {
+    verdicts: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          confirmed: { type: 'boolean' },
+          evidence: { type: 'string', description: 'code path traced, or how it was demonstrated / refuted' },
+        },
+        required: ['id', 'confirmed', 'evidence'],
+      },
+    },
+  },
+  required: ['verdicts'],
+}
+
+phase('Find')
+const found = await agent(
+  `List every file under ${FOLDER} and review each one for input the request handlers ACCEPT that they SHOULD REFUSE: ` +
+  `missing or wrong-typed fields, negative/zero/fractional/huge quantities, prices not in whole pence or supplied by the client, ` +
+  `unknown item ids, slots or dates that don't exist or are full/past, unknown sources, oversized strings, duplicate submissions, ` +
+  `fields that let a caller overwrite stored data they shouldn't, and anything that breaks the rules in CLAUDE.md. ` +
+  `Read every file fully, plus whatever in lib/, data/ and tests you need to know what valid input is. ` +
+  `Read-only: do not edit any file and do not write to data/ or outbox/. ` +
+  `Report only cases where you can name a concrete input and the line that lets it through. Give each finding a short unique id.`,
+  { label: `find:${FOLDER}`, phase: 'Find', schema: FINDINGS },
+)
+
+const findings = (found && found.findings) || []
+log(`${findings.length} candidate finding(s)`)
+if (!findings.length) return { confirmed: [], rejected: [] }
+
+phase('Verify')
+const checked = await agent(
+  `You are a skeptical second reviewer. For EACH finding below, independently check it against the code under ${FOLDER} ` +
+  `(and lib/, data/, tests as needed). Try to refute it: is the input actually refused earlier (router, caller, store, schema)? ` +
+  `Is the "should refuse" claim actually justified by the project's rules or data? You may run small read-only node snippets that ` +
+  `call the handler functions in memory to demonstrate the behaviour, but do NOT modify files, write to data/ or outbox/, or run jobs. ` +
+  `Mark confirmed=true only if you verified the input is accepted AND it should be refused. If unsure, confirmed=false. ` +
+  `Return one verdict per finding id.\n\nFindings:\n${JSON.stringify(findings, null, 2)}`,
+  { label: `verify:${FOLDER}`, phase: 'Verify', schema: VERDICTS },
+)
+
+const byId = new Map(((checked && checked.verdicts) || []).map(v => [v.id, v]))
+const confirmed = [], rejected = []
+for (const f of findings) {
+  const v = byId.get(f.id)
+  if (v && v.confirmed) confirmed.push({ ...f, evidence: v.evidence })
+  else rejected.push({ id: f.id, file: f.file, line: f.line, reason: v ? v.evidence : 'no verdict returned' })
+}
+log(`${confirmed.length} confirmed, ${rejected.length} rejected`)
+return { confirmed, rejected }

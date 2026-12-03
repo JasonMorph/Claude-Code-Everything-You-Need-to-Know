@@ -196,20 +196,46 @@ function reachesOut(text) {
   return k === -1 ? null : /** @type {NonNullable<typeof tokens[number]>} */ (tokens[k]);
 }
 
+// The shapes Claude may pass a folder in: the docs say a saved workflow's
+// `args` can be a string, a list or a configuration object, and a real
+// 2.1.311 run passed the folder as a plain string.
+/** @param {string} folder */
+const argShapes = (folder) => [folder, [folder], { folder }, { path: folder }, { dir: folder }, { directory: folder }];
+/** @param {unknown} shape */
+const asJson = (shape) => JSON.stringify(shape);
+
 /**
- * Runs `text` with the stand-in agents on `folder`.
+ * Runs `text` with the stand-in agents on `folder`, passed through `args`
+ * in each shape Claude may use, and returns the first run that asks about
+ * the folder (else the run with the folder as a string).
  * @param {string} text
  * @param {string} folder
- * @returns {{ calls: Call[], result?: unknown, error?: string }}
+ * @returns {{ calls: Call[], result?: unknown, error?: string, args: unknown }}
  */
 function runScript(text, folder) {
+  /** @type {{ calls: Call[], result?: unknown, error?: string, args: unknown } | null} */
+  let first = null;
+  for (const shape of argShapes(folder)) {
+    const run = { ...runOnce(text, shape), args: shape };
+    if (run.calls.some((c) => c.folders.includes(folder) || c.files.some((f) => f.startsWith(`${folder}/`)))) return run;
+    first ??= run;
+  }
+  return /** @type {NonNullable<typeof first>} */ (first);
+}
+
+/**
+ * @param {string} text
+ * @param {unknown} args
+ * @returns {{ calls: Call[], result?: unknown, error?: string }}
+ */
+function runOnce(text, args) {
   // Code Claude wrote: only the variables a run needs, a home of its own
   // (project-copy.mjs), and no file, process or worker of the Learner's.
   const dir = mkdtempSync(join(tmpdir(), 'a3-run-'));
   try {
     // Node's permission model: it may read the runner and nothing else, and
     // may write no file, start no process and open no worker.
-    const run = projectSpawn(dir, process.execPath, [PERMISSION, `--allow-fs-read=${RUNNER}`, RUNNER], { input: JSON.stringify({ source: text, args: [folder], stub: STUB }), timeout: 15_000, cwd: process.cwd() });
+    const run = projectSpawn(dir, process.execPath, [PERMISSION, `--allow-fs-read=${RUNNER}`, RUNNER], { input: JSON.stringify({ source: text, args, stub: STUB }), timeout: 15_000, cwd: process.cwd() });
     try {
       return JSON.parse(run.stdout);
     } catch {
@@ -233,8 +259,8 @@ const cited = (/** @type {string} */ text, /** @type {Finding} */ f) => text.inc
 function runProblem(p, text, folder) {
   const { calls, result, error } = runScript(text, folder);
   const on = `Run on a folder \`${folder}/\``;
-  const given = `${on} through \`args\` (\`${JSON.stringify([folder])}\`)`;
-  if (error && !calls.length) return `${given}, ${p} stops before it starts an agent: ${error}. Claude passes the folder as the first item of \`args\`: have Claude change the script to read it from there (Your turn step 2), run \`/reload-skills\`, and commit.`;
+  const given = `${on} through \`args\` (as ${argShapes(folder).slice(0, 3).map((a) => code(asJson(a))).join(', ')} and similar)`;
+  if (error && !calls.length) return `${given}, ${p} stops before it starts an agent: ${error}. Claude may pass the folder as a string, as the first item of a list, or as a field of an object: have Claude change the script to accept the folder however \`args\` holds it (Your turn step 2), run \`/reload-skills\`, and commit.`;
   if (error) return `${on}, ${p} stops with an error: ${error}. Read the line it names, and have Claude fix the script (Your turn step 2).`;
   const files = STUB.folders[/** @type {keyof typeof STUB.folders} */ (folder)];
   const finders = calls.filter((c) => c.kind === 'finder');

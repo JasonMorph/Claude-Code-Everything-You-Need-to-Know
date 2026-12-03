@@ -143,18 +143,42 @@ async function agent(prompt, opts) {
   return schema ? listShaped(schema, []) : 'NONE';
 }
 
+// `parallel(tasks)` runs each task; `pipeline(items, stage1, stage2, ...)`
+// runs each item through every stage, each stage given the last one's
+// result, the item and its index. A stage that throws makes that item null.
+// `parallel(items, fn)`, a shape scripts also use, maps each item through fn.
 /**
- * @param {Iterable<unknown>} items
- * @param {((item: any, index: number) => unknown) | undefined} fn
+ * @param {Iterable<unknown>} tasks
+ * @param {(item: any, index: number) => unknown} [fn]
  */
-async function stage(items, fn) {
-  const list = [...items];
-  // A list of tasks, each a function, runs as it is.
-  const run = typeof fn === 'function' ? fn : (/** @type {any} */ task) => (typeof task === 'function' ? task() : task);
-  return Promise.all(list.map((item, i) => run(item, i)));
+async function parallel(tasks, fn) {
+  return Promise.all([...tasks].map(async (task, i) => {
+    try {
+      if (typeof fn === 'function') return await fn(task, i);
+      return typeof task === 'function' ? await task() : await task;
+    } catch {
+      return null;
+    }
+  }));
 }
 
-const globals = { args, agent, pipeline: stage, parallel: stage, phase: () => {}, log: () => {} };
+/**
+ * @param {Iterable<unknown>} items
+ * @param {...((prev: any, item: any, index: number) => unknown)} stages
+ */
+async function pipeline(items, ...stages) {
+  return Promise.all([...items].map(async (item, i) => {
+    let value = item;
+    try {
+      for (const stage of stages) value = await stage(value, item, i);
+      return value;
+    } catch {
+      return null;
+    }
+  }));
+}
+
+const globals = { args, agent, pipeline, parallel, phase: () => {}, log: () => {} };
 for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
 
 // The first statement's `export`, blanked, as Claude Code strips it.

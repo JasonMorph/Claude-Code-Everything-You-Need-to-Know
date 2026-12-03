@@ -227,3 +227,22 @@ test("the work itself: the start fails each item by name, and the solution passe
   const solved = project(true);
   for (const item of [capacity, quantity, kitchen, page, typo, tests]) passes(item, solved);
 });
+
+// Real 2.1.311 plays of Your turn step 3: each patch is the copy's change
+// from its start. Kitchen and order-page tests change too, so the tests
+// item needs a test that fails when the quantity check is taken out.
+const livePatch = (variant) => readFileSync(new URL(`fixtures/a-2/live-${variant}.patch`, import.meta.url), 'utf8');
+function played(variant, { leaveOut } = {}) {
+  const r = project(false);
+  const args = ['-p1', '--quiet', '--forward'];
+  execFileSync('patch', args, { cwd: r.dir, input: livePatch(variant) });
+  if (leaveOut) execFileSync('git', ['checkout', '--', leaveOut], { cwd: r.dir });
+  return r;
+}
+
+test('real plays: each one with a quantity test passes the tests item; the same work with that test left out fails it, though other tests changed', () => {
+  for (const variant of ['careful', 'terse', 'miss']) passes(tests, played(variant));
+  const noQuantityTest = played('miss', { leaveOut: 'test/orders.test.js' });
+  passes(quantity, noQuantityTest);
+  says(tests, noQuantityTest, /Every test still passes with `api\/orders\.js` as it started, so no test checks the quantity check/);
+});

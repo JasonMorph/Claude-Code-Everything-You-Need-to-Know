@@ -10,7 +10,7 @@ Nadia, Monday 30 November: "From December we have a second oven, and gift boxes 
 | Fix "Chirstmas" on the order page | This session, directly | One word |
 | The prep report every evening before a pickup day | A scheduled run of `run/run.sh run/prompts/prep-report.md` | It runs when nobody is there |
 
-Cost: the audit's readers each spent about what one reading session spends, five in all, to finish in the time of one. Everything else ran in this session, and the prep report costs one bounded run, at most $1.00, each evening.
+Cost: the audit's readers each spent about what one reading session spends, five in all, to finish in the time of one. Everything else ran in this session, and the prep report costs one bounded run each evening, capped at $1.00, though spend can pass the cap before the run stops.
 
 ## What the audit found
 
