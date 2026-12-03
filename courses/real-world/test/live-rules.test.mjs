@@ -74,7 +74,6 @@ const ALLOWED = new Set([
   'a-capstone:raw-spawn',
   'a-1:page-words',
   'a-3:page-words',
-  'a-4:home',
   'a-4:page-words',
   'a-5:network',
   'a-5:page-words',

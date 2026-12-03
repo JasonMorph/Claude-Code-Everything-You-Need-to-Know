@@ -4,9 +4,7 @@
 // start, JSON written by hand, and the other ways each item goes wrong, each
 // played with real git, bash and jq in a copy laid out as Questerm's practice
 // copy is (the project at the git root). Claude Code's real run is a
-// stand-in here that answers as Claude Code's JSON does and keeps its
-// session's file under $HOME/.claude/projects/, as Claude Code keeps every
-// run's.
+// stand-in here that answers as Claude Code's JSON does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -42,29 +40,21 @@ test.after(() => {
   for (const d of made) rmSync(d, { recursive: true, force: true });
 });
 
-// A home of its own for the runs, so the sessions the check finds are the
-// ones these runs kept, and a bin folder whose `claude` stands in for Claude
-// Code's real run.
+// A home of its own for the runs, and a bin folder whose `claude` stands in
+// for Claude Code's real run.
 const HOME = mkdtempSync(join(tmpdir(), 'a4-home-'));
 made.push(HOME);
 const BIN = join(HOME, 'bin');
 mkdirSync(BIN);
-// FAKE_TURNS sets num_turns, FAKE_FINDINGS the findings' JSON, FAKE_KEEP=0
-// keeps no session, as `--no-session-persistence` does, and FAKE_STOP=1
+// FAKE_TURNS sets num_turns, FAKE_FINDINGS the findings' JSON, and FAKE_STOP=1
 // answers as a run stopped with Ctrl+C does: exit 0, `is_error` true and no
 // result.
 writeFileSync(join(BIN, 'claude'), `#!/usr/bin/env node
-const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
-const { join } = require('node:path');
+const { readFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
 readFileSync(0);
 const id = randomUUID();
 const findings = JSON.parse(process.env.FAKE_FINDINGS ?? '[]');
-if (process.env.FAKE_KEEP !== '0') {
-  const dir = join(process.env.CLAUDE_CONFIG_DIR || join(process.env.HOME, '.claude'), 'projects', process.cwd().replace(/[^A-Za-z0-9]/g, '-'));
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, id + '.jsonl'), JSON.stringify({ type: 'user', sessionId: id, cwd: process.cwd() }) + '\\n');
-}
 const base = { type: 'result', session_id: id, total_cost_usd: 0.04, permission_denials: [] };
 const out = process.env.FAKE_STOP === '1'
   ? { ...base, subtype: 'error_during_execution', is_error: true, num_turns: 3, terminal_reason: 'aborted_tools' }
@@ -306,14 +296,16 @@ test('the failure exit: a script that always fails, and one that stops the commi
   says(fails, dir, /When the run stops partway, the script stops the commit but says nothing/);
 });
 
-test('the saved run: JSON written by hand, the stand-in\'s, a stopped run, one over the cap and one with no shape fail item 3', () => {
+test('the saved run: the stand-in\'s, a stopped run, one over the cap and one with no shape fail item 3; the check reads nothing outside the folder', () => {
   const dir = start();
   commit(dir, SOLVED);
   mkdirSync(join(dir, '.practice'), { recursive: true });
   const write = (value) => writeFileSync(join(dir, '.practice/a-4-result.json'), JSON.stringify(value));
   const hand = { type: 'result', subtype: 'success', is_error: false, num_turns: 2, result: '{}', session_id: '6f1c2a40-0000-4000-8000-000000000001', total_cost_usd: 0.04, structured_output: { findings: [] } };
+  // JSON in a run's shape passes: that it is fresh is the step's to judge,
+  // and that it is the Learner's own run, the Learner's.
   write(hand);
-  says(saved, dir, /No Claude Code session on this computer has the `session_id`/);
+  assert.equal(saved.check(openRepo(dir)), true);
   write({ ...hand, session_id: '00000000-0000-4000-8000-00000000c0de' });
   says(saved, dir, /holds the check's stand-in reply/);
   write({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 3, session_id: 'x', terminal_reason: 'aborted_tools' });
@@ -322,21 +314,8 @@ test('the saved run: JSON written by hand, the stand-in\'s, a stopped run, one o
   says(saved, dir, /took 6 turns, more than `--max-turns 5` allows/);
   write({ ...hand, structured_output: undefined });
   says(saved, dir, /has no `structured_output\.findings`/);
-  // A real run that kept no session can't be told from one written by hand.
-  review(dir, { FAKE_KEEP: '0' });
-  says(saved, dir, /No Claude Code session on this computer/);
-  // A real run of it passes, and so does one kept under CLAUDE_CONFIG_DIR.
+  // A real run of it passes.
   git(dir, 'reset', '-q');
   review(dir);
   assert.equal(saved.check(openRepo(dir)), true);
-  const config = mkdtempSync(join(tmpdir(), 'a4-config-'));
-  made.push(config);
-  git(dir, 'reset', '-q');
-  review(dir, { CLAUDE_CONFIG_DIR: config });
-  process.env.CLAUDE_CONFIG_DIR = config;
-  try {
-    assert.equal(saved.check(openRepo(dir)), true);
-  } finally {
-    delete process.env.CLAUDE_CONFIG_DIR;
-  }
 });

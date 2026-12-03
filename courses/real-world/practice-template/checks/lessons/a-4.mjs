@@ -12,15 +12,11 @@
 // with one finding, a review with none, a run that fails before it starts, a
 // run stopped partway, which exits 0 with `"is_error": true` as Claude Code
 // 2.1.332 does on Ctrl+C, and a run that answers in another shape. It reads
-// the JSON of one real run and finds that run's session where Claude Code
-// keeps each session it runs, under ~/.claude/projects/ (in Questerm the
-// simulated Claude Code keeps it there too), so JSON written by hand doesn't
-// count. It doesn't read the hook: the same script run from CI instead is as
-// good, with the same flags, shape and failure exit.
+// the JSON of one real run in the folder, and nothing outside it: the page's
+// step judges that the run is fresh, and the Learner that it is their own.
+// It doesn't read the hook: the same script run from CI instead is as good,
+// with the same flags, shape and failure exit.
 import { randomBytes } from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { parseClaudeArgs, ruleList } from '../claude-args.mjs';
 import { committedMode, missingJq } from '../hooks.mjs';
 import { notRun, runStubbed, stderrTail, STUB_SESSION, TIME_LIMIT } from '../stub-claude.mjs';
@@ -422,35 +418,8 @@ export function scriptFails(script) {
   };
 }
 
-// Where Claude Code keeps the sessions it runs, one file per session, named
-// by its id, in a folder per project: under CLAUDE_CONFIG_DIR when that is
-// set, else ~/.claude/.
-function sessionFolders() {
-  const roots = [process.env.CLAUDE_CONFIG_DIR, join(homedir(), '.claude')].filter((r) => typeof r === 'string' && r !== '');
-  return [...new Set(roots)].map((r) => join(/** @type {string} */ (r), 'projects'));
-}
-
-/**
- * Whether Claude Code ran the session `id` on this computer: its file is in
- * one of the project folders.
- * @param {string} id
- */
-export function sessionRan(id) {
-  if (!/^[\w-]+$/.test(id)) return false;
-  for (const projects of sessionFolders()) {
-    let folders = [];
-    try {
-      folders = readdirSync(projects);
-    } catch {
-      continue;
-    }
-    if (folders.some((f) => existsSync(join(projects, f, `${id}.jsonl`)))) return true;
-  }
-  return false;
-}
-
 // A real run the Learner saved: a run of the script that finished within its
-// turn cap in the script's shape, whose session Claude Code ran here.
+// turn cap in the script's shape.
 /**
  * @param {string} result
  * @param {string} script
@@ -484,7 +453,6 @@ export function savedRun(result, script) {
       const cap = pending(repo, script) ? CAP_MAX : capOf(repo, script);
       if (value.num_turns > cap) return `The run in ${code(result)} took ${value.num_turns} turns, more than \`--max-turns ${cap}\` allows, so it ran with a higher cap. ${again}`;
       if (!Array.isArray(value.structured_output?.findings)) return `The run in ${code(result)} has no \`structured_output.findings\`, so it ran without the script's \`--json-schema\`. ${again}`;
-      if (!sessionRan(value.session_id)) return `No Claude Code session on this computer has the \`session_id\` in ${code(result)}: Claude Code keeps every run it makes under \`~/.claude/projects/\`. Save the JSON your script's run printed, not one written another way. ${again}`;
       return true;
     },
   };

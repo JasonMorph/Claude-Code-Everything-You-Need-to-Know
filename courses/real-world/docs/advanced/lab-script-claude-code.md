@@ -93,7 +93,7 @@ The lab's check reads five things:
 - `.practice/a-4-result.json` holds a real run of it that finished within its caps
 - it exits non-zero when the run fails, stops partway or answers in another shape, and 0 after a review that finished
 
-The check runs your committed script with a stand-in for `claude`, so it spends nothing: a review with one finding, a review with none, a run that fails before it starts, a run stopped partway, and an answer in another shape. For the saved run, it looks for that run's session where Claude Code keeps every session it runs, under `~/.claude/projects/`, so JSON written by hand doesn't count. It doesn't read the hook: the same script run from CI instead counts as well, with the same flags, shape and failure exit.
+The check runs your committed script with a stand-in for `claude`, so it spends nothing: a review with one finding, a review with none, a run that fails before it starts, a run stopped partway, and an answer in another shape. For the saved run, it reads `.practice/a-4-result.json` in the folder and nothing outside it: the step that runs the hook asks for a run saved during that step. It doesn't read the hook: the same script run from CI instead counts as well, with the same flags, shape and failure exit.
 
 What only you can judge: what the review may do at 2am, and what stops the commit. `jq .total_cost_usd .practice/a-4-result.json` shows what one run cost, as an estimate.
 
