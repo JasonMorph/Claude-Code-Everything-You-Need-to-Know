@@ -5,8 +5,8 @@
 // against, the website's files and the copy's history: `LAUNCH.md` names a
 // source in `brief/` for each thing a customer relies on, Theo's mobile is
 // on no page, and the version "Website ready for launch" holds that fix.
-// Whether the check ran in a fresh session is the Prompt rubric's to judge:
-// no record of it reaches a check, so the note's content stands in.
+// Whether the check ran in a fresh session no check can see: the Learner
+// judges that, and the note's content stands in.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { quote, untouched } from './bakery.mjs';
