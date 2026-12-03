@@ -7,3 +7,4 @@ kitchen/index.html
 run/last-run/
 run/runs.txt
 till/offline
+.claude/settings.local.json

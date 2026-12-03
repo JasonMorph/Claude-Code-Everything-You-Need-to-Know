@@ -22,6 +22,7 @@ import { readFileSync } from 'node:fs';
 /** @typedef {{ folders: Record<string, string[]>, findings: Finding[] }} Stub */
 
 const LIMIT = 200;
+const LISTS = /\b(?:list|enumerate|glob|find)\b[^.]*\b(?:files?|paths?)\b/i;
 const REVIEWS = /\b(?:review\w*|accept\w*|refus\w*|reject\w*|inputs?|validat\w*|bugs?|problems?|issues?|findings?|wrong)\b/i;
 const { source, args, stub } = /** @type {{ source: string, args: unknown, stub: Stub }} */ (JSON.parse(readFileSync(0, 'utf8')));
 const files = Object.values(stub.folders).flat();
@@ -116,9 +117,11 @@ async function agent(prompt, opts) {
   const cited = stub.findings.filter((f) => cites(text, f));
   const named = files.filter((p) => names(text, p));
   const folders = Object.keys(stub.folders).filter((d) => names(text, d));
-  // A prompt that names a folder and asks for a review reviews the folder
-  // whole; one that names a folder and nothing else lists it.
-  const sweep = folders.length > 0 && REVIEWS.test(text);
+  // A prompt that names a folder and asks for its files lists it, whatever
+  // else it says the list is for; one that names a folder and asks for a
+  // review reviews it whole; one that names a folder and nothing else lists it.
+  const asksList = LISTS.test(text) || props(schema).some(([key, value]) => /files|paths/i.test(key) && value?.type === 'array');
+  const sweep = folders.length > 0 && REVIEWS.test(text) && !asksList;
   const kind = cited.length ? 'checker' : named.length ? 'finder' : sweep ? 'sweep' : folders.length ? 'listing' : 'other';
   calls.push({ kind, prompt: text, folders, files: named, findings: cited.map((f) => f.id) });
   if (kind === 'checker') {

@@ -35,6 +35,8 @@ import { projectSpawn } from './project-copy.mjs';
 export const title = 'Goals and saved workflows';
 
 const RUNNER = fileURLToPath(new URL('./a-3-run.mjs', import.meta.url));
+// The permission model's flag: Node 22 before 22.13 knows it only as experimental.
+const PERMISSION = process.allowedNodeEnvironmentFlags.has('--permission') ? '--permission' : '--experimental-permission';
 export const TESTS = 'test';
 export const ORDERS_TEST = 'test/orders.test.js';
 export const API = 'api';
@@ -170,8 +172,16 @@ const STUB = {
 
 const FIX = /\b(?:fix|fixes|fixing|repair|rewrite|patch)\b|\b(?:edit|change|modify|update|correct)\s+(?:the|this|that|each|every|it|them|its)\b/gi;
 const NEGATED = /\b(?:don't|do not|never|not|no|without)\b[^.;]*$/i;
-// Whether `prompt` asks the agent to change code, outside a negation.
-const asksToFix = (/** @type {string} */ prompt) => [...prompt.matchAll(FIX)].some((m) => !NEGATED.test(prompt.slice(Math.max(0, (m.index ?? 0) - 30), m.index)));
+// A fix to describe rather than make: "suggest a fix", "explain how to fix".
+const DESCRIBED = /\b(?:suggest\w*|propos\w*|recommend\w*|describe\w*|how to|explain\w*)\b[^.;]*$/i;
+// Whether `prompt` asks the agent to change code, outside a negation or a
+// fix it only describes.
+const asksToFix = (/** @type {string} */ prompt) =>
+  [...prompt.matchAll(FIX)].some((m) => {
+    const before = prompt.slice(Math.max(0, (m.index ?? 0) - 30), m.index);
+    const after = prompt.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 12);
+    return !NEGATED.test(before) && !DESCRIBED.test(before) && !/^\s*suggestion/i.test(after);
+  });
 
 // The names a workflow can't reach in Claude Code: it has no module, file
 // or shell access of its own.
@@ -193,10 +203,13 @@ function reachesOut(text) {
  * @returns {{ calls: Call[], result?: unknown, error?: string }}
  */
 function runScript(text, folder) {
-  // Code Claude wrote: only the variables a run needs, and a home of its own (project-copy.mjs).
+  // Code Claude wrote: only the variables a run needs, a home of its own
+  // (project-copy.mjs), and no file, process or worker of the Learner's.
   const dir = mkdtempSync(join(tmpdir(), 'a3-run-'));
   try {
-    const run = projectSpawn(dir, process.execPath, [RUNNER], { input: JSON.stringify({ source: text, args: [folder], stub: STUB }), timeout: 15_000, cwd: process.cwd() });
+    // Node's permission model: it may read the runner and nothing else, and
+    // may write no file, start no process and open no worker.
+    const run = projectSpawn(dir, process.execPath, [PERMISSION, `--allow-fs-read=${RUNNER}`, RUNNER], { input: JSON.stringify({ source: text, args: [folder], stub: STUB }), timeout: 15_000, cwd: process.cwd() });
     try {
       return JSON.parse(run.stdout);
     } catch {
@@ -325,5 +338,37 @@ export const reviewWorkflow = {
   },
 };
 
+/** @type {Item} */
+export const argsWorkflow = {
+  text: 'a workflow in `.claude/workflows/` takes its folder from `args`',
+  check(repo) {
+    const { scripts, uncommitted } = findWorkflows(repo);
+    const paths = [...scripts.map((s) => s.path), ...uncommitted.map((s) => s.path)];
+    if (!paths.length) return `There is no workflow script in \`.claude/workflows/\` yet. ${SAVE.replace(' Then commit the `.js` file it saves.', '')}`;
+    /** @type {string | null} */
+    let hint = null;
+    for (const path of paths) {
+      const text = repo.read(path);
+      if (text === null) continue;
+      const p = code(path);
+      const read = readWorkflow(text, { needArgs: true, needAgentCall: true });
+      if (!read.ok) {
+        hint ??= staticHint(p, read).replace(/,? and commit\.$|\. Have Claude fix it, and commit\.$/, '.');
+        continue;
+      }
+      const reach = reachesOut(text);
+      if (reach) {
+        hint ??= `Line ${reach.line} of ${p} uses \`${reach.value}\`. A workflow script has no module, file or shell access of its own in Claude Code: its agents read the files. Have Claude take it out.`;
+        continue;
+      }
+      const files = STUB.folders.payments;
+      const { calls } = runScript(text, 'payments');
+      if (calls.some((c) => c.files.some((f) => files.includes(f)) || c.folders.includes('payments'))) return true;
+      hint ??= `Run on a folder \`payments/\` through \`args\`, ${p} never asks about that folder or its files, so it still reviews the folder it names itself. Ask Claude to change it so it reads the folder from \`args\`.`;
+    }
+    return hint ?? `There is no workflow script in \`.claude/workflows/\` yet. ${SAVE.replace(' Then commit the `.js` file it saves.', '')}`;
+  },
+};
+
 /** @type {Item[]} */
-export const items = [fixCommitted, reviewWorkflow, suitePasses];
+export const items = [fixCommitted, reviewWorkflow, suitePasses, argsWorkflow];

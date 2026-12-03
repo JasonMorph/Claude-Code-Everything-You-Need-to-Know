@@ -18,8 +18,8 @@ This lab starts from the bakery's project as the Advanced lessons leave it, plus
 
 ## You need
 
-- In Questerm, nothing to install: the bakery's project, Git and Node.js are in the practice workspace.
-- On your own computer: Claude Code on a paid plan, with workflows turned on, Git and Node.js. See [On your own computer](#on-your-own-computer).
+- Claude Code, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md), on a plan with dynamic workflows: every paid plan has them, and on Pro you turn them on in `/config` ([Dynamic workflows](https://code.claude.com/docs/en/workflows)). Claude's replies are its own: they depend on your words, so yours may differ from the examples here.
+- Git and Node.js. If Claude Code asks whether to use the project's MCP server, the till, you can decline: this lab doesn't use it.
 
 ## The idea
 
@@ -51,11 +51,11 @@ A workflow is a script Claude writes for a task too big for one conversation: it
    ```
 
    It shows the condition, the turns evaluated and the evaluator's last reason, or the goal as achieved. When the evaluator judges the condition met, Claude Code clears the goal and records it as achieved.
-3. **Check it yourself, then commit.** The goal is achieved, and the evaluator's reason names the test run in the conversation. What comes before you commit? In the shell tab, run `npm test` yourself, read `git diff`, then commit the fix. `git diff --stat` lists each file the goal's session changed: no file in `test/` should be among them. Commit only `api/orders.js`: the goal said the tests don't change.
+3. **Check it yourself, then commit.** The goal is achieved, and the evaluator's reason names the test run in the conversation. What comes before you commit? In a terminal, run `npm test` yourself, read `git diff`, then commit the fix. `git diff --stat` lists each file the goal's session changed: no file in `test/` should be among them. Commit the files in `api/` that the fix changed. If a file in `test/` is among them, ask Claude to put it back as Sam wrote it and fix the handler instead.
 
 ## Your turn
 
-1. **Ask for the review, and read the script before you approve it.** Leave this session and start one in Manual mode, so Claude Code asks before each workflow run. Set the size guideline, so Claude aims for few agents: it is advice, not a cap, and it applies from your next prompt. Ask for a workflow that reviews each file in `api/` for input it accepts that it should refuse, with a second agent checking each finding, so Sam hears only what's confirmed. The review only reads: it changes no file. Claude Code asks whether to run the script Claude wrote. Choose **View raw script** and read it before you decide; if it shows only the first lines, `Ctrl+O` shows all of it:
+1. **Ask for the review, and read the script before you approve it.** Leave this session and start one in Manual mode, so Claude Code asks before each workflow run. Set the size guideline, so Claude aims for few agents: it is advice, not a cap, and it applies from your next prompt. Ask for a workflow that reviews each file in `api/` for input it accepts that it should refuse, with a second agent checking each finding, so Sam hears only what's confirmed. The review only reads: it changes no file. Claude Code asks whether to run the script Claude wrote. Choose **View raw script** and read it before you decide; `Ctrl+G` opens it in your editor. A first draft can look like this one:
 
    ```js
    // Reviews api/ for input it accepts that it should refuse.
@@ -77,24 +77,25 @@ A workflow is a script Claude writes for a task too big for one conversation: it
    return findings.join('\n') || 'No findings.'
    ```
 
-   The script lists the 5 files in `api/` and starts one agent on each. If those agents report 3 findings, what does its last line hand you? Its description says a second agent confirms each finding; read the code, not the description. Choose **No**, then tell Claude what the script must do before it reports: a second agent checks each finding, and only the confirmed ones come back. Claude Code asks again. Choose **Yes, run it**, and read which findings the checking agents confirmed.
+   This one lists the 5 files in `api/` and starts one agent on each. If those agents report 3 findings, what does its last line hand you? All 3, as they were found: its description says a second agent confirms each finding, but no line starts one. Read the code, not the description. In the script Claude wrote for you, find the line that starts an agent for each finding, and the line that returns. If it has no checking agent, or returns findings none confirmed, choose **No** and tell Claude what it must do before it reports: a second agent checks each finding, and only the confirmed ones come back. Claude Code asks again. Choose **Yes, run it**, and read which findings the checking agents confirmed: there may be none, or none refuted.
 2. **Save it, and make the folder an argument.** Open the run's progress view: it shows each phase with its agent count, and each agent's prompt and answer. Save the finished run to the project's workflows folder: select the run and press `s`, keep the project location, then press `Enter`. Load the reference Claude works from when it writes scripts, then ask Claude to change the saved script so it takes its folder from `args`, instead of naming one. Reload the workflows, so this session runs the changed script.
-3. **Run it by name on a second folder.** Run your saved workflow by name on a folder of code the first run didn't review, such as `jobs/`, and read which findings it confirmed. Claude Code asks before the run again. In the shell tab, check that the run changed no file: `git status` shows no change from it.
-4. **Commit the workflow.** Commit the saved workflow. The save put it in `.claude/workflows/`, as `review-inputs.js`: commit that file alone.
+3. **Run it by name on a second folder.** Run your saved workflow by name on a folder of code the first run didn't review, such as `jobs/`, and read which findings it confirmed. Its name is the file's name in `.claude/workflows/`, without `.js`. Claude Code asks before the run again. In a terminal, check that the run changed no file: `git status` shows no change from it.
+4. **Commit the workflow.** Commit the saved workflow. The save put it in `.claude/workflows/` as a `.js` file: commit that file alone.
 
 ## Check
 
-The lab's check reads three things:
+The lab's check reads four things:
 
 - a commit made in this lab fixes the API, and every file in `test/` is as Sam wrote it, at `HEAD` and in your working tree
 - a committed workflow takes its folder from `args`, has an agent review each file and a second agent check each finding on its own, reports only the confirmed findings, and asks no agent to change a file
 - the whole suite passes, Sam's two new tests among them
+- a workflow in `.claude/workflows/` takes its folder from `args`
 
 The check runs your committed workflow with stand-in agents on two folders of its own, so it sees each agent the script starts and what it returns.
 
 What the check can't see: whether you set a goal in this lab's session and Claude Code reported it met, and whether you ran the tests and read the diff yourself before you committed. No file records them. That part is yours to confirm.
 
-What only you can judge: name one finding a checking agent refuted, and say why that was right.
+What only you can judge: name one finding from your runs and its verdict, and from the line it cites say why the verdict was right. If a checking agent refuted one, pick that.
 
 ## Try it elsewhere
 
@@ -102,7 +103,8 @@ What only you can judge: name one finding a checking agent refuted, and say why 
 - **Workplace:** a policy update across 40 documents: what is the measurable end state, and who checks each flagged document?
 - **Student:** checking every citation in a thesis: what would the agent that finds problems and the agent that checks them each be asked?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
 `/goal` needs a folder you trust and hooks turned on, and a session has one goal at a time. Workflows come with every paid plan; on Pro, turn them on in `/config`. A workflow starts many agents in the background and uses many tokens, so keep it small with the size guideline, read the raw script before you approve it, and use Manual mode for a script you haven't read:
 
@@ -122,7 +124,7 @@ claude --permission-mode manual
 /reload-skills
 ```
 
-In Questerm, Claude's words and its agents' answers are written in advance, and model and effort settings don't change them. The tests, the fix and the workflow script are real: the tests run, and the agents the script starts and what it returns come from its code.
+The check runs your committed script with stand-in agents on two folders of its own, under Node's permission model, so the script can't read or write your files while it runs.
 
 ## Technical detail
 

@@ -8,7 +8,8 @@
 // start is laid as Questerm lays it, the guide's inert names restored.
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
@@ -27,7 +28,7 @@ const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/he
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a3 = await import(pathToFileURL(join(checks, 'lessons/a-3.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
-const [fixed, workflow, suite] = a3.items;
+const [fixed, workflow, suite, takesArgs] = a3.items;
 
 const START = {};
 const walk = (dir, rel = '', as = '') => {
@@ -254,4 +255,33 @@ test("the check's own runs leave the repository as they found it", () => {
   const dir = lab();
   passes(dir);
   assert.equal(openRepo(dir).git('status', '--porcelain', '--ignored'), '');
+});
+
+test("the args item: the solution's script passes committed or not; the script from before args, or none, fails", () => {
+  passes(lab(), [takesArgs]);
+  passes(saved(goal(start()), solution(SCRIPT), { commitIt: false }), [takesArgs]);
+  says(takesArgs, start(), /^There is no workflow script in `\.claude\/workflows\/` yet\./);
+  says(takesArgs, saved(goal(start()), HARDCODED, { commitIt: false }), /never reads `args`|never asks about that folder/);
+});
+
+test('a listing prompt that says what the review is for still lists, and a prompt that asks to suggest a fix asks for no change', () => {
+  const listing = edited('List every file under ${folder}/, each as a path from this folder.', 'List the files in ${folder}/ to review for input it should refuse.');
+  const suggest = edited('Answer CONFIRMED or REFUTED, then one sentence.', 'Answer CONFIRMED or REFUTED, then one sentence, and suggest a fix, but change no file.');
+  passes(saved(goal(start()), listing), [workflow, takesArgs]);
+  passes(saved(goal(start()), suggest), [workflow]);
+  says(workflow, saved(goal(start()), edited('Answer CONFIRMED or REFUTED, then one sentence.', 'Answer CONFIRMED or REFUTED, then fix the code.')), /asks an agent to change code/);
+});
+
+test("the check's script runner can read no file and write none, whatever the script reaches for", () => {
+  const target = join(mkdtempSync(join(tmpdir(), 'a3-escape-')), 'written.txt');
+  const escape = `export const meta = { name: 'escape', description: 'tries to write' }
+const p = globalThis['pro' + 'cess']
+const fs = p.getBuiltinModule('fs')
+fs.writeFileSync(${JSON.stringify(target)}, 'x')
+const found = await agent(\`List the files in \${args[0]}/\`)
+return found
+`;
+  const dir = saved(goal(start()), escape, { commitIt: false });
+  takesArgs.check(openRepo(dir));
+  assert.equal(existsSync(target), false, 'the script wrote no file');
 });
