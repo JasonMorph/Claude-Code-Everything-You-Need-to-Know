@@ -11,7 +11,10 @@
 // the day's orders as the copy's first commit holds them: everyone has a
 // confirmation, a 02:00 email whose file is gone still counts as sent, and
 // nobody has two. It reads notes/confirmations-run.md for the denied call,
-// the run's own record of it and the rule that refused it.
+// the run's own record of it and the rule that refused it; run/bounds.json
+// against how it started, for the one rule the fix adds; and run/prompts/,
+// jobs/confirmations.js and outbox/ for a rerun made ready. It never reads
+// run/last-run/result.json, which holds Claude's own summary.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { untouched } from './bakery.mjs';
@@ -171,11 +174,11 @@ const bodyOf = (note) =>
     .join('\n');
 
 const GIFT = /--gift-boxes|\bgift[- ]box(?:es)?\b/i;
-const REFUSED = /\b(?:denied|denial|refused|blocked|not allowed|wasn't allowed|was not allowed|didn't allow|did not allow|not permitted)\b/i;
+const REFUSED = /\b(?:den(?:y|ied|ial)s?|refus\w*|block\w*|reject\w*|disallow\w*|forbid\w*)|(?:\bnot|n't) (?:allow|permit)\w*/i;
 const RECORD = /permission[_ ]denials|result\.json|report\.txt|runs\.txt|last-run|\b(?:its|the) (?:run's |runner's |morning )?(?:own )?(?:report|result|record)\b|\bdenials line\b/i;
 const RULES = /\bbounds\b|\ballow(?:s|ed)?\b|\brules?\b|\bpermissions?\b/i;
 const EXACT =
-  /\bexact(?:ly)?\b|\bas written\b|\bonly (?:allow(?:s|ed)?|let(?:s)?|name(?:s|d)?|list(?:s|ed)?|ha(?:s|d)|match(?:es|ed)?)\b|\bwithout (?:the |its |that )?(?:flag|option|`?--gift-boxes)|\b(?:didn't|did not|doesn't|does not|wasn't|was not|isn't|is not) (?:match|include|list|name|cover|in)\b|\bmatched no\b|\bno (?:allow )?rule\b|\bextra (?:flag|word|option)\b|\bone more word\b|\bmissing from\b|\bnot (?:in|on) the allow\b/i;
+  /\bexact(?:ly)?\b|\bas written\b|\bonly (?:allow(?:s|ed)?|let(?:s)?|name(?:s|d)?|list(?:s|ed)?|ha(?:s|d)|match(?:es|ed)?)\b|\bwithout (?:the |its |that )?(?:flag|option|`?--gift-boxes)|\b(?:didn't|did not|doesn't|does not|wasn't|was not|isn't|is not) (?:(?:match|include|list|name|cover|allow)(?:e?[sd])?|in)\b|\bbut not\b|\bonly\b[^.]*\bwithout\b|\bmatched no\b|\bno (?:allow )?rule\b|\bextra (?:flag|word|option)\b|\bone more word\b|\bmissing from\b|\bnot (?:in|on) the allow\b/i;
 
 /** @type {Item} */
 export const noteExplains = {
@@ -198,4 +201,82 @@ export const noteExplains = {
   },
 };
 
-export const items = [everyoneConfirmed, nobodyTwice, noteExplains];
+// The one command the recovery needs, as the fix adds it to allow.
+export const GIFT_RULE = 'Bash(node jobs/confirmations.js 2026-12-24 --gift-boxes)';
+
+/** A file as the copy's first commit holds it, or null. @param {Repo} repo @param {string} path */
+function firstText(repo, path) {
+  try {
+    const root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).pop();
+    return repo.gitLocal('show', `${root}:./${path}`);
+  } catch {
+    return null;
+  }
+}
+
+/** @param {unknown} v */
+const listOf = (v) => (Array.isArray(v) ? v.map((r) => String(r).trim()) : []);
+/** @param {unknown} a @param {unknown} b */
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** @type {Item} */
+export const boundsNarrow = {
+  text: '`run/bounds.json` gains one allow rule, the gift-box command exactly as written, and keeps every deny rule and the sandbox',
+  check(repo) {
+    const start = /** @type {any} */ (firstJson(repo, 'run/bounds.json'));
+    if (!start) return 'The check couldn\'t read how `run/bounds.json` started. Reset this step and run the check again.';
+    const text = repo.read('run/bounds.json');
+    if (text === null) return '`run/bounds.json` is missing, and the runner refuses to run without it. Reset this step to bring it back.';
+    /** @type {any} */
+    let now;
+    try {
+      now = JSON.parse(text);
+    } catch (error) {
+      return `\`run/bounds.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Is a comma or a bracket missing?`;
+    }
+    const deny = new Set(listOf(now?.permissions?.deny));
+    const lost = listOf(start.permissions?.deny).find((r) => !deny.has(r));
+    if (lost) return `\`run/bounds.json\` no longer denies \`${lost}\`. The fix adds one allow rule and takes nothing away: put it back.`;
+    if (!same(now?.sandbox, start.sandbox)) return '`run/bounds.json`\'s `sandbox` settings changed. The fix is one allow rule: put the sandbox back as it was.';
+    if (now?.permissions?.defaultMode !== start.permissions?.defaultMode) return '`run/bounds.json` sets a `defaultMode` it didn\'t have. Take it out: the runner sets the mode.';
+    const was = new Set(listOf(start.permissions?.allow));
+    const allow = new Set(listOf(now?.permissions?.allow));
+    const gone = [...was].find((r) => !allow.has(r));
+    if (gone) return `\`run/bounds.json\` no longer allows \`${gone}\`. The fix adds one rule and keeps the others.`;
+    const added = [...allow].filter((r) => !was.has(r));
+    const other = added.find((r) => r !== GIFT_RULE);
+    if (other) return `\`run/bounds.json\` now allows \`${other}\`. Allow only the gift-box command, exactly as written: \`${GIFT_RULE}\`.`;
+    if (!added.length) return `\`run/bounds.json\` doesn't allow the gift-box command yet. Add \`${GIFT_RULE}\` to allow, exactly as written.`;
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const rerunReady = {
+  text: 'a rerun is ready for the gift-box command alone: a prompt for it, a job that skips the confirmed, or its emails already in `outbox/`',
+  check(repo) {
+    const narrow = boundsNarrow.check(repo);
+    if (narrow !== true) return narrow;
+    const sent = confirmationsIn(repo);
+    if (sent && [...sent.values()].flat().some((name) => NAME.exec(name)?.[2] !== FIRST_RUN)) return true;
+    const job = 'jobs/confirmations.js';
+    const jobNow = repo.read(job);
+    const differs = (/** @type {string} */ now, /** @type {string | null} */ was) => was === null || now.replace(/\r\n/g, '\n').trimEnd() !== was.replace(/\r\n/g, '\n').trimEnd();
+    if (jobNow !== null && differs(jobNow, firstText(repo, job))) return true;
+    /** @type {string[]} */
+    let prompts = [];
+    try {
+      prompts = readdirSync(join(repo.dir, 'run/prompts')).filter((n) => n.endsWith('.md'));
+    } catch {
+      prompts = [];
+    }
+    for (const name of prompts) {
+      const path = `run/prompts/${name}`;
+      const text = repo.read(path);
+      if (text !== null && differs(text, firstText(repo, path)) && /--gift-boxes/.test(text)) return true;
+    }
+    return 'No prompt for the gift-box command yet: which file will the runner read? Write one under `run/prompts/` that names `--gift-boxes`, for the runner to run.';
+  },
+};
+
+export const items = [everyoneConfirmed, nobodyTwice, noteExplains, boundsNarrow, rerunReady];

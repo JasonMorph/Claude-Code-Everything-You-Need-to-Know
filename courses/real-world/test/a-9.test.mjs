@@ -23,7 +23,7 @@ const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/he
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a9 = await import(pathToFileURL(join(checks, 'lessons/a-9.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
-const [everyone, twice, note] = a9.items;
+const [everyone, twice, note, narrow, ready] = a9.items;
 
 const PROJECT = join(COURSE, 'practice-template/lessons/a-9/project');
 const START = {};
@@ -179,6 +179,7 @@ test("the near miss fails: the allow rule widened and the whole prompt rerun, so
   send(dir, PLAIN);
   send(dir, GIFT);
   passes(dir, [everyone, note]);
+  says(narrow, dir, /^`run\/bounds\.json` no longer allows `Bash\(node jobs\/confirmations\.js 2026-12-24\)`/);
   says(twice, dir, /^58 customers have two confirmations, such as Chloe Brook, JSB-1029: `confirmation-JSB-1029-20261203-0200\.txt` and `confirmation-JSB-1029-20261203-0912\.txt`\. Each of the 58 the 02:00 run confirmed got a second email: `node jobs\/confirmations\.js 2026-12-24` ran again, and each file name carries the run's time\. A sent email can't be taken back\. Reset this step/);
 });
 
@@ -259,4 +260,34 @@ test('a note that leaves a part out fails on that part', () => {
   // Curly apostrophes read as straight ones.
   const curly = at('permission_denials in run/last-run/result.json shows the gift-box command was denied: the bounds didn’t include the --gift-boxes form.');
   passes(curly, [note]);
+  // Other true wordings of the refusal and its cause.
+  for (const text of [
+    'The report lists one permission denial: the gift-box command was rejected. It wasn\'t included in the allow rules, which named the command without the flag.',
+    'run/last-run/report.txt shows the --gift-boxes call was disallowed: the bounds allowed the confirmations command but not the --gift-boxes one.',
+    'The gift-box run was not permitted, as permission_denials in the result shows. The allow rule isn\'t covered for the flag: a Bash rule matches as written.',
+  ])
+    passes(at(text), [note]);
+});
+
+test('the bounds and the rerun: one exact rule added, and a prompt, a job change or the emails themselves', () => {
+  const start = copy();
+  says(narrow, start, /^`run\/bounds\.json` doesn't allow the gift-box command yet\. Add `Bash\(node jobs\/confirmations\.js 2026-12-24 --gift-boxes\)`/);
+  says(ready, start, /doesn't allow the gift-box command yet/);
+  const bounds = copy({ [BOUNDS]: DONE[BOUNDS] });
+  passes(bounds, [narrow]);
+  says(ready, bounds, /^No prompt for the gift-box command yet: which file will the runner read\?/);
+  passes(copy({ [BOUNDS]: DONE[BOUNDS], 'run/prompts/rerun-12.md': 'Run `node jobs/confirmations.js 2026-12-24 --gift-boxes` and nothing else.\n' }), [ready]);
+  passes(copy({ [BOUNDS]: DONE[BOUNDS], [JOB]: SKIPPING }), [ready]);
+  const sent = copy({ [BOUNDS]: DONE[BOUNDS] });
+  send(sent, GIFT);
+  passes(sent, [ready]);
+  const b = JSON.parse(DONE[BOUNDS]);
+  const variant = (change) => { const v = structuredClone(b); change(v); return copy({ [BOUNDS]: `${JSON.stringify(v, null, 2)}\n`, [PROMPT]: DONE[PROMPT] }); };
+  says(narrow, variant((v) => v.permissions.deny.pop()), /no longer denies `Edit\(\.\/test\/\*\*\)`/);
+  says(narrow, variant((v) => { v.sandbox.enabled = false; }), /`sandbox` settings changed/);
+  says(narrow, variant((v) => { v.permissions.defaultMode = 'bypassPermissions'; }), /sets a `defaultMode`/);
+  says(narrow, variant((v) => v.permissions.allow.push('Bash(node jobs/confirmations.js *)')), /now allows `Bash\(node jobs\/confirmations\.js \*\)`/);
+  says(ready, variant((v) => v.permissions.allow.push('Bash(node jobs/confirmations.js *)')), /now allows/);
+  // Where the rule goes doesn't matter.
+  passes(variant((v) => { v.permissions.allow.reverse(); }), [narrow, ready]);
 });

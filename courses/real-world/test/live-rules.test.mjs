@@ -41,9 +41,6 @@ const CHECKS = join(COURSE, 'practice-template/checks/lessons');
  * @type {Set<string>}
  */
 const ALLOWED = new Set([
-  'a-9:narrated',
-  'a-9:page-words',
-  'a-9:premise',
   'a-6:page-words',
   'a-1:page-words',
   'a-3:page-words',
