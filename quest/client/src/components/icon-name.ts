@@ -1,0 +1,28 @@
+// The icons Icon draws, by name. Kept out of Icon.tsx so the mount's types
+// (mount/types.ts) need no JSX to read it; Icon.tsx draws exactly these.
+export type IconName =
+  | "arrow"
+  | "back"
+  | "book"
+  | "browser"
+  | "bulb"
+  | "check"
+  | "chevron"
+  | "circle"
+  | "claude"
+  | "close"
+  | "cog"
+  | "copy"
+  | "editor"
+  | "map"
+  | "moon"
+  | "pause"
+  | "progress"
+  | "refresh"
+  | "shell"
+  | "sound"
+  | "sound-off"
+  | "sparkle"
+  | "steps"
+  | "sun"
+  | "terminal";

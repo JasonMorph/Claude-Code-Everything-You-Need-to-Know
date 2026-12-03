@@ -2,7 +2,7 @@
 // browser, say) mounts the client, on its own transport, router, added
 // screens and slots. The Local app passes none of it but `live`.
 import type { ComponentType } from "react";
-import type { IconName } from "../components/Icon";
+import type { IconName } from "../components/icon-name";
 import type { RouteObject } from "react-router";
 import type {
   ActiveLesson,

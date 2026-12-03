@@ -53,6 +53,12 @@ import {
   type Stops,
   type Vec3,
 } from "./palette.ts";
+import {
+  PIP_DARK_HEX,
+  PIP_WHITE_HEX,
+  STALK_DIM_HEX,
+  STALK_LIT_HEX,
+} from "./paint.ts";
 
 /** One rig unit in metres: Pip is 725 units tall (the soles at art y 768, the big tip's top at art y 43). */
 export const RIG_UNIT = 1 / 725;
@@ -197,7 +203,7 @@ function glow(): PipNode {
 const EYE = { x: 100, w: 60, h: 156, r: 22, z0: -2, z1: 3 };
 const EYE_TOP = EYE.h / 2;
 const EYE_STOPS: Stops = [
-  [EYE_TOP, hex("2C1D21")],
+  [EYE_TOP, hex(PIP_DARK_HEX)],
   [EYE_TOP - 0.35 * EYE.h, hex("150C10")],
   [-EYE_TOP, hex("140B0F")],
 ];
@@ -356,7 +362,7 @@ function addFadeRing(
 /** Success's bright eyes (pip.rml:271-278): a glint and a spark, both toward the key (+x) on either eye. */
 function catchlight(side: Side): PipNode {
   const mesh = new MeshBuilder();
-  const colour = hex("F3E8DF");
+  const colour = hex(PIP_WHITE_HEX);
   const z = 3.5;
   const flatCap = (outline: readonly Vec2[]) => {
     mesh.polygon(
@@ -621,8 +627,8 @@ function ear(side: Side): PipNode {
   };
 }
 
-const STALK_LIT = hex("EC6B3E");
-const STALK_DIM = hex("C9512B");
+const STALK_LIT = hex(STALK_LIT_HEX);
+const STALK_DIM = hex(STALK_DIM_HEX);
 const TIP_SIDE = hex("CF4E26");
 const TIP_TOP = mix(hex("FF8350"), hex("FF9A66"), 0xd9 / 255);
 

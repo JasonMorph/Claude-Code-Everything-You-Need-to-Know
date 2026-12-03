@@ -52,6 +52,8 @@
   /* The wide sheet that reads a lesson page: its own measure, not the column's. */
   --container-reading: 47.5rem;
   --container-measure: 66ch;
+  /* The window inside its gutters: a floating panel never runs past it. */
+  --container-window: calc(100vw - var(--spacing) * 8);
   /* A Lesson screen with a practice pane (app.css): the column between lg and
      xl, the gap around the pane, the least the pane keeps on a narrow screen,
      and how far More lets the Lesson strip grow there. */
@@ -87,6 +89,11 @@
   /* Code blocks stay navy in both themes, so a ring inside one is coral in both. */
   --color-focus-on-code: var(--color-accent);
   --color-scrim: #060810;
+  /* Pure black and white, in both themes, for a colour the mount gives (the
+     support's): the ink that reads on it, and the cup's coffee drawn on it.
+     Not "black" and "white", so no stock bg-white or text-black turns on. */
+  --color-pure-black: #000;
+  --color-pure-white: #fff;
   /* Pip's icon: the head and antenna caps, the shaded side and stalks, and
      the eyes. The head is a coral mark, so the light theme's deeper coral
      keeps it at 3:1 on every surface. In the dark theme the icon is the

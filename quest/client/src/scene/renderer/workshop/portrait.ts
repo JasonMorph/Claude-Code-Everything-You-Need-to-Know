@@ -25,6 +25,12 @@ import {
   ShapeGeometry,
   Vector3,
 } from "three";
+import {
+  PIP_DARK_HEX,
+  PIP_WHITE_HEX,
+  STALK_DIM_HEX,
+  STALK_LIT_HEX,
+} from "../../../../pip/model/paint";
 import type { SceneLook } from "../../../mount/types";
 import { baked, merged, mix, type Lighting } from "./bake";
 import {
@@ -107,10 +113,15 @@ const HEAD_TOP = 614 * U;
 const HEAD_HALF = 290 * U;
 
 /** Pip's own colours for what the pose adds: his eyes' whites and dark, and his stalks' lit and shaded sides. */
-const PIP_WHITE = new Color("#F3E8DF");
-const PIP_DARK = new Color("#2C1D21");
-const STALK_LIT = new Color("#EC6B3E");
-const STALK_DIM = new Color("#C9512B");
+const PIP_WHITE = pipColour(PIP_WHITE_HEX);
+const PIP_DARK = pipColour(PIP_DARK_HEX);
+const STALK_LIT = pipColour(STALK_LIT_HEX);
+const STALK_DIM = pipColour(STALK_DIM_HEX);
+
+/** One of Pip's model colours (sRGB hex digits) as a colour. */
+function pipColour(digits: string): Color {
+  return new Color(`#${digits}`);
+}
 
 // ---------------------------------------------------------------------------
 // The frame and the painting.

@@ -6,6 +6,7 @@
 // frame clock's, so it moves at the same speed at any frame rate.
 import {
   BufferGeometry,
+  Color,
   DoubleSide,
   Float32BufferAttribute,
   ShaderMaterial,
@@ -132,7 +133,8 @@ export function steamMaterial(
       time: { value: 0 },
       hover: { value: 0 },
       size: { value: size },
-      colour: { value: mix(look.workshop.paper, "#ffffff", 0.5) },
+      // Halfway from the paper to white, in linear light as three mixes.
+      colour: { value: mix(look.workshop.paper, new Color(1, 1, 1), 0.5) },
       opacity: { value: opacity },
     },
     vertexShader: STEAM_VERTEX,

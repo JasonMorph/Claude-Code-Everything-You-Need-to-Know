@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
+import type { IconName } from "./icon-name";
+
+export type { IconName };
 
 // One stroke family on a 24 grid, drawn in currentColor.
 const PATHS = {
@@ -104,9 +107,7 @@ const PATHS = {
       <path d="m7 9 3 3-3 3M12 15h5" />
     </>
   ),
-} satisfies Record<string, ReactNode>;
-
-export type IconName = keyof typeof PATHS;
+} satisfies Record<IconName, ReactNode>;
 
 const SIZES = {
   sm: "size-3.5",

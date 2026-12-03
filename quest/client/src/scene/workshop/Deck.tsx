@@ -583,7 +583,7 @@ function PlaceTag({
         className={cx(
           PANEL,
           // Never wider than the window inside its gutters, so onScreen can keep all of it there with large text.
-          "pointer-events-auto absolute bottom-0 left-0 grid min-h-11 w-max max-w-[min(14rem,calc(100vw_-_2rem))] -translate-x-1/2 content-center gap-0.5 px-3.5 py-2 text-left no-underline",
+          "pointer-events-auto absolute bottom-0 left-0 grid min-h-11 w-max max-w-[min(--spacing(56),var(--container-window))] -translate-x-1/2 content-center gap-0.5 px-3.5 py-2 text-left no-underline",
           "transition-[border-color,box-shadow] duration-(--duration-fast) ease-out hover:border-accent-mark",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
           // Stepping back drops the tag's lift, never its words' contrast: it is still a link.
@@ -662,7 +662,7 @@ function useSupportThanks(
   return opened;
 }
 
-/** Black or white, whichever reads on `hex` (a CSS hex colour), by its relative luminance. */
+/** Black or white (their tokens), whichever reads on `hex` (a CSS hex colour), by its relative luminance. */
 function inkOn(hex: string): string {
   const full =
     hex.length === 4
@@ -676,8 +676,8 @@ function inkOn(hex: string): string {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   // Where black's contrast on it beats white's.
   return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
-    ? "#000"
-    : "#fff";
+    ? "var(--color-pure-black)"
+    : "var(--color-pure-white)";
 }
 
 /** How long the support link's label stays once the pointer has left the cup and the label, in ms: long enough to cross from one to the other. */
@@ -720,7 +720,7 @@ function SupportTag({
   const link = useRef<HTMLAnchorElement>(null);
   const shown = useSupportShown(workshop, link);
   const hung = cx(
-    "absolute bottom-[calc(var(--reach,0px)*-1)] left-0 flex w-max -translate-x-1/2 flex-col items-center",
+    "absolute bottom-[calc(var(--reach,--spacing(0))*-1)] left-0 flex w-max -translate-x-1/2 flex-col items-center",
     "data-[hang=below]:top-0 data-[hang=below]:bottom-auto data-[hang=below]:flex-col-reverse",
   );
   return (
@@ -762,7 +762,7 @@ function SupportTag({
           data-support-label=""
           className={cx(
             PANEL,
-            "group/label flex min-h-11 min-w-11 translate-x-(--shift,0px) items-center justify-center gap-1.5 px-2.5 pr-3.5 text-sm font-semibold text-muted",
+            "group/label flex min-h-11 min-w-11 translate-x-(--shift,--spacing(0)) items-center justify-center gap-1.5 px-2.5 pr-3.5 text-sm font-semibold text-muted",
             "pointer-events-none opacity-gone group-data-[shown]:pointer-events-auto group-data-[shown]:opacity-100",
             "transition-[opacity,background-color,border-color,color,box-shadow] duration-(--duration-base) ease-out",
             "hover:border-(--support) hover:bg-(--support) hover:text-(--support-ink)",
@@ -778,7 +778,7 @@ function SupportTag({
         <span
           aria-hidden="true"
           data-deck-clear=""
-          className="pointer-events-auto block h-[var(--reach,0px)] w-11"
+          className="pointer-events-auto block h-[var(--reach,--spacing(0))] w-11"
         />
       </a>
     </div>
@@ -962,7 +962,7 @@ function CupIcon(): ReactNode {
       className="h-6 w-auto flex-none"
     >
       <path
-        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover/label:fill-[#fff] group-focus-visible:fill-[#fff]"
+        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover/label:fill-pure-white group-focus-visible:fill-pure-white"
         d="M5.6 13.2 7.4 30a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8l1.8-16.8z"
       />
       <path
@@ -1130,7 +1130,7 @@ function SendMenu({
           className={cx(
             SURFACE,
             // Never wider than the window inside its gutters, so with 200% text it stays on the page above its button, which a phone centres; a spot's name and its Level then wrap.
-            "absolute bottom-full left-1/2 z-10 mb-2 grid w-max max-w-[calc(100vw_-_2rem)] min-w-[min(12rem,calc(100vw_-_2rem))] -translate-x-1/2 gap-0.5 p-1.5",
+            "absolute bottom-full left-1/2 z-10 mb-2 grid w-max max-w-window min-w-[min(--spacing(48),var(--container-window))] -translate-x-1/2 gap-0.5 p-1.5",
           )}
         >
           {spots.map(({ spot, level }) => (
