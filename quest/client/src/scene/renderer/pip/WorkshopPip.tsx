@@ -63,6 +63,12 @@ export interface WorkshopPipProps {
   shadow: string;
   /** Where he stands when he first shows; the room's start if none. */
   start?: SpotId;
+  /**
+   * Told of his model as it loads, at rest before anything moves it (a
+   * copy that shares its meshes, for Pip's portrait to pose), and of null
+   * as he goes.
+   */
+  onModel?: (model: Object3D | null) => void;
 }
 
 type Loaded =
@@ -92,11 +98,17 @@ const GREET_ANSWER = 0.5;
 export function WorkshopPip(props: WorkshopPipProps): ReactNode {
   const canvas = useThree((s) => s.gl.domElement);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
+  const told = useRef(props.onModel);
+  useEffect(() => {
+    told.current = props.onModel;
+  }, [props.onModel]);
   useEffect(() => {
     let live = true;
     loadPipModel(modelUrl).then(
       (model) => {
-        if (live) setLoaded({ state: "ready", model });
+        if (!live) return;
+        told.current?.(model.scene.clone());
+        setLoaded({ state: "ready", model });
       },
       () => {
         if (live) setLoaded({ state: "failed" });
@@ -104,6 +116,7 @@ export function WorkshopPip(props: WorkshopPipProps): ReactNode {
     );
     return () => {
       live = false;
+      told.current?.(null);
     };
   }, []);
   useEffect(() => {

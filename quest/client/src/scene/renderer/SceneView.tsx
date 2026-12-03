@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import type { Object3D } from "three";
 import type { SceneProps, ScreenOnShow } from "../../mount/types";
 import { SceneContext } from "../context";
 import { journeyPathOf } from "../path";
@@ -25,6 +26,7 @@ import { CameraRig } from "./CameraRig";
 import { FOV, isNarrow } from "./camera";
 import { SceneBadges } from "./badges/SceneBadges";
 import { WorkshopPip } from "./pip/WorkshopPip";
+import { PipPortrait } from "./workshop/PipPortrait";
 import { SupportCup } from "./workshop/SupportCup";
 import { WorkshopLamps, WorkshopRoom } from "./workshop/WorkshopRoom";
 
@@ -37,26 +39,29 @@ interface Followed<T> {
   subscribe: (fn: () => void) => () => void;
 }
 
+/** A value held for the renderer to follow, set as it changes. */
+function followed<T>(initial: T): Followed<T> & { set: (next: T) => void } {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set: (next: T) => {
+      if (Object.is(next, current)) return;
+      current = next;
+      for (const fn of [...listeners]) fn();
+    },
+    subscribe: (fn: () => void) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+  };
+}
+
 /** A value the renderer reads as it changes, so a new screen re-renders none of the canvas. */
 function useFollowed<T>(value: T): Followed<T> {
-  const [held] = useState(() => {
-    let current = value;
-    const listeners = new Set<() => void>();
-    return {
-      get: () => current,
-      set: (next: T) => {
-        if (Object.is(next, current)) return;
-        current = next;
-        for (const fn of [...listeners]) fn();
-      },
-      subscribe: (fn: () => void) => {
-        listeners.add(fn);
-        return () => {
-          listeners.delete(fn);
-        };
-      },
-    };
-  });
+  const [held] = useState(() => followed(value));
   useLayoutEffect(() => {
     held.set(value);
   }, [held, value]);
@@ -79,7 +84,8 @@ function useFollowed<T>(value: T): Followed<T> {
  * toolbar, the place tags, Explore, taps on the room) come with the
  * renderer, into the place the screen on show keeps for them. With the
  * mount's `support`, a cup steams on the workbench, and Welcome's room
- * links it.
+ * links it, and Pip's portrait hangs on the back wall, copying the room's
+ * Pip's model once he has loaded it.
  */
 export function SceneView({
   screen,
@@ -110,6 +116,8 @@ export function SceneView({
     [],
   );
   const shown = useFollowed<ScreenOnShow>(screen);
+  // The room's Pip's model at rest, once loaded, for the portrait to copy.
+  const [pipModel] = useState(() => followed<Object3D | null>(null));
   const places = useMemo(() => workshopPlaces(stations), [stations]);
   // Each card complete or not, in the places' order, for checks to read.
   const lit = places
@@ -152,13 +160,23 @@ export function SceneView({
         />
         <WorkshopRoom look={look} places={places} />
         {support !== undefined && (
-          <SupportCup
-            look={look}
-            colour={support.colour}
-            tier={tier}
-            running={running}
-            screen={shown}
-          />
+          <>
+            <SupportCup
+              look={look}
+              colour={support.colour}
+              tier={tier}
+              running={running}
+              screen={shown}
+            />
+            <PipPortrait
+              look={look}
+              colour={support.colour}
+              model={pipModel}
+              tier={tier}
+              running={running}
+              screen={shown}
+            />
+          </>
         )}
         <CameraRig
           screen={shown}
@@ -177,6 +195,7 @@ export function SceneView({
             tier={tier}
             theme={theme}
             shadow={look.shadow}
+            onModel={pipModel.set}
           />
         )}
       </Canvas>
@@ -194,6 +213,7 @@ export function SceneView({
       onReady,
       running,
       support,
+      pipModel,
     ],
   );
   return (
@@ -221,12 +241,14 @@ function FollowedPip({
   tier,
   theme,
   shadow,
+  onModel,
 }: {
   screen: Followed<ScreenOnShow>;
   stations: SceneProps["stations"];
   tier: SceneProps["tier"];
   theme: SceneProps["theme"];
   shadow: string;
+  onModel: (model: Object3D | null) => void;
 }): ReactNode {
   const current = useSyncExternalStore(screen.subscribe, screen.get);
   const path = journeyPathOf(useContext(SceneContext));
@@ -248,6 +270,7 @@ function FollowedPip({
       tier={tier}
       theme={theme}
       shadow={shadow}
+      onModel={onModel}
     />
   );
 }
