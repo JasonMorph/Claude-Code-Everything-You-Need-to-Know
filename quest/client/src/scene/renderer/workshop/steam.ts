@@ -1,5 +1,5 @@
 // The workshop's steam, shared by the support cup on the workbench and the
-// giant cup in Pip's portrait: soft plumes facing the camera, unlit and
+// big cup in Pip's portrait: soft plumes facing the camera, unlit and
 // translucent. The shader scrolls a soft noise up each one, so wisps leave
 // the lid faint, rise slowly, widen and curl, and fade out before the
 // plume ends, each wisp on its own unrepeating course. Its time is the

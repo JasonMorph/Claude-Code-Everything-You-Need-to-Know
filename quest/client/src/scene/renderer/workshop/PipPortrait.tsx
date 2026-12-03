@@ -1,5 +1,5 @@
 // Pip's portrait on the workshop's back wall (SceneMount.support): the
-// frame, the painting and a posed copy of the room's Pip with his giant
+// frame, the painting and a posed copy of the room's Pip with his big
 // cup (./portrait.ts), hung askew from its nail, the cup steaming as the
 // workbench cup does (./steam.ts). It shows once the room's Pip has loaded
 // his model, which it copies with no second fetch, and goes with it. Its
@@ -31,12 +31,12 @@ import {
 import { steamAt, steamGeometry, steamMaterial, type Plume } from "./steam";
 import { useDisposed, useWelcome, type FollowedScreen } from "./SupportCup";
 
-/** The giant cup's steam: two plumes, out of step with the workbench cup's, rising short of the frame's top. */
+/** The big cup's steam: two plumes, out of step with the workbench cup's, rising beside his head and short of the frame's top. */
 const PLUMES: readonly Plume[] = [
-  [-0.02, 0.27, 1],
-  [0.024, 0.83, 0.78],
+  [-0.065, 0.27, 1],
+  [-0.025, 0.83, 0.78],
 ];
-const STEAM = { rise: 0.45, opacity: 0.62, size: 0.9 } as const;
+const STEAM = { rise: 0.42, opacity: 0.62, size: 0.85 } as const;
 
 interface Props {
   look: SceneLook;

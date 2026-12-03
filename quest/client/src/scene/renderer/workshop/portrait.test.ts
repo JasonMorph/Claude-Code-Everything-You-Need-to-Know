@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Pip's portrait: the pose reads only nodes the committed model has, so a
 // model change that drops one fails here, never on the wall; posed and
-// baked, the real model and his giant cup stand inside the painting, his
+// baked, the real model and his big cup stand inside the painting, his
 // two antennas apart from him so the fits can boing them.
 import { Box3, Vector3, type Object3D } from "three";
 import { beforeAll, describe, expect, test } from "vitest";

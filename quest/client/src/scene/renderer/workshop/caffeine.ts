@@ -100,7 +100,7 @@ export function fitAt(t: number): FitPose {
     drop: inFlight
       ? {
           shown: true,
-          x: -0.035 * Math.sin(Math.PI * flight),
+          x: -0.1 * Math.sin(Math.PI * flight),
           y: 4 * 0.3 * flight * (1 - flight),
           wide: grow / Math.sqrt(1 + 0.4 * rising),
           tall: grow * (1 + 0.4 * rising),

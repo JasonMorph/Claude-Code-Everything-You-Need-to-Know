@@ -1,8 +1,8 @@
 // Pip's portrait on the workshop's back wall over the shelf (SceneMount.
 // support): "Too much coffee". A crooked frame hangs from a nail by its
 // string over a bright painted ground, a jagged burst behind Pip's head in
-// the support's colour; Pip, bug-eyed and wired, hugs a takeaway cup as big
-// as he is, its sleeve in the support's colour, and one empty lies tipped
+// the support's colour; Pip, bug-eyed and wired, holds a big takeaway cup
+// at his side, its sleeve in the support's colour, and one empty lies tipped
 // at his feet. The frame and the paint are baked like the room (./bake.ts);
 // Pip is a copy of the model the room's Pip loaded, posed once by setting
 // his nodes and morph weights and baked in his own unlit colours, so his
@@ -62,13 +62,13 @@ const BOARD_Z = 0.008;
 
 /**
  * Where the painting puts things, on the painting with its centre at 0:
- * Pip's soles, his size and how flat he is front to back; the giant cup's
+ * Pip's soles, his size and how flat he is front to back; the big cup's
  * foot, its size over the workbench cup's and how flat; the burst's centre
  * behind his head; and the empty at his feet.
  */
 export const PAINTING = {
   pip: { x: 0.08, y: -0.5, z: 0.07, scale: 0.73, flat: 0.3 },
-  cup: { x: -0.27, y: -0.53, z: 0.1, scale: 1.45, flat: 0.4, lean: 0.05 },
+  cup: { x: -0.25, y: -0.53, z: 0.1, scale: 1, flat: 0.4, lean: 0.05 },
   burst: { x: 0.08, y: -0.07 },
   empty: { x: 0.24, y: -0.5, z: 0.12, scale: 0.5 },
 } as const;
@@ -446,7 +446,7 @@ export interface PortraitFigure {
   /** The drop that sloshes up out of the cup, about the spout. */
   drop: BufferGeometry;
   spout: Vector3;
-  /** The steam's foot on the cup's lid. */
+  /** The steam's foot on the cup's lid, set back behind Pip, so his side hides it where they meet. */
   lid: Vector3;
 }
 
@@ -620,7 +620,7 @@ function geometryOf(positions: number[], colours: number[]): BufferGeometry {
 }
 
 /**
- * Pip, posed, and his giant cup, baked into the parts the fits move, in
+ * Pip, posed, and his big cup, baked into the parts the fits move, in
  * the portrait's space. The cup is the workbench cup's build, its sleeve
  * in the support's `colour`, baked under the room's light where it hangs.
  */
@@ -661,7 +661,7 @@ export function portraitFigure(
     bakeMesh(mesh, relative, into.positions, into.colours);
   });
 
-  // The giant cup, baked on the wall where it hangs, then brought into the portrait's space.
+  // The big cup, baked on the wall where it hangs, then brought into the portrait's space.
   const c = PAINTING.cup;
   const [nx, ny, nz] = PORTRAIT.nail;
   const foot = new Vector3(c.x, CENTRE_Y + c.y, BOARD_Z + c.z);
@@ -713,7 +713,7 @@ export function portraitFigure(
     })),
     drop,
     spout: onCup(TAKEAWAY.spout),
-    lid: onCup([0, TAKEAWAY.top - 0.01, 0]),
+    lid: onCup([0, TAKEAWAY.top - 0.01, -0.15]),
   };
 }
 
