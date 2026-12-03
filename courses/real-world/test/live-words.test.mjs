@@ -11,9 +11,7 @@ import { fileURLToPath } from 'node:url';
 const STEPS = fileURLToPath(new URL('../course/steps/', import.meta.url));
 const SIMULATED = /questerm|simulat|written in advance|practice workspace|practice terminal|practice identity|the `juniper-bakery` folder/i;
 
-const PENDING = new Map([
-  ['a-4.md', ['git runs no hooks, so this commit', 'Git runs no hooks here']],
-]);
+const PENDING = new Map();
 
 const files = readdirSync(STEPS).filter((name) => name.endsWith('.md'));
 
