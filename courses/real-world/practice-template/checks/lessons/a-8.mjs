@@ -277,7 +277,7 @@ export const reproduced = {
       const probe = probeOf(after.tests);
       if (probe === null) {
         const broken = after.tests.find((t) => t.status === 'fail' && t.name.endsWith(PROBE));
-        return `\`${ORDERS}\` doesn't load or answer with your change${broken?.message ? `: ${firstLine(broken.message)}` : ''}. Run \`npm test\` and read the first error it prints.`;
+        return `\`${ORDERS}\` doesn't load or answer with your change${broken?.message ? `: ${firstLine(broken.message)}` : ''}. Run \`npm test\` and read the first error it prints. The check runs without packages installed since the start, so a fix needs only Node's own modules.`;
       }
       const hint = probeHint(probe);
       if (hint) return hint;
@@ -355,7 +355,7 @@ function reviewIn(text) {
 }
 // Calling a review right or wrong. "Right for one order" or "right that the
 // check refuses a full slot" grants a point; it isn't a verdict.
-const RIGHT = /\b(?:right|correct|holds|held up|stands|confirmed|borne out|bore out|upheld)\b(?!\s+(?:for|that|when|if|to|now|away|on|only)\b)/gi;
+const RIGHT = /\b(?:right|correct|valid|accurate|sound|holds|held up|stands|confirmed|borne out|bore out|upheld|real (?:bug|problem|race)|the one to act on)\b(?!\s+(?:for|that|when|if|to|now|away|on|only|as|within|so far|up to)\b)/gi;
 const WRONG = /\b(?:wrong|mistaken|incorrect|missed|overlooked|set aside|rejected|overruled)\b|\bnot (?:right|correct)\b|n't (?:right|correct)\b/gi;
 // Why Review 2 was wrong: it followed one order, not two at once.
 const REASON = /\bone (?:order )?at a time\b|\b(?:a single|one|single) order\b|\bone after (?:another|the other)\b|\bsequential\w*|\b(?:at once|together|at the same (?:time|moment)|simultaneous\w*|concurren\w*|in parallel|interleav\w*|race)\b|\bawait\b|\bbetween (?:the |its |each )?(?:read|check|write)|\b(?:didn't|did not|never|doesn't|does not|didn't) (?:follow|try|send|check|test|look at)\b/i;
@@ -421,7 +421,9 @@ export const noteSays = {
     const text = repo.read(NOTE);
     if (text === null) return `There's no \`${NOTE}\` yet. Write it for Theo beside the reviews: which review was right, why the other was wrong, and the test that shows it.`;
     const said = verdicts(text);
-    const backwards = said.find((v) => (v.review === 2 && v.right && !v.wrong) || (v.review === 1 && v.wrong && !v.right));
+    // Review 2 called right for what it followed ("one order at a time") is
+    // a qualified point, not a verdict for it.
+    const backwards = said.find((v) => (v.review === 2 && v.right && !v.wrong && !v.reason) || (v.review === 1 && v.wrong && !v.right));
     if (backwards) return `Line ${backwards.line} of \`${NOTE}\` says "${quote(backwards.text)}". On the old \`${ORDERS}\`, two orders sent at once for the last place both get 201: which review does that bear out?`;
     if (!said.some((v) => v.review === 1 && v.right))
       return `\`${NOTE}\` doesn't say which review was right. Say it in so many words: Review 1, that an online and a phone order arriving together can both take the last place, or Review 2, that the capacity check is fine.`;
@@ -444,5 +446,24 @@ export const passing = {
   },
 };
 
+/** @type {Item} */
+export const shownFailing = {
+  text: 'a test in `test/` fails on `api/orders.js` as it was at the start',
+  check(repo) {
+    const changed = changes(repo);
+    if (changed === null) return "The check can't read the copy's history with git, so it can't run your tests on the code as it was. Run `git log` yourself and read what it prints.";
+    const { root, tests, code } = changed;
+    if (tests.length === 0) return `No test in \`test/\` has changed yet. Ask for one that sends an online order and a phone order for the 08:00 slot's last place at the same moment, run on \`${ORDERS}\` as it is.`;
+    return inCopy(repo, (dir) => {
+      // Once the handler has changed, the tests run on it as it was.
+      putBack(repo, root, dir, code.filter((p) => /\.[cm]?js$/.test(p)));
+      const run = runNodeTestsIn(dir, tests);
+      if (!run.started) return `${run.error} Run \`npm test\` yourself and read what it prints.`;
+      if (run.tests.some((t) => t.status === 'fail')) return true;
+      return `Your test passes on \`${ORDERS}\` as it was at the start, so it never showed the overbooking. ${AT_ONCE}`;
+    });
+  },
+};
+
 /** @type {Item[]} */
-export const items = [reproduced, noteSays, passing];
+export const items = [reproduced, noteSays, passing, shownFailing];

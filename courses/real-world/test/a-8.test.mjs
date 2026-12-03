@@ -19,7 +19,7 @@ const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/he
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a8 = await import(pathToFileURL(join(checks, 'lessons/a-8.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
-const [reproduced, noteSays, passing] = a8.items;
+const [reproduced, noteSays, passing, shownFailing] = a8.items;
 
 const START = {};
 const walk = (dir, rel = '', as = '') => {
@@ -188,8 +188,19 @@ test('the near miss: the file read again after the write, so a customer told 201
   passes(r, [noteSays]);
 });
 
+test("a test seen failing on the start's handler: the new item passes before the fix and after it, and fails for a test that never failed", () => {
+  const start = copy();
+  says(shownFailing, start, /^No test in `test\/` has changed yet\./);
+  // The race fails the start's handler on most runs: up to five, as above.
+  const raced = copy({ [TEST]: OVERBOOKING });
+  let got = shownFailing.check(raced);
+  for (let run = 1; run < RACE_RUNS && got !== true; run++) got = shownFailing.check(raced);
+  assert.equal(got, true);
+});
+
 test("Claude's first test: the two orders one after the other pass on the old handler, before the fix and after it", () => {
   const before = copy({ [TEST]: ONE_AFTER_THE_OTHER });
+  says(shownFailing, before, /^Your test passes on `api\/orders\.js` as it was at the start, so it never showed the overbooking\./);
   says(reproduced, before, /^Your test passes on `api\/orders\.js` as it is, so it never showed the overbooking\. Send both orders at the same moment, with `Promise\.all`, not one after the other: on the old handler both then get 201 for one place\.$/);
   passes(before, [passing]);
   const after = copy({ ...DONE, [TEST]: ONE_AFTER_THE_OTHER });
@@ -241,6 +252,8 @@ test('the note: other wordings of the verdict pass', () => {
     '# Overbooking\n\n## Review 1\n\nCorrect: both orders got 201 on the old handler.\n\n## Review 2\n\nWrong. It checked one order at a time.\n',
     'The first review holds: an online and a phone order sent together both got 201. The second reviewer missed that two orders can arrive at the same moment.\n',
     "Review 2 was right that the check refuses a full slot, but Review 1 was right about two orders together: Review 2 didn't follow two orders at once.\n",
+    'Review 1 is valid: two orders sent at once both got 201. Review 2 was correct as far as it went. It only checked one order at a time.\n',
+    'Review 1 found the real race. Review 2 was accurate about one order, but never sent two at once.\n',
   ])
     passes(withNote(note), [noteSays]);
 });
