@@ -98,7 +98,7 @@ test("the untouched start fails each item with its pointer", () => {
   const r = copy();
   says(rules, r, /^There's no `CLAUDE\.md` in the project's folder\. Save one with only the rules that hold every week, from `notes\/this-week\.md`\.$/);
   says(scoped, r, /^There's no rule in `\.claude\/rules\/` yet/);
-  says(total, r, /^`menu\.json` has no paper bag in `extras` yet/);
+  says(total, r, /^`menu\.json` has no paper bag as an extra yet/);
 });
 
 test("/init's draft fails on this week's special, and its shifts once the special is cut", () => {
@@ -155,22 +155,41 @@ test('a price written as a decimal fails, in the code or in menu.json, with the 
 test('extras missing, misplaced or mispriced in menu.json fail', () => {
   const menu = JSON.parse(SOLUTION['menu.json']);
   const { extras, ...rest } = menu;
-  says(total, done({ 'menu.json': `${JSON.stringify(rest, null, 2)}\n` }), /has no paper bag in `extras` yet/);
-  says(total, done({ 'menu.json': `${JSON.stringify({ ...rest, items: [...rest.items, ...extras] }, null, 2)}\n` }), /lists the paper bag with the food in `items`.*put it in `extras`/);
+  says(total, done({ 'menu.json': `${JSON.stringify(rest, null, 2)}\n` }), /has no paper bag as an extra yet/);
+  says(total, done({ 'menu.json': `${JSON.stringify({ ...rest, items: [...rest.items, ...extras] }, null, 2)}\n` }), /lists the paper bag with the food in `items`.*put it in a list of its own, such as `extras`/);
   says(total, done({ 'menu.json': `${JSON.stringify({ ...menu, extras: [extras[0], { ...extras[1], price: 25 }] }, null, 2)}\n` }), /gives the cake box's price as 25\. Sam's notes make it 20 pence \(line 9/);
   says(total, done({ 'menu.json': `${JSON.stringify({ ...menu, extras: [{ id: 'paper-bag', name: 'Paper bag', pence: 10 }, extras[1]] }, null, 2)}\n` }), /lists the paper bag in `extras` with no `price`/);
   says(total, done({ 'menu.json': '{ "items": [' }), /^`menu\.json` isn't valid JSON/);
 });
 
 test('an order total test that is untouched, leaves the extras out, or fails, fails with its reason', () => {
-  says(total, done({ 'test/order-total.test.js': START['test/order-total.test.js'] }), /^`test\/order-total\.test\.js` hasn't changed yet\. Add a test that a paper bag and a cake box come to 30/);
+  says(total, done({ 'test/order-total.test.js': START['test/order-total.test.js'] }), /^No test under `test\/` names the paper bag and the cake box yet\. Add one that the two come to 30/);
   const bagOnly = swap(SOLUTION['test/order-total.test.js'], "    { id: 'cake-box', quantity: 1 },\n", '');
-  says(total, done({ 'test/order-total.test.js': bagOnly }), /has no test with the cake box in it/);
+  says(total, done({ 'test/order-total.test.js': bagOnly }), /test "a paper bag and a cake box come to 30p" fails/);
   const wrong = swap(SOLUTION['test/order-total.test.js'], 'assert.equal(total, 30);', 'assert.equal(total, 31);');
-  says(total, done({ 'test/order-total.test.js': wrong }), /^`test\/order-total\.test\.js`'s test "a paper bag and a cake box come to 30p" fails at test\/order-total\.test\.js:\d+:\d+: Expected values to be strictly equal: 30 !== 31\. Read it with Claude/);
+  says(total, done({ 'test/order-total.test.js': wrong }), /^The test "a paper bag and a cake box come to 30p" fails at test\/order-total\.test\.js:\d+:\d+: Expected values to be strictly equal: 30 !== 31\. Read it with Claude/);
 });
 
 test("the extras without hasItem in findItem fail the project's own test", () => {
   const before = swap(SOLUTION['lib/menu.js'], ' ?? (menu.extras ?? []).find((i) => i.id === id)', '');
   says(total, done({ 'lib/menu.js': before }), /test "a paper bag and a cake box come to 30p" fails.*no "paper-bag" on the menu/);
+});
+
+// A Learner's live session words CLAUDE.md and names the extras in ways a
+// scripted one never did (ticket L10).
+
+test('memory rules under their headings, and a line that sends specials and shifts to the notes, pass', () => {
+  const memory = "# Juniper back office\n\n## Prices\n\n- Whole pence everywhere (520 = £5.20); only formatPrice converts.\n\n## Allergens\n\n- Source of truth: menu.json. Never type them anywhere else.\n\n## Not here\n\n- Weekly details (specials, shifts) live in notes/this-week.md, not in memory.\n";
+  passes(rules, done({ 'CLAUDE.md': memory }));
+  says(rules, done({ 'CLAUDE.md': `${memory}- Theo works Tuesday to Saturday.\n` }), /holds Theo's shifts/);
+  says(rules, done({ 'CLAUDE.md': `${memory}- This week's special is on Saturday.\n` }), /holds this week's special/);
+});
+
+test('extras under another key and ids, with their test in a new file, pass', () => {
+  const menu = JSON.parse(SOLUTION['menu.json']);
+  const { extras, ...rest } = menu;
+  const addOns = { ...rest, addOns: { paper_bag: { name: 'Paper bag', price: 10 }, cake_box: { name: 'Cake box', price: 20 } } };
+  const lib = swap(SOLUTION['lib/menu.js'], '(menu.extras ?? []).find((i) => i.id === id)', "(menu.addOns?.[id] ? { id, ...menu.addOns[id] } : undefined)");
+  const test = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { orderTotal } from '../lib/menu.js';\n\nconst menu = JSON.parse(readFileSync(new URL('../menu.json', import.meta.url), 'utf8'));\n\ntest('a paper bag and a cake box come to 30p', () => {\n  assert.equal(orderTotal(menu, [{ id: 'paper_bag', quantity: 1 }, { id: 'cake_box', quantity: 1 }]), 30);\n});\n";
+  passes(total, done({ 'menu.json': `${JSON.stringify(addOns, null, 2)}\n`, 'lib/menu.js': lib, 'test/order-total.test.js': START['test/order-total.test.js'], 'test/extras.test.js': test }));
 });

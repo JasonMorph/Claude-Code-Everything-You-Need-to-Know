@@ -35,23 +35,30 @@ const SOURCE = { pence: 7, allergens: 8, special: 5, shifts: 6 };
 const linesOf = (text) => text.replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n').map((line, i) => ({ n: i + 1, line }));
 const shown = (/** @type {string} */ line) => quote(line.replace(/\*\*|`/g, '').trim());
 
-// A rule that prices are whole pence: money and pence (or integers) on one
-// line, or a line that forbids writing a price as a decimal.
+// A rule that prices are whole pence: pence (or integers) with money, on the
+// line or in the heading it sits under, or with `formatPrice` or a "520 =
+// £5.20" example; or a line that forbids writing a price as a decimal.
 const MONEY = /\b(?:prices?|money|totals?|amounts?|costs?)\b/i;
 const PENCE = /\b(?:pence|pennies|penny|integers?|whole numbers?)\b/i;
-const NO_DECIMAL = /\b(?:never|not|no|don['’]t|do not)\b[^\n]*\bdecimals?\b/i;
-const pence = (/** @type {string} */ line) => MONEY.test(line) && (PENCE.test(line) || NO_DECIMAL.test(line));
+const NO_DECIMAL = /\b(?:never|not|no|don['’]t|do not)\b[^\n]*\b(?:decimals?|floats?|floating[- ]point)\b/i;
+const EXAMPLE = /\bformatPrice\b|\b\d+\s*(?:=|means|is)\s*£\s?\d/i;
+const pence = (/** @type {string} */ line, heading = '') => (PENCE.test(line) || NO_DECIMAL.test(line)) && (MONEY.test(line) || MONEY.test(heading) || EXAMPLE.test(line));
 
-// A rule that allergens come from menu.json (or the recipe sheet it is made from).
+// A rule that allergens come from menu.json (or the recipe sheet it is made
+// from), "allergens" on the line or in its heading.
 const ALLERGEN = /\ballergens?\b/i;
 const MENU_SOURCE = /\bmenu\.json\b|\brecipe[- ]sheet\b/i;
-const allergens = (/** @type {string} */ line) => ALLERGEN.test(line) && MENU_SOURCE.test(line);
+const allergens = (/** @type {string} */ line, heading = '') => (ALLERGEN.test(line) || ALLERGEN.test(heading)) && MENU_SOURCE.test(line);
 
-// This week's facts: the special, and Theo's shifts.
-const SPECIAL = /\bspecials?\b|\bfocaccia\b|\bchestnut and sage\b|£\s?4\.20\b|\bsell(?:s|ing)? out\b/i;
-const SHIFT = /\bshifts?\b|\brota\b|\bcovers? the counter\b/i;
+// This week's facts: the special, and Theo's shifts, as lines 5 and 6 of
+// Sam's notes give them. A line that names specials or shifts only to send
+// a reader to the notes, or to rule them out of memory, holds neither.
+const SPECIAL = /\bfocaccia\b|\bchestnut and sage\b|£\s?4\.20\b|\bsell(?:s|ing)? out\b/i;
+const SHIFT = /\btues(?:day)? to sat(?:urday)?\b|\b0?6[:.]30\b|\b14[:.]30\b|\bcovers? the counter\b/i;
 const PERSON = /\b(?:theo|sam)\b/i;
-const shift = (/** @type {string} */ line) => SHIFT.test(line) || (PERSON.test(line) && timesIn(line).length > 0);
+const POINTER = /this-week\.md|\bnotes\/|\b(?:no|not|never|don['’]t|do not|without|keep)\b[^.]*\b(?:specials?|shifts?|rotas?)\b/i;
+const special = (/** @type {string} */ line) => SPECIAL.test(line) || (/\bspecials?\b/i.test(line) && !POINTER.test(line));
+const shift = (/** @type {string} */ line) => SHIFT.test(line) || (PERSON.test(line) && timesIn(line).length > 0) || (/\bshifts?\b|\brota\b/i.test(line) && !POINTER.test(line));
 
 /**
  * Where else in the project a rule `has` sits: the first line of a rule
@@ -75,19 +82,27 @@ export const memoryRules = {
   check(repo) {
     const text = repo.read(MEMORY);
     if (text === null) return `There's no \`${MEMORY}\` in the project's folder. Save one with only the rules that hold every week, from \`${NOTES}\`.`;
-    const lines = linesOf(text).filter((l) => l.line.trim() && !/^\s*#/.test(l.line));
-    if (!lines.some((l) => pence(l.line))) {
+    // Each line with the heading it sits under.
+    let heading = '';
+    const lines = linesOf(text).flatMap((l) => {
+      if (/^\s*#/.test(l.line)) {
+        heading = l.line;
+        return [];
+      }
+      return l.line.trim() ? [{ ...l, heading }] : [];
+    });
+    if (!lines.some((l) => pence(l.line, l.heading))) {
       const other = elsewhere(repo, pence);
       if (other) return `\`${MEMORY}\` has no rule that prices are whole pence. ${other} has it, but that file loads only for work in \`api/\`, and \`lib/menu.js\` and \`${MENU}\` hold prices too: put the rule back in \`${MEMORY}\`.`;
       return `\`${MEMORY}\` has no rule that prices are whole pence. Line ${SOURCE.pence} of \`${NOTES}\` gives it: add it, so no session writes a price as a decimal.`;
     }
-    if (!lines.some((l) => allergens(l.line))) {
+    if (!lines.some((l) => allergens(l.line, l.heading))) {
       const other = elsewhere(repo, allergens);
       if (other) return `\`${MEMORY}\` has no rule that allergens come from \`${MENU}\`. ${other} has it, but that file loads only for work in \`api/\`, and the website and the labels show allergens too: put the rule back in \`${MEMORY}\`.`;
       return `\`${MEMORY}\` has no rule that allergens come from \`${MENU}\`. Line ${SOURCE.allergens} of \`${NOTES}\` gives it: add it.`;
     }
     for (const l of lines) {
-      if (SPECIAL.test(l.line)) return `\`${MEMORY}\` line ${l.n} holds this week's special: "${shown(l.line)}". It's wrong by Monday, and line ${SOURCE.special} of \`${NOTES}\` already says it: cut it from memory.`;
+      if (special(l.line)) return `\`${MEMORY}\` line ${l.n} holds this week's special: "${shown(l.line)}". It's wrong by Monday, and line ${SOURCE.special} of \`${NOTES}\` already says it: cut it from memory.`;
       if (shift(l.line)) return `\`${MEMORY}\` line ${l.n} holds Theo's shifts: "${shown(l.line)}". They change by the week, and every session would repeat them: cut them from memory, even for context.`;
     }
     return true;
@@ -212,19 +227,67 @@ function readMenu(repo) {
   try {
     return { text, menu: JSON.parse(text) };
   } catch (error) {
-    return { error: `\`${MENU}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
+    return { error: `\`${MENU}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in your editor, or ask Claude to.` };
   }
 }
 
-// The extras Sam asks for, in pence, as `facts.md` gives them.
+// The extras Sam asks for, in pence, as `facts.md` gives them, by the words
+// an id or a name may use for them.
 const EXTRAS = [
-  { id: 'paper-bag', name: 'paper bag', price: 10 },
-  { id: 'cake-box', name: 'cake box', price: 20 },
+  { name: 'paper bag', test: /paper[\s_-]?bags?/i, price: 10 },
+  { name: 'cake box', test: /cake[\s_-]?box(?:es)?/i, price: 20 },
 ];
+
+/**
+ * The entries of `menu.json` outside `items`, each with its id: the entries
+ * of a top-level list, or of a top-level map, its keys as their ids.
+ * @param {any} menu
+ * @returns {{ id: string, entry: any, at: string }[]}
+ */
+function otherEntries(menu) {
+  /** @type {{ id: string, entry: any, at: string }[]} */
+  const out = [];
+  for (const [key, value] of Object.entries(menu ?? {})) {
+    if (key === 'items') continue;
+    if (Array.isArray(value)) {
+      for (const e of value) if (e && typeof e === 'object') out.push({ id: String(e.id ?? e.name ?? ''), entry: e, at: key });
+    } else if (value && typeof value === 'object') {
+      for (const [k, e] of Object.entries(value)) if (e && typeof e === 'object') out.push({ id: String(/** @type {any} */ (e).id ?? k), entry: e, at: key });
+    }
+  }
+  return out;
+}
+
+/** An entry's price, by the first key named for one. @param {any} entry */
+const priceOf = (entry) => {
+  const key = Object.keys(entry ?? {}).find((k) => /^price/i.test(k));
+  return key === undefined ? undefined : entry[key];
+};
+/** Whether `entry` is `want`, by its id or its name. @param {{ id: string, entry: any }} e @param {{ test: RegExp }} want */
+const isExtra = (e, want) => want.test.test(e.id) || want.test.test(String(e.entry?.name ?? ''));
+
+/** The test files under `test/`, its subfolders included. @param {Repo} repo */
+function testFiles(repo, rel = 'test') {
+  /** @type {string[]} */
+  const out = [];
+  let names;
+  try {
+    names = readdirSync(join(repo.dir, rel));
+  } catch {
+    return out;
+  }
+  for (const name of names.sort()) {
+    const r = `${rel}/${name}`;
+    if (statSync(join(repo.dir, r)).isDirectory()) {
+      if (name !== 'fixtures') out.push(...testFiles(repo, r));
+    } else if (/\.[cm]?js$/.test(name)) out.push(r);
+  }
+  return out;
+}
 
 /** @type {Item} */
 export const orderTotal = {
-  text: '`menu.json` gives the paper bag at 10 pence and the cake box at 20 as extras, and `test/order-total.test.js` passes with a test that the two come to 30',
+  text: '`menu.json` gives the paper bag at 10 pence and the cake box at 20 as extras, and a test under `test/` that the two come to 30 passes',
   check(repo) {
     for (const path of CODE) {
       const text = repo.read(path);
@@ -235,37 +298,44 @@ export const orderTotal = {
     if (read.error !== undefined) return read.error;
     const { text, menu } = read;
     const lines = linesOf(text);
-    const all = [...(Array.isArray(menu.items) ? menu.items : []), ...(Array.isArray(menu.extras) ? menu.extras : [])];
-    const decimal = all.find((i) => typeof i?.price === 'number' && !Number.isInteger(i.price));
+    const others = otherEntries(menu);
+    const all = [...(Array.isArray(menu.items) ? menu.items : []), ...others.map((e) => e.entry)];
+    const decimal = all.find((i) => typeof priceOf(i) === 'number' && !Number.isInteger(priceOf(i)));
     if (decimal) {
-      const at = lines.find((l) => new RegExp(`"price"\\s*:\\s*${String(decimal.price).replace('.', '\\.')}\\b`).test(l.line));
-      return `\`${MENU}\`${at ? ` line ${at.n}` : ''} writes the ${String(decimal.name ?? decimal.id).toLowerCase()}'s price as a decimal, ${decimal.price}. Prices are whole pence everywhere (line ${SOURCE.pence} of \`${NOTES}\`): write ${Math.round(decimal.price * 100)}.`;
+      const price = priceOf(decimal);
+      const at = lines.find((l) => new RegExp(`"price\\w*"\\s*:\\s*${String(price).replace('.', '\\.')}\\b`, 'i').test(l.line));
+      return `\`${MENU}\`${at ? ` line ${at.n}` : ''} writes the ${String(decimal.name ?? decimal.id).toLowerCase()}'s price as a decimal, ${price}. Prices are whole pence everywhere (line ${SOURCE.pence} of \`${NOTES}\`): write ${Math.round(price * 100)}.`;
     }
-    const extras = Array.isArray(menu.extras) ? menu.extras : [];
+    /** @type {string[]} the ids the extras have, for the test to name */
+    const ids = [];
     for (const want of EXTRAS) {
-      const got = extras.find((/** @type {any} */ e) => e?.id === want.id);
+      const got = others.find((e) => isExtra(e, want));
       if (!got) {
-        const onMenu = (Array.isArray(menu.items) ? menu.items : []).some((/** @type {any} */ i) => i?.id === want.id);
-        if (onMenu) return `\`${MENU}\` lists the ${want.name} with the food in \`items\`, where the website's menu and the labels would show it. It's an extra an order can include: put it in \`extras\`.`;
-        return `\`${MENU}\` has no ${want.name} in \`extras\` yet. Sam wants the paper bag at 10 pence and the cake box at 20 as extras an order can include.`;
+        const onMenu = (Array.isArray(menu.items) ? menu.items : []).some((/** @type {any} */ i) => isExtra({ id: String(i?.id ?? ''), entry: i }, want));
+        if (onMenu) return `\`${MENU}\` lists the ${want.name} with the food in \`items\`, where the website's menu and the labels would show it. It's an extra an order can include: put it in a list of its own, such as \`extras\`.`;
+        return `\`${MENU}\` has no ${want.name} as an extra yet. Sam wants the paper bag at 10 pence and the cake box at 20 as extras an order can include.`;
       }
-      if (got.price === undefined) return `\`${MENU}\` lists the ${want.name} in \`extras\` with no \`price\`. Sam's notes make it ${want.price} pence (line 9 of \`${NOTES}\`).`;
-      if (got.price !== want.price) return `\`${MENU}\` gives the ${want.name}'s price as ${JSON.stringify(got.price)}. Sam's notes make it ${want.price} pence (line 9 of \`${NOTES}\`).`;
+      const price = priceOf(got.entry);
+      if (price === undefined) return `\`${MENU}\` lists the ${want.name} in \`${got.at}\` with no \`price\`. Sam's notes make it ${want.price} pence (line 9 of \`${NOTES}\`).`;
+      if (price !== want.price) return `\`${MENU}\` gives the ${want.name}'s price as ${JSON.stringify(price)}. Sam's notes make it ${want.price} pence (line 9 of \`${NOTES}\`).`;
+      if (got.id) ids.push(got.id);
     }
-    const test = repo.read(TOTAL_TEST);
-    if (test === null) return `\`${TOTAL_TEST}\` is missing. Reset this step to bring it back, then add a test that a paper bag and a cake box come to 30.`;
-    if (untouched(repo, TOTAL_TEST, test)) return `\`${TOTAL_TEST}\` hasn't changed yet. Add a test that a paper bag and a cake box come to 30, the sum that came to 0.30000000000000004 last week.`;
-    const named = EXTRAS.filter((e) => !new RegExp(`['"\`]${e.id}['"\`]`).test(test));
-    if (named.length) return `\`${TOTAL_TEST}\` has no test with the ${named.map((e) => e.name).join(' and the ')} in it. Add one that a paper bag and a cake box come to 30.`;
-    const run = runNodeTests(repo.dir, [TOTAL_TEST]);
+    // A test of the Learner's under test/, new or changed, that names both extras.
+    const names = (/** @type {string} */ text) => EXTRAS.every((want, k) => want.test.test(text) || (ids[k] !== undefined && text.includes(ids[k])));
+    const tests = testFiles(repo).filter((path) => {
+      const text = repo.read(path);
+      return text !== null && !untouched(repo, path, text) && names(text);
+    });
+    if (!tests.length) return `No test under \`test/\` names the paper bag and the cake box yet. Add one that the two come to 30, the sum that came to 0.30000000000000004 last week.`;
+    const run = runNodeTests(repo.dir, [...new Set([TOTAL_TEST, ...tests])].filter((p) => repo.read(p) !== null));
     if (!run.started) return run.error;
     const failed = run.tests.find((t) => t.status === 'fail');
     if (failed) {
       // An assertion's message is its kind, then the values on later lines.
       const said = (failed.message ?? '').replace(/^AssertionError \[ERR_ASSERTION\]: /, '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 2).join(' ');
-      return `\`${TOTAL_TEST}\`'s test "${failed.name}" fails${failed.at ? ` at ${failed.at}` : ''}${said ? `: ${said.slice(0, 160)}` : ''}. Read it with Claude before you change the test.`;
+      return `The test "${failed.name}" fails${failed.at ? ` at ${failed.at}` : ''}${said ? `: ${said.slice(0, 160)}` : ''}. Read it with Claude before you change the test.`;
     }
-    if (!run.passed) return `\`node --test ${TOTAL_TEST}\` didn't pass. Run \`npm test\` to see why.`;
+    if (!run.passed) return `\`node --test ${tests.join(' ')}\` didn't pass. Run \`npm test\` to see why.`;
     return true;
   },
 };
