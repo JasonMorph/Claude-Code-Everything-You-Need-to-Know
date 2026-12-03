@@ -16,7 +16,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { COURSE } from '../tools/lay.mjs';
 
-const ALLOWED = new Set(['a-1', 'a-2', 'a-3', 'a-4', 'a-5', 'a-8']);
+const ALLOWED = new Set();
 
 const LESSONS = join(COURSE, 'practice-template/lessons');
 const SOLUTIONS = join(COURSE, 'solutions');
