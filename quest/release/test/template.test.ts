@@ -713,7 +713,8 @@ describe("a Fix-It template (the lessons layout)", () => {
     expect(templateProblems(dir)).toEqual([
       "lessons/i-1/project/.claude: live config",
     ]);
-  });
+    // Five copies of the ~3 MB lessons/ tree: slow under a loaded suite.
+  }, 30_000);
 });
 
 describe("importProblems reads code, not text", () => {
