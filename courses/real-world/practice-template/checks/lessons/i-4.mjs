@@ -27,7 +27,7 @@ function parse(path, text) {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
-    return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
+    return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in your editor, or ask Claude to.` };
   }
 }
 
@@ -227,18 +227,30 @@ export const probes = {
   },
 };
 
-// An allow rule that runs the project's tests and nothing else.
+// An allow rule that runs the project's tests and nothing else: `npm test`,
+// alone or with arguments after it, which is the rule a prompt's "Yes, and
+// don't ask again for: npm test *" saves (permissions). Claude Code splits
+// a compound command, so `npm test *` doesn't approve `npm test && ...`.
 /** @param {string} rule */
 function tight(rule) {
   const r = parseRule(rule);
-  return r?.tool === 'Bash' && r.spec !== undefined && [TEST, 'npm run test'].includes(r.spec.trim().replace(/\s+/g, ' '));
+  if (r?.tool !== 'Bash' || r.spec === undefined) return false;
+  const spec = r.spec.trim().replace(/\s+/g, ' ').replace(/:\*$/, ' *');
+  return [TEST, 'npm run test'].some((t) => spec === t || spec === `${t} *`);
 }
-// A Bash allow rule that lets more than one command through: the bare tool,
-// or any pattern with a wildcard (`Bash(npm *)`, `Bash(npm test *)`).
+// Commands besides the tests that a wide npm rule lets through: one that
+// installs packages, one that runs another script.
+const OTHERS = [INSTALL, INSTALL_ONE, 'npm run preview', 'npm ci'];
+// A Bash allow rule that lets another npm command, or every command, run
+// without asking: the bare tool, `Bash(*)`, `Bash(npm *)`, `Bash(npm i*)`.
+// A rule for an unrelated command, such as a "don't ask again" for `git
+// status *`, isn't the Lesson's business.
 /** @param {string} rule */
 function broad(rule) {
   const r = parseRule(rule);
-  return r !== null && r.tool === 'Bash' && (r.spec === undefined || r.spec.includes('*'));
+  if (r === null || r.tool !== 'Bash') return false;
+  if (r.spec === undefined || r.spec.trim() === '*' || r.spec.trim() === '') return true;
+  return !tight(rule) && OTHERS.some((c) => bashMatches(/** @type {string} */ (r.spec), c));
 }
 
 /** @type {Item} */

@@ -3,7 +3,7 @@
 // in the Learner's own local settings, the untouched start, and each other
 // way the rules go wrong: a rule that covers too little or too much, an
 // allow rule wider than `npm test`, an ask that stops `npm test`, and the
-// sandbox in the wrong file. The start is laid as Questerm lays it, the
+// sandbox in the wrong file. The start is laid as the app lays it, the
 // guide's inert names restored, so `.env` is there and Git ignores it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -118,9 +118,17 @@ test('the wrong suggestion: Bash(npm *) is wider than npm test', () => {
   says(probes, copy(shared(settings({ ask: null, allow: ['Bash(npm *)'] }))), /`npm install` doesn't ask first: `Bash\(npm \*\)` \(line \d+ of `\.claude\/settings\.json`\) lets it run without asking/);
 });
 
-test('an allow rule with arguments is wider too, and one the Learner saved locally counts', () => {
-  says(allow, copy(shared(settings({ allow: ['Bash(npm test *)'] }))), /`Bash\(npm test \*\)`.*not only `npm test`/);
+test("npm test with arguments is still npm test, a wildcard into other npm commands is wider, and one the Learner saved locally counts", () => {
+  // The rule a prompt's "Yes, and don't ask again for: npm test *" saves, and its legacy form.
+  passes(copy(shared(settings({ allow: ['Bash(npm test *)'] }))), [allow, probes]);
+  passes(copy(shared(settings({ allow: ['Bash(npm test:*)'] }))), [allow]);
+  says(allow, copy(shared(settings({ allow: ['Bash(npm i*)', 'Bash(npm test)'] }))), /`Bash\(npm i\*\)`.*`npm install` among them/);
+  says(allow, copy(shared(settings({ allow: ['Bash(*)', 'Bash(npm test)'] }))), /`Bash\(\*\)`.*`npm install` among them/);
   says(allow, copy({ ...shared(SOLUTION), [i4.LOCAL]: json({ permissions: { allow: ['Bash(npm *)'] } }) }), /`Bash\(npm \*\)` \(line 4 of `\.claude\/settings\.local\.json`\)/);
+});
+
+test("a \"don't ask again\" for an unrelated command, saved in the local file, doesn't fail the allow rule", () => {
+  passes(copy({ ...shared(SOLUTION), [i4.LOCAL]: json({ permissions: { allow: ['Bash(git status *)', 'Bash(ls *)'] } }) }), i4.items);
 });
 
 test('no allow rule: npm test still asks Sam', () => {
