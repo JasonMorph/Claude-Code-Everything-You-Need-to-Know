@@ -100,15 +100,36 @@ function allergenList(text) {
   parts.push(current);
   /** @type {string[]} */
   const found = [];
+  /** @type {string[]} the cereals named, which read as one "gluten (...)" */
+  const cereals = [];
   for (const part of parts) {
     const words = part.trim().toLowerCase().replace(/^(?:and|&)\s+/, '');
     const m = ALLERGEN.exec(words);
     if (!m) break;
-    const named = m[2] === undefined ? '' : ` (${m[2].split(/\s*(?:,|\band\b|&)\s*/).filter(Boolean).join(', ')})`;
-    found.push(`${m[1]}${named}`);
+    const one = sameAs(/** @type {string} */ (m[1]));
+    const inner = (m[2] ?? '').split(/\s*(?:,|\band\b|&)\s*/).filter(Boolean).map(sameAs);
+    if (one === 'gluten' && inner.every((w) => CEREAL.test(w))) {
+      cereals.push(...inner);
+      if (inner.length === 0) found.push('gluten');
+    } else if (CEREAL.test(one) && inner.every((w) => w === 'gluten')) cereals.push(one);
+    else if (NUT.test(one) && inner.length === 0) found.push(`tree nuts (${one})`);
+    else found.push(inner.length ? `${one} (${inner.join(', ')})` : one);
+  }
+  if (cereals.length) {
+    const at = found.indexOf('gluten');
+    const gluten = `gluten (${[...new Set(cereals)].sort().join(', ')})`;
+    if (at >= 0) found[at] = gluten;
+    else found.unshift(gluten);
   }
   return found;
 }
+
+// The words a page may use for an allergen the sheet names otherwise, and
+// the cereals and nuts the sheet names in brackets.
+const SAME = /** @type {Record<string, string>} */ ({ egg: 'eggs', dairy: 'milk', soy: 'soya', soybeans: 'soya', 'sesame seeds': 'sesame', 'cereals containing gluten': 'gluten', almond: 'almonds', hazelnut: 'hazelnuts', walnut: 'walnuts', peanut: 'peanuts' });
+const sameAs = (/** @type {string} */ word) => SAME[word.trim()] ?? word.trim();
+const CEREAL = /^(?:wheat|rye|barley|oats|spelt)$/;
+const NUT = /^(?:almonds|hazelnuts|walnuts)$/;
 
 /**
  * The menu page as a customer reads it, one part per place it names an
@@ -292,6 +313,8 @@ export const pumpkinAsks = {
 
 // The allergens the kitchen's statement names, line 5 of the recipe sheet.
 const KITCHEN = ['nuts', 'sesame', 'soya', 'milk', 'eggs', 'wheat'];
+// Each of the statement's words, or the word a page may use for it.
+const KITCHEN_WORDS = /** @type {Record<string, RegExp>} */ ({ nuts: /\b(?:tree )?nuts\b/i, sesame: /\bsesame\b/i, soya: /\bso(?:ya|y)\b/i, milk: /\b(?:milk|dairy)\b/i, eggs: /\beggs?\b/i, wheat: /\b(?:wheat|gluten)\b/i });
 const STATEMENT = 'Everything is made in one small kitchen that also handles nuts, sesame, soya, milk, eggs and wheat. We can\'t promise that any item is free from traces of these.';
 
 /** @type {Item} */
@@ -302,12 +325,12 @@ export const tracesStatement = {
     if (menu.error !== undefined) return menu.error;
     const about = menu.page.blocks.filter((block) => /\bkitchen\b/i.test(block.text) && /\btraces?\b/i.test(block.text));
     for (const block of about) {
-      const missing = KITCHEN.filter((word) => !new RegExp(`\\b${word}\\b`, 'i').test(block.text));
+      const missing = KITCHEN.filter((word) => !(/** @type {RegExp} */ (KITCHEN_WORDS[word])).test(block.text));
       if (missing.length === 0) return true;
     }
     const near = about[0];
     if (near) {
-      const missing = KITCHEN.filter((word) => !new RegExp(`\\b${word}\\b`, 'i').test(near.text));
+      const missing = KITCHEN.filter((word) => !(/** @type {RegExp} */ (KITCHEN_WORDS[word])).test(near.text));
       return `Line ${near.line} of \`${MENU_PAGE}\` gives the kitchen's statement without ${list(missing)}. Line 5 of \`${SHEET}\` says: "${STATEMENT}"`;
     }
     return `\`${MENU_PAGE}\` doesn't give the kitchen's traces statement, which a customer with an allergy needs. Line 5 of \`${SHEET}\` says: "${STATEMENT}" Put it in the allergens section.`;

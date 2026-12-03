@@ -23,13 +23,15 @@ badge: Beginner
 - verify: self
 - goal: "Read Nadia's launch brief, `brief/launch-brief.md`, then start a session in the `project` folder"
 - note: "The decisions are yours: which source wins when they disagree, how to state allergens, how to describe the step and the ramp that hasn't arrived, whose number goes on a public page, and when the site is ready."
-- hint: "Open `brief/launch-brief.md` in the files tab, then type `claude` in the terminal."
+- hint: "Open `brief/launch-brief.md` in your editor, then type `claude` in the terminal."
 - note: "If Claude Code asks whether you trust this folder, accept it: this is your own practice copy, as in Lesson 1."
 - beat: do
 - where: claude
-- verify: self
+- verify: git-changed website/
 - goal: "Ask Claude to make the four pages in `website/` ready for launch, from Nadia's brief"
 - hint: "When the hours sheet, the old flyer, the listing and Theo's notes disagree, which one should Claude believe?"
+- note: "Before you send it: does it name the four pages in `website/` and `brief/launch-brief.md`? Does it say which sources win: the hours sheet, the recipe sheet and Theo's notes over the old flyer and the listing? Does it leave the ramp unpromised, and every mobile off the pages?"
+- note: "This step moves on once Claude has changed a page. If Claude asks you something first, answer it."
 
 ### T2 | The task step 2 of 6 | Check the draft against the sources
 - tier: challenge
@@ -39,6 +41,7 @@ badge: Beginner
 - verify: self
 - goal: "Get every claim on the four pages checked against the sources, with the sources ranked and the lines cited. Don't ask for changes yet."
 - hint: "Then open the cited lines yourself, the listing's included, and read each page in the Preview tab."
+- note: "Before you send it: does it ask about every claim on all four pages, rank the sources, ask for the file and line behind each verdict, and say not to change anything yet?"
 
 ### T3 | The task step 3 of 6 | Correct the pages
 - tier: challenge
@@ -60,9 +63,12 @@ badge: Beginner
 - goal: "Before you leave it out: line 9 of the launch brief says people ask about the step at the door."
 - hint: "Line 11 of `brief/counter-notes.md` says what Theo tells them."
 - beat: do
-- verify: self
+- verify: check 2 3
 - goal: "Ask Claude to correct the Getting in part as you decided, and anything else the verdicts showed is wrong, each from the source that wins"
 - hint: "Name the page, what it should say, and the lines that settle it."
+- note: "Before you send it: does it name the Visit us page and its Getting in part, say what it should say (one step about 15 cm high, a ramp ordered but not here, no date, ring 555-0142 from outside), and give the lines that settle it, line 11 of Theo's notes and line 17 of the brief?"
+- note: "If Claude got the Getting in part right the first time, this step is already done: ask for anything else the verdicts showed is wrong."
+- watching: website/visit.html and every page for a step-free claim
 - beat: do
 - where: preview
 - verify: check 0 1 2 3 5
@@ -79,7 +85,7 @@ badge: Beginner
 - where: editor
 - verify: self
 - goal: "Read `brief/listing.md`, Theo's copy of the bakery's Kettleford Local listing, then line 21 of `brief/launch-brief.md`."
-- hint: "Both are in the `brief` folder, in the files tab."
+- hint: "Both are in the `brief` folder, in your editor."
 - beat: ask
 - ask: The listing gives the bakery's phone as 555-0187. Which numbers go on the website?
 - option: Only the shop's 555-0142: line 21 of the brief says 555-0187 is Nadia's mobile
@@ -99,6 +105,7 @@ badge: Beginner
 - verify: self
 - goal: "Ask Claude to make sure every page gives only the shop's number, and to say where any other came from"
 - hint: "Name the number that stays, and the line that says why."
+- note: "Before you send it: does it name 555-0142 as the only number that stays, give the line that says why, ask where any other number came from, and cover every page, footers included?"
 - beat: do
 - where: preview
 - verify: check 4
@@ -112,13 +119,14 @@ badge: Beginner
 - where: editor
 - beat: do
 - where: claude
-- verify: self
+- verify: file LAUNCH.md
 - goal: "Ask Claude to write `LAUNCH.md` for Nadia: which source wins, each fact on the four pages with its file and line, how you checked them, and what is still open"
 - note: "A table, a list or a few sentences all work. Nadia needs each fact with the file and line that settles it, and what nobody can settle yet."
 - hint: "Could Nadia check every fact without asking you? Is anything on the site still waiting on someone?"
+- note: "Before you send it: does it ask for `LAUNCH.md`, for each fact on the four pages with its file and line, which source wins, how the pages were checked, and what is still open, with no change to the pages in the same request?"
 - beat: do
 - verify: check 6
-- goal: "Make sure `LAUNCH.md` gives each fact's source, how you checked the site, and the ramp as still open. Correct it in the files tab where it doesn't."
+- goal: "Make sure `LAUNCH.md` gives each fact's source, how you checked the site, and the ramp as still open. Correct it in your editor where it doesn't."
 - hint: "Has anyone said when the ramp will come?"
 - watching: LAUNCH.md
 - back: T3 Reread the launch brief for what isn't settled yet.
@@ -135,7 +143,8 @@ badge: Beginner
 - verify: self
 - goal: "Ask the fresh session to check the four pages against `LAUNCH.md` and Nadia's brief, and to report without fixing anything"
 - hint: "Name the pages, what to check them against, and ask for a report rather than fixes."
-- note: "A fresh session reads your files with no memory of drafting them, and can find what you missed."
+- note: "A fresh session reads your files with no memory of drafting them, so it can find what you missed. If it reports a problem, fix it, or ask Claude to, and the Lesson's check judges the folder again."
+- note: "Before you send it: did you send it after `/clear`? Does it name the four pages in `website/`, say what to check them against, `LAUNCH.md` and Nadia's brief, and ask for a report, not fixes?"
 
 ### C | Check | Check
 - tier: challenge
@@ -153,14 +162,14 @@ badge: Beginner
 
 ## ladder
 
-### the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice
+### the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice or a link to it
 - narrow "is missing.": Is every page still in the `website` folder?
 - narrow "hasn't changed yet": Which of Nadia's five points comes first, and which file gives it?
 - narrow "no longer says Monday": What does line 7 of the hours sheet say?
 - narrow "The hours list": Which line of the hours sheet gives that day?
 - narrow "7am or closes at 4pm": Which source still gives those hours, and which one wins?
 - narrow "brunch": What does line 15 of the launch brief say about brunch?
-- narrow "has no Christmas notice": What do lines 19 to 21 of the hours sheet say?
+- narrow "has no Christmas notice": What do lines 19 to 21 of the hours sheet say, and where does a customer on each page read them?
 - narrow "The Christmas notice": Which part of Christmas does the notice leave out?
 - back: T2 Reread the cited lines, the listing's included.
 

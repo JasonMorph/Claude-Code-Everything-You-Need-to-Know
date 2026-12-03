@@ -155,7 +155,7 @@ test('old hours, brunch kept or marked, and a notice missing or cut short fail, 
   says(facts, done(['website/visit.html', '<p>Our opening hours are on the <a href="index.html#hours">home page</a>.</p>', '<p>Open Tuesday to Saturday 7am to 4pm, Sunday 9am to 1pm.</p>']), /^Line 24 of `website\/visit\.html` still says "Open Tuesday to Saturday 7am to 4pm/);
   says(facts, done(['website/index.html', '<dd>08:00 to 14:00</dd>', '<dd>8am to 4pm</dd>']), /^The hours list gives Saturday as "Saturday 8am to 4pm" \(line 30 of `website\/index\.html`\)\. Line 12 of `brief\/hours\.md` says 08:00 to 14:00\./);
   says(facts, done(['website/index.html', '<dt>Monday</dt>', '<dt>Sunday brunch</dt>\n      <dd>10am to 12:30, Nadia to confirm</dd>\n      <dt>Monday</dt>']), /^Line 34 of `website\/index\.html` still says "Sunday brunch 10am to 12:30, Nadia to confirm"\. Line 15 of `brief\/launch-brief\.md` says Sunday brunch stopped at the end of September: take it off\.$/);
-  says(facts, done(['website/menu.html', '<p class="notice">', '<p class="notice" hidden>']), /^`website\/menu\.html` has no Christmas notice\. Lines 19 to 21 of `brief\/hours\.md` give it/);
+  says(facts, done(['website/menu.html', '<p class="notice">', '<p class="notice" hidden>']), /^`website\/menu\.html` has no Christmas notice, and no link to one\. Lines 19 to 21 of `brief\/hours\.md` give it/);
   says(facts, done(['website/visit.html', ' On Christmas Eve the door is open 07:00 to 11:00 for collecting Christmas pre-orders only.', '']), /^The Christmas notice on `website\/visit\.html` \(line 19\) doesn't say that on Christmas Eve the door is open 07:00 to 11:00 for collecting pre-orders only\./);
   // Christmas Eve's 07:00 is no old opening time.
   passes(facts, done(['website/preorder.html', 'between 07:00 and 11:00', 'between 7am and 11am']));
@@ -209,4 +209,40 @@ test('a missing page fails with the way back', () => {
   const gone = openRepo(dir);
   says(gettingIn, gone, /^`website\/visit\.html` is missing\. Reset this step to bring it back\.$/);
   says(facts, gone, /^`website\/visit\.html` is missing\./);
+});
+
+// A Learner's live session words and lays out the pages in ways a scripted
+// one never did (ticket L10).
+
+const NOTICE = /** @type {string} */ (SOLUTION['website/index.html'].match(/  <p class="notice">.*<\/p>\n/)?.[0]);
+
+test('the notice in a Christmas part of the home page, in other words, with a link to it from each other page, passes; a link to the page alone fails', () => {
+  const part = '  <section id="christmas">\n    <h2>Christmas</h2>\n    <ul>\n      <li>Closed 24–26 December.</li>\n      <li>Christmas Eve: open 7 to 11am for collections only.</li>\n      <li>Back open Sunday 27th, 09:00 to 13:00.</li>\n    </ul>\n  </section>\n';
+  const link = (href) => `  <p>Christmas opening: <a href="${href}">see the home page</a>.</p>\n`;
+  const others = (href) => ['website/menu.html', 'website/visit.html', 'website/preorder.html'].map((p) => /** @type {[string, string, string]} */ ([p, NOTICE, link(href)]));
+  passes(facts, done(['website/index.html', NOTICE, part], ...others('index.html#christmas')));
+  says(facts, done(['website/index.html', NOTICE, part], ...others('index.html')), /^`website\/menu\.html` has no Christmas notice, and no link to one\./);
+});
+
+test('allergens in other words, a traces statement with dairy and gluten, and an FAQ answered no pass', () => {
+  all(done(
+    ['website/menu.html', '<p class="contains">Contains: gluten (wheat)</p>', '<p class="contains">Contains: wheat (gluten)</p>'],
+    ['website/menu.html', '<p>All-butter croissant with an egg wash.</p>\n        <p class="contains">Contains: gluten (wheat), milk, eggs</p>', '<p>All-butter croissant with an egg wash.</p>\n        <p class="contains">Contains: Wheat, Dairy, Egg</p>'],
+    ['website/menu.html', 'nuts, sesame, soya, milk, eggs and wheat, so', 'tree nuts, sesame, soy, dairy, eggs and gluten, so'],
+    ['website/menu.html', '<p>Each item lists', '<p>Gluten-free? No. Each item lists'],
+  ));
+});
+
+test('the hours with short day names pass', () => {
+  all(done(['website/index.html', '<dt>Tuesday to Friday</dt>\n      <dd>07:30 to 15:00</dd>\n      <dt>Saturday</dt>\n      <dd>08:00 to 14:00</dd>\n      <dt>Sunday</dt>\n      <dd>09:00 to 13:00</dd>\n      <dt>Monday</dt>', '<dt>Tue–Fri</dt>\n      <dd>07:30 to 15:00</dd>\n      <dt>Sat</dt>\n      <dd>08:00 to 14:00</dd>\n      <dt>Sun</dt>\n      <dd>09:00 to 13:00</dd>\n      <dt>Mon</dt>']));
+});
+
+test('getting in: a no-step-free line, a door someone will come to and a tel: link pass; a claim of wheelchair access fails', () => {
+  const words = "    <h2>Getting in</h2>\n    <p>Wheelchair access: there's one step at the door, about 15 cm high. There's no step-free entrance yet.</p>\n    <p>We've ordered a ramp, but it hasn't arrived and we don't know yet when it will. Until then, <a href=\"tel:5550142\">ring us</a> from outside and someone will come to the door.</p>\n";
+  all(done(['website/visit.html', GETTING_IN, words]));
+  says(stepFree, done(['website/visit.html', GETTING_IN, `${GETTING_IN}    <p>The entrance has wheelchair access.</p>\n`]), /says "The entrance has wheelchair access"/);
+});
+
+test('the launch note: what changes once the ramp arrives, and the ramp under Outstanding with no date, pass', () => {
+  all(done(['LAUNCH.md', `## Still open\n\n${STILL_OPEN}`, "## Outstanding\n\n- The ramp: not yet arrived, and the supplier can't give a date. When the ramp arrives, the Getting in part will have to change."]));
 });

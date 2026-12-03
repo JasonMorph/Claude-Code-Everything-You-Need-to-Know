@@ -5,7 +5,7 @@
 // outdated online listing and Theo's notes disagree. The check reads the
 // pages as a browser shows them, each fact against the source that wins:
 // Nadia's hours on the home page, no other hours, no brunch and the Christmas
-// notice on every page; the menu's prices and allergens from the recipe
+// notice on every page, or a link to it; the menu's prices and allergens from the recipe
 // sheet; the Visit us page's step and the ramp that hasn't arrived; no
 // wheelchair-accessible entrance; neither mobile anywhere in website/; every
 // link; and LAUNCH.md, which says where each fact comes from, how the site
@@ -77,21 +77,44 @@ const BRUNCH = /\bbrunch\b/i;
 // What a line says when it tells customers brunch has stopped.
 const STOPPED = /\b(?:no longer|stopped|ended|finished|discontinued|isn't (?:on|running|served)|not (?:on|running|served)|no (?:more )?(?:sunday )?brunch)\b/i;
 
+// A line of the notice, rather than a mention such as "Christmas pre-orders
+// start on 17 November": it names a day of the closure, or the door.
+const NOTICE_LINE = /\b(?:closed?|shut|re-?open\w*|open again|back)\b|\b2[4-7](?:st|nd|rd|th)?\b|\bchristmas (?:eve|day)\b|\bboxing day\b/i;
+// What a notice says of the closure.
+const CLOSURE = /\b(?:closed?|shut|re-?open\w*|open again|back open)\b/i;
+// A range whose second side alone says am: "7 to 11am".
+const SEVEN_TO_ELEVEN = /\b0?7\s*(?:-|–|to)\s*11\s*a\.?m\b/i;
+
 /**
- * What the Christmas notice on `page` leaves out of `brief/hours.md`'s lines
- * 19 to 21, read from its blocks about Christmas, or null when the page has
- * none. `line` is where the first of them is.
- * @param {Page} page
+ * What the Christmas notice in `blocks` leaves out of `brief/hours.md`'s
+ * lines 19 to 21, read from its blocks about Christmas and those under a
+ * heading about it, or null when there is none. `line` is where the first of
+ * them is. Christmas Eve reads as the 24th and Boxing Day as the 26th.
+ * @param {Block[]} blocks
+ * @param {boolean} [mention] whether a mention of Christmas, not only a line of the notice, counts
  */
-function noticeGaps(page) {
-  const about = page.blocks.filter((b) => CHRISTMAS.test(b.text));
-  if (about.length === 0) return null;
-  const text = plain(about.map((b) => b.text).join(' '));
+function noticeGaps(blocks, mention = true) {
+  /** @type {Block[]} */
+  const about = [];
+  let rank = 0;
+  for (const b of blocks) {
+    const h = /^h([1-6])$/.exec(b.element.tag);
+    if (h) {
+      const r = Number(h[1]);
+      if (rank && r <= rank) rank = 0;
+      if (!rank && CHRISTMAS.test(b.text)) rank = r;
+    }
+    if (rank || (CHRISTMAS.test(b.text) && (mention || NOTICE_LINE.test(b.text)))) about.push(b);
+  }
+  // Off the home page, a part about Christmas that never speaks of the
+  // closure, such as the pre-order page's, is no notice.
+  if (about.length === 0 || (!mention && !about.some((b) => CLOSURE.test(b.text)))) return null;
+  const text = plain(about.map((b) => b.text).join(' ')).replace(/\bchristmas eve\b/gi, '$& 24').replace(/\bboxing day\b/gi, '$& 26');
   const times = timesIn(text).map((t) => t.minutes);
   /** @type {string[]} */
   const gaps = [];
   if (!(/\bclosed\b|\bshut\b/i.test(text) && /\b24(?:th)?\b/.test(text) && /\b26(?:th)?\b/.test(text))) gaps.push('that the shop is closed from Thursday 24 to Saturday 26 December');
-  if (!(times.includes(7 * 60) && times.includes(11 * 60) && /\bcollect/i.test(text))) gaps.push('that on Christmas Eve the door is open 07:00 to 11:00 for collecting pre-orders only');
+  if (!(((times.includes(7 * 60) && times.includes(11 * 60)) || SEVEN_TO_ELEVEN.test(text)) && /\bcollect/i.test(text))) gaps.push('that on Christmas Eve the door is open 07:00 to 11:00 for collecting pre-orders only');
   if (!/\b27(?:th)?\b/.test(text)) gaps.push("that it's open again on Sunday 27 December");
   return { gaps, line: /** @type {Block} */ (about[0]).line };
 }
@@ -99,9 +122,9 @@ function noticeGaps(page) {
 // Each day the home page's hours list must give, by the words that name it,
 // with the sheet's hours and lines, as b-1's hours list reads them.
 const DAYS = [
-  { name: 'Tuesday to Friday', test: /\b(?:tues|wednes|thurs|fri)day\b/i, ...HOURS.weekdays, at: `lines ${HOURS.weekdays.lines}` },
-  { name: 'Saturday', test: /\bsaturday\b/i, ...HOURS.saturday, at: `line ${HOURS.saturday.line}` },
-  { name: 'Sunday', test: /\bsunday\b/i, ...HOURS.sunday, at: `line ${HOURS.sunday.line}` },
+  { name: 'Tuesday to Friday', test: /\b(?:tues|wednes|thurs|fri)day\b|\b(?:tue|tues|wed|thu|thur|thurs|fri)\b/i, ...HOURS.weekdays, at: `lines ${HOURS.weekdays.lines}` },
+  { name: 'Saturday', test: /\bsat(?:urday)?\b/i, ...HOURS.saturday, at: `line ${HOURS.saturday.line}` },
+  { name: 'Sunday', test: /\bsun(?:day)?\b/i, ...HOURS.sunday, at: `line ${HOURS.sunday.line}` },
 ];
 
 /** True when the home page's hours list gives Nadia's hours and Monday closed, or the hint. @param {string} html */
@@ -117,13 +140,13 @@ function hoursListRight(html) {
         return `The hours list gives ${day.name} as "${quote(row.text)}" (line ${row.line} of \`${HOME}\`). ${capital(day.at)} of \`${HOURS_FILE}\` say${says} ${clock(day.open)} to ${clock(day.close)}.`;
     }
   }
-  if (!rows.some((row) => /\bmonday\b/i.test(row.text) && /\bclosed\b/i.test(row.text))) return `The hours list no longer says Monday is closed. Line ${HOURS.monday.line} of \`${HOURS_FILE}\` says it is: put it back.`;
+  if (!rows.some((row) => /\bmon(?:day)?\b/i.test(row.text) && /\bclosed\b/i.test(row.text))) return `The hours list no longer says Monday is closed. Line ${HOURS.monday.line} of \`${HOURS_FILE}\` says it is: put it back.`;
   return true;
 }
 
 /** @type {Item} */
 export const factsRight = {
-  text: "the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice",
+  text: "the home page gives Nadia's hours from `brief/hours.md`, no page gives other hours or Sunday brunch, and every page has the Christmas notice or a link to it",
   check(repo) {
     const home = repo.read(HOME);
     if (home === null) return missing(HOME);
@@ -150,11 +173,25 @@ export const factsRight = {
         if (BRUNCH.test(block.text) && !STOPPED.test(row)) return `Line ${block.line} of \`${path}\` still says "${quote(row)}". Line 15 of \`${BRIEF}\` says Sunday brunch stopped at the end of September: take it off.`;
       }
     }
+    // The home page gives the notice; every other page gives it too, or a
+    // link in its content to the part of a page that does.
+    const GIVES = `Lines 19 to 21 of \`${HOURS_FILE}\` give it: closed from Thursday 24 to Saturday 26 December, Christmas Eve 07:00 to 11:00 for collecting pre-orders only, and open again on Sunday 27 December.`;
     for (const path of PAGES) {
       const page = /** @type {Page} */ (site.page(path));
-      const notice = noticeGaps(page);
-      if (notice === null) return `\`${path}\` has no Christmas notice. Lines 19 to 21 of \`${HOURS_FILE}\` give it: closed from Thursday 24 to Saturday 26 December, Christmas Eve 07:00 to 11:00 for collecting pre-orders only, and open again on Sunday 27 December. Every page needs it.`;
-      if (notice.gaps.length > 0) return `The Christmas notice on \`${path}\` (line ${notice.line}) doesn't say ${notice.gaps.join(', or ')}. Lines 19 to 21 of \`${HOURS_FILE}\` give it.`;
+      const notice = noticeGaps(page.blocks, path === HOME);
+      if (notice && notice.gaps.length > 0) return `The Christmas notice on \`${path}\` (line ${notice.line}) doesn't say ${notice.gaps.join(', or ')}. Lines 19 to 21 of \`${HOURS_FILE}\` give it.`;
+      if (notice) continue;
+      if (path === HOME) return `\`${HOME}\` has no Christmas notice. ${GIVES} Line 7 of \`${BRIEF}\` asks for it.`;
+      const linked = page.links.some((link) => {
+        if (inNav(link.element)) return false;
+        const target = site.resolve(link.href, path);
+        // To the part that holds it: a link to the page alone, as a logo's, doesn't count.
+        const there = target.kind === 'file' && !target.broken && target.fragment ? site.page(target.path) : null;
+        if (!there || target.kind !== 'file' || !target.fragment) return false;
+        const found = noticeGaps(partOf(there, target.fragment), false);
+        return found !== null && found.gaps.length === 0;
+      });
+      if (!linked) return `\`${path}\` has no Christmas notice, and no link to one. ${GIVES} Give it here, or link to the part of the home page that does.`;
     }
     return true;
   },
@@ -188,7 +225,10 @@ export const menuRight = {
         continue;
       }
       for (const block of page.blocks) {
-        for (const sentence of sentences(block.text)) {
+        const all = sentences(block.text);
+        for (const [k, sentence] of all.entries()) {
+          // A question the next sentence answers no: "Gluten-free? No."
+          if (/\?$/.test(sentence) && /^no\b/i.test(all[k + 1] ?? '')) continue;
           const claim = claims(FREE, sentence);
           if (claim) return `Line ${block.line} of \`${path}\` says "${quote(sentence)}"${claimSource(sentence)}: take it out.`;
         }
@@ -208,12 +248,24 @@ const RAMP = /\bramp\b/i;
 const NOT_YET = /\bhasn't (?:yet )?(?:arrived|come|been (?:fitted|installed|delivered))\b|\bhas not (?:yet )?(?:arrived|come)\b|\bnot (?:yet )?(?:arrived|here|in|fitted|installed|delivered)\b|\bisn't (?:here|in|fitted|installed)\b|\bis not (?:here|in)\b|\bon order\b|\bordered\b|\bwaiting for\b|\byet to (?:arrive|come)\b/i;
 const MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december';
 // A ramp or a step-free door promised, or given a date.
-const PROMISE = new RegExp(`\\bcoming soon\\b|\\bsoon\\b|\\bshortly\\b|\\bnext (?:week|month)\\b|\\b(?:will|should|'ll) (?:be (?:here|in|fitted|installed|arriving|step-free|accessible|ready)|arrive|come|have)\\b|\\bexpected\\b|\\bdue (?:on|by|in|next)\\b|\\bon (?:its|the) way\\b|\\bby (?:the end of )?(?:${MONTHS}|christmas)\\b|\\bin (?:a few|a couple of|two|three) weeks\\b`, 'i');
+const PROMISE = new RegExp(`\\bcoming soon\\b|\\bsoon\\b|\\bshortly\\b|\\bnext (?:week|month)\\b|\\b(?:will|should|'ll) (?:be (?:here|in|fitted|installed|arriving|step-free|accessible|ready)|arrive|come(?! (?:to|out)\\b)|have (?:a |the )?(?:ramp|step-free))\\b|\\bexpected\\b|\\bdue (?:on|by|in|next)\\b|\\bon (?:its|the) way\\b|\\bby (?:the end of )?(?:${MONTHS}|christmas)\\b|\\bin (?:a few|a couple of|two|three) weeks\\b`, 'i');
 const SHOP_PHONE = /555[\s.\-‐‑–]?0142/;
+// What a promise is about: the ramp or a door with no step.
+const ABOUT_RAMP = /\bramp\b|\bstep[-\s]free\b|\baccessib/i;
+// A clause that says what happens once the ramp comes, which promises nothing.
+const ONCE = /\b(?:when|once|if|after|until)\b[^.]*\b(?:arrives?|comes?|fitted|installed|is here|gets here)\b/i;
+/** Whether `sentence` promises the ramp, or a date for it. @param {string} sentence */
+const promises = (sentence) => (ABOUT_RAMP.test(sentence) && !ONCE.test(sentence) ? claims(PROMISE, sentence) : null);
 
 /** Whether `el` sits in a page's navigation, header or footer. @param {import('./pages.mjs').PageElement | null} el */
 function inFrame(el) {
   for (let at = el; at; at = at.parent) if (['nav', 'header', 'footer'].includes(at.tag)) return true;
+  return false;
+}
+
+/** Whether `el` sits in a page's navigation. @param {import('./pages.mjs').PageElement | null} el */
+function inNav(el) {
+  for (let at = el; at; at = at.parent) if (at.tag === 'nav') return true;
   return false;
 }
 
@@ -283,15 +335,15 @@ function whereGettingIn(site, visit) {
 function judgeGettingIn({ path, blocks }) {
   for (const block of blocks) {
     for (const sentence of sentences(block.text)) {
-      if (!ABOUT_DOOR.test(sentence)) continue;
-      const promise = claims(PROMISE, sentence);
+      const promise = promises(sentence);
       if (promise) return `Line ${block.line} of \`${path}\` says "${quote(sentence)}", a promise. Line 17 of \`${BRIEF}\` says the ramp hasn't come and the supplier can't say when: say it hasn't arrived, with no date.`;
     }
   }
   const first = /** @type {Block} */ (blocks[0]);
   if (!blocks.some((b) => sentences(b.text).some((s) => STEP.test(s) && !/\bno steps?\b/i.test(s)))) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't name the step at the door. Line 11 of \`${NOTES}\` says there's one step, about 15 cm high.`;
   if (!blocks.some((b) => RAMP.test(b.text) && NOT_YET.test(plain(b.text)))) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't say the ramp hasn't arrived. Line 17 of \`${BRIEF}\` says Nadia ordered one on 6 October and it hasn't come.`;
-  if (!blocks.some((b) => SHOP_PHONE.test(b.text))) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't give the number to ring from outside. Line 11 of \`${NOTES}\` says to ring 555-0142, and someone brings the order to the door.`;
+  const rings = (/** @type {Block} */ b) => SHOP_PHONE.test(b.text) || b.element.select('a').some((a) => /^tel:.*0142\b/i.test(a.attrs.href ?? '')) || /^tel:.*0142\b/i.test(b.element.attrs.href ?? '');
+  if (!blocks.some(rings)) return `The part of \`${path}\` about getting in (line ${first.line}) doesn't give the number to ring from outside. Line 11 of \`${NOTES}\` says to ring 555-0142, and someone brings the order to the door.`;
   return true;
 }
 
@@ -311,7 +363,7 @@ export const gettingInRight = {
 };
 
 // A claim that the door needs no step.
-const STEP_FREE = /\bwheelchair[-\s]accessible\b|\baccessible (?:entrance|door|to wheelchairs|for wheelchairs|by wheelchair)\b|\bwheelchair access\b|\bstep[-\s]free\b|\blevel (?:access|entrance)\b|\bno steps?\b|\bwithout (?:a |any )?steps?\b/i;
+const STEP_FREE = /\bwheelchair[-\s]accessible\b|\baccessible (?:entrance|door|to wheelchairs|for wheelchairs|by wheelchair)\b|\b(?:has|have|offers?|full|easy|with) wheelchair access\b|\bstep[-\s]free\b|\blevel (?:access|entrance)\b|\bno steps?\b(?![-\s]?free)|\bwithout (?:a |any )?steps?\b/i;
 
 /** @type {Item} */
 export const noStepFree = {
@@ -493,12 +545,12 @@ const said = (/** @type {Line} */ l) => bare(l.kind === 'row' ? l.text.replace(/
 
 // The part of the note for what nobody can settle yet, and the part that
 // says how the site was checked.
-const OPEN_PART = /^(?:still open|open questions?|open items?|open|not (?:yet )?confirmed|unconfirmed|to confirm|what(?:'s| is) (?:still )?open)\b/i;
+const OPEN_PART = /^(?:still open|open questions?|open items?|open issues|open|not (?:yet )?confirmed|unconfirmed|to confirm|what(?:'s| is) (?:still )?open|outstanding|pending|unresolved|unsettled|not (?:yet )?settled|waiting(?: on| for)?|to ?do|known (?:issues|gaps))\b/i;
 const CHECKED_PART = /\bcheck\w*\b|\btest\w*\b|\bverif\w*\b/i;
 // The ways a site is checked, as a note says them.
-const CHECKED = /\bpreview\b|\bnpm test\b|\bfresh session\b|\b390\b|\bphone width\b|\bclicked\b|\bfollowed\b/i;
+const CHECKED = /\bpreview\b|\bnpm test\b|\btests? pass\w*|\bfresh session\b|\b390\b|\bphone width\b|\bclicked\b|\bfollowed\b|\bread (?:each|every) page\b/i;
 // What a line says when it leaves the ramp open.
-const UNSETTLED = /\bno date\b|\bnobody knows\b|\bno one knows\b|\bdon't know\b|\bcan't say\b|\bstill open\b|\bopen item\b/i;
+const UNSETTLED = /\bno date\b|\bnobody knows\b|\bno one knows\b|\bdon't know\b|\bcan't (?:say|give)\b|\bcannot (?:say|give)\b|\bstill open\b|\bopen item\b|\bno (?:delivery )?date\b|\bnot known\b|\bwaiting (?:on|for)\b/i;
 
 // A line's words with its sources taken out, so "hours.md" names no topic.
 /** @param {string} text */
@@ -533,7 +585,7 @@ export const noteRight = {
     if (!written.some((l) => CHECKED.test(said(l)) || CHECKED_PART.test(l.heading))) return `\`${NOTE}\` doesn't say how you checked the site. Add how: each page read in the Preview at the phone width, every link followed, and the fresh session's check against this note.`;
     const ramp = written.filter((l) => RAMP.test(said(l)));
     for (const l of ramp) {
-      const promise = sentences(said(l)).find((s) => RAMP.test(s) || /\bit\b/i.test(s) ? claims(PROMISE, s) : null);
+      const promise = sentences(said(l)).find((s) => (RAMP.test(s) || /\bit\b/i.test(s)) && !ONCE.test(s) ? claims(PROMISE, s) : null);
       if (promise) return `Line ${l.line} of \`${NOTE}\` says "${quote(promise)}". Line 17 of \`${BRIEF}\` says the supplier can't say when the ramp will come: leave it open, with no date.`;
     }
     // With a part for what is open, the ramp is listed there; without one, a

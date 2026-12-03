@@ -60,7 +60,8 @@ export const OPEN = /\b(?:confirm(?:s|ing)?|check(?:s|ing)?|verify|tbc|tbd|to be
 
 // A heading, which ends the part of a page under the one before it.
 const HEADING = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
-const DAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b/i;
+// A day by its name, or by its short form where a range or the hours follow: "Tue–Fri 7:30am".
+const DAY = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)\b\.?(?=\s*(?:[-–—,:&]|to\b|and\b|\d|$))/i;
 
 /**
  * The opening hours a page states, one row per day it names: the text from
