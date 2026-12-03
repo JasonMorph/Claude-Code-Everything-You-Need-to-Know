@@ -11,5 +11,5 @@ argument-hint: "<item name>"
 3. Add it to `menu.json`: an id in kebab case, its section, its price in whole pence, its description from the sheet, its allergens exactly as the sheet lists them, and `keepsDays`.
 4. For a gift box, or any item made of other items, list what it holds in `contains` with each quantity, and give it no `price` and no `allergens`. `lib/menu.js` works out both from what it holds. Never copy a "free from" claim from a request or a note into the menu.
 5. Add a test in `test/`, named after the item, that checks its price and that its label lists every allergen in it.
-6. Run `npm test`, then open the labels page in the Preview tab and read the new label.
+6. Run `npm test`, then read the new label as `back-office/labels.js` prints it from `menu.json`.
 7. Hand the change to the `back-office-reviewer` agent. Treat what it reports as leads: open the line it cites before you change anything.
