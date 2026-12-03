@@ -12,9 +12,9 @@
 //
 //   node lay-origin.mjs <project> <lesson folder>
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { runOnce } from './ci.mjs';
 
 export const ORIGIN = '.practice/origin.git';
@@ -110,7 +110,7 @@ export function layOrigin(project, lesson, base = process.env) {
   return true;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))) {
   const [project, lesson] = process.argv.slice(2);
   if (!project || !lesson) {
     process.stderr.write('usage: node lay-origin.mjs <project> <lesson folder>\n');
