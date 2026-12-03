@@ -2,7 +2,7 @@
 // copy's project/ as a git repository of its own, a Lesson's folder kept
 // while another is on screen, Start again, and nothing ever deleted.
 import { afterAll, expect, test } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -229,7 +229,10 @@ test("every Fix-It Lesson lays clean, live-named, and ignoring .practice/ and no
     folders.show(id);
     const p = project(root);
     expect(git(p, "status", "--porcelain"), id).toBe("");
-    expect(git(p, "rev-list", "--count", "HEAD"), id).toBe("1");
+    expect(
+      git(p, "rev-list", "--count", "--author=Practice Learner", "HEAD"),
+      id,
+    ).toBe("1");
     const inert = walk(p).filter((path) =>
       Object.hasOwn(RESTORE, path.split("/").at(-1)),
     );
@@ -240,4 +243,48 @@ test("every Fix-It Lesson lays clean, live-named, and ignoring .practice/ and no
     );
   }
   expect(readdirSync(join(root, ".practice/lessons")).length).toBe(25);
+}, 60_000);
+
+test("a Lesson with an origin.json gets its practice origin: Sam's branches pushed and tracked, his runs as notes, a clean main", () => {
+  const root = temp("copy-");
+  lessonFolders(root, FIX_IT).show("a-5");
+  const p = project(root);
+  expect(git(p, "status", "--porcelain")).toBe("");
+  expect(git(p, "branch", "--show-current")).toBe("main");
+  expect(git(p, "remote", "get-url", "origin")).toBe(".practice/origin.git");
+  expect(git(p, "rev-parse", "main")).toBe(git(p, "rev-parse", "origin/main"));
+  expect(git(p, "rev-parse", "gift-boxes-online@{upstream}")).toBe(
+    git(p, "rev-parse", "origin/gift-boxes-online"),
+  );
+  expect(git(p, "log", "-1", "--format=%an|%s", "main")).toBe(
+    "Sam|Review each pull request with Claude",
+  );
+  const runs = git(p, "log", "--format=%N", "main..gift-boxes-online");
+  expect(runs).toMatch(/Run 1 · started by hand · failure/);
+  expect(runs).toMatch(/Run 2 · started by hand · success/);
+  // Nothing has judged Sam's last commit.
+  expect(git(p, "log", "-1", "--format=%N", "gift-boxes-online")).toBe("");
+  // A push runs the tests on the pushed commit and says how it ended.
+  git(p, "switch", "-q", "gift-boxes-online");
+  put(p, "notes/this-week.md", "A line.\n");
+  git(
+    p,
+    "-c",
+    "user.name=L",
+    "-c",
+    "user.email=l@x",
+    "commit",
+    "-qam",
+    "A line",
+  );
+  const pushed = spawnSync("git", ["-C", p, "push"], {
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" },
+  });
+  expect(pushed.status).toBe(0);
+  expect(pushed.stderr).toMatch(
+    /remote: Run 3 on [0-9a-f]{7} · push to gift-boxes-online · failure/,
+  );
+  git(p, "fetch", "-q");
+  expect(git(p, "log", "-1", "--format=%N")).toMatch(/^Run 3 /);
 }, 60_000);

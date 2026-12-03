@@ -6,8 +6,8 @@
 // git, installed packages, the app's own `.practice/` and every `.env` file
 // but `.env.example`; and it runs with only the variables a run needs, so
 // code Claude wrote never sees the Learner's shell environment or home.
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
 import { runCommand } from '../command.mjs';
@@ -37,6 +37,43 @@ export function copyForCheck(dir, { prefix = 'bakery-check-', leave = [] } = {})
       return !isEnvFile(basename(src));
     },
   });
+  return out;
+}
+
+/**
+ * Writes the files `commit` holds, in the repository at `dir`, to a new
+ * temporary folder and returns its path, or null when there is no such
+ * commit. Only git's own files are read: the repository, its index and its
+ * working files stay as they are. The copy leaves out what `copyForCheck`
+ * does; the caller removes it with `removeCopy`.
+ * @param {string} dir
+ * @param {string} commit
+ * @param {{ prefix?: string }} [options]
+ */
+export function copyOfCommit(dir, commit, { prefix = 'bakery-commit-' } = {}) {
+  const git = (/** @type {string[]} */ args, /** @type {Record<string, string>} */ env = {}) =>
+    execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_NO_LAZY_FETCH: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let sha;
+  try {
+    sha = git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]).trim();
+  } catch {
+    return null;
+  }
+  const out = mkdtempSync(join(tmpdir(), prefix));
+  const scratch = `${out}-index`;
+  try {
+    const index = { GIT_INDEX_FILE: scratch };
+    git(['read-tree', sha], index);
+    git(['--work-tree', out, 'checkout-index', '-a', '-f'], index);
+  } catch (error) {
+    removeCopy(out);
+    throw error;
+  } finally {
+    rmSync(scratch, { force: true });
+  }
+  for (const entry of readdirSync(out, { recursive: true, withFileTypes: true }))
+    if (entry.isFile() && isEnvFile(entry.name)) rmSync(join(entry.parentPath, entry.name), { force: true });
+  for (const name of LEFT_OUT) rmSync(join(out, name), { recursive: true, force: true });
   return out;
 }
 

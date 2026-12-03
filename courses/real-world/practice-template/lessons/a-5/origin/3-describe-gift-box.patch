@@ -1,7 +1,7 @@
-diff --git a/project/website/order.js b/project/website/order.js
+diff --git a/website/order.js b/website/order.js
 index 2dda2d5..e0d4aa6 100644
---- a/project/website/order.js
-+++ b/project/website/order.js
+--- a/website/order.js
++++ b/website/order.js
 @@ -14,13 +14,14 @@ export function onlineItems(menu) {
    return SECTIONS.flatMap((section) => menu.items.filter((item) => item.section === section));
  }

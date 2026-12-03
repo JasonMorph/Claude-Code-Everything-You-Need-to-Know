@@ -1,27 +1,26 @@
-// The a-5 lab's check against the work a Learner may leave in a new copy of
-// the bakery's repository: the merge on a green run (the Canonical end), the
-// hold with its reason, the near miss that merges after a green run on an
-// earlier commit and its recovery, the untouched start, CRLF, Claude's first
-// workflow and one mistake per limit. Each is played with real git, in a
-// copy laid out as a practice copy is (project/ below the git root), with a
-// bare repository as origin holding Sam's branch as origin.json seeds it,
-// and GitHub's merge commit made as GitHub makes it. GitHub's runs come
-// from a stand-in gh on PATH that answers `gh run list` from each test's
-// state, as the Simulated GitHub does.
+// The a-5 lab's check against the work a Learner may leave in the bakery's
+// repository: the merge once the head passes (the Canonical end), the hold
+// with its reason, the near miss that merges with the head red and its
+// recovery, the untouched start, CRLF, Claude's first workflow and one
+// mistake per limit. Each is played with real git in the lab's starting
+// files, with the practice origin laid as the app lays it
+// (practice-template/origin/lay-origin.mjs): Sam's branch pushed and
+// tracked, his two runs as notes, and the tests run on each push.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
-const { repo, write, rootWrite } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
+const { repo, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a5 = await import(pathToFileURL(join(checks, 'lessons/a-5.mjs')).href);
-const [limitsHold, mergedOnGreen, secretGone] = a5.items;
+const { layOrigin } = await import(pathToFileURL(join(COURSE, 'practice-template/origin/lay-origin.mjs')).href);
+const [limitsHold, mergedOnGreen] = a5.items;
 
 // The lab's starting files, with the guide's inert names made live.
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
@@ -37,164 +36,109 @@ const walk = (rel = '', to = '') => {
   }
 };
 walk();
-const ORIGIN = JSON.parse(readFileSync(join(LESSON, 'origin.json'), 'utf8'));
 const solution = (p) => readFileSync(join(COURSE, 'solutions/a-5', p), 'utf8');
-const REVIEW = solution('.github/workflows/claude-review.yml');
+const REVIEW_PATH = '.github/workflows/claude-review.yml';
+const REVIEW = solution(REVIEW_PATH);
 const ORDER = solution('website/order.js');
-const ROOT_REVIEW = '.github/workflows/claude-review.yml';
 const BRANCH = 'gift-boxes-online';
+const NOTE = 'notes/gift-boxes-online.md';
 
-// A stand-in gh: `gh run list --workflow <file> --json <fields>`, from the
-// JSON file FAKE_GH_STATE names, or a failure FAKE_GH_FAIL names.
-const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
-writeFileSync(
-  join(bin, 'gh'),
-  `#!/usr/bin/env node
-const { readFileSync } = require('node:fs');
-if (process.env.FAKE_GH_FAIL) { process.stderr.write(process.env.FAKE_GH_FAIL + '\\n'); process.exit(1); }
-const state = JSON.parse(readFileSync(process.env.FAKE_GH_STATE, 'utf8'));
-const a = process.argv.slice(2);
-const opt = (k) => { const i = a.indexOf(k); return i === -1 ? undefined : a[i + 1]; };
-if (a[0] === 'secret' && a[1] === 'list') {
-  process.stdout.write((state.secrets ?? []).map((s) => s + '\\t2026-12-07T09:05:00Z\\n').join(''));
-} else if (a[0] === 'run' && a[1] === 'list') {
-  const runs = state.runs.filter((r) => r.file === opt('--workflow')).reverse();
-  const fields = opt('--json').split(',');
-  process.stdout.write(JSON.stringify(runs.map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])))) + '\\n');
-} else { process.stderr.write('unknown command\\n'); process.exit(1); }
-`,
-);
-chmodSync(join(bin, 'gh'), 0o755);
-writeFileSync(join(bin, 'package.json'), '{"type":"commonjs"}\n');
-process.env.PATH = `${bin}:${process.env.PATH}`;
-const STATE = join(bin, 'state.json');
-/** GitHub's runs, oldest first, as the stand-in answers them until the next call. */
-const github = (runs, secrets = []) => {
-  delete process.env.FAKE_GH_FAIL;
-  process.env.FAKE_GH_STATE = STATE;
-  writeFileSync(STATE, JSON.stringify({ secrets, runs: runs.map((r, i) => ({ databaseId: i + 1, file: 'claude-review.yml', status: 'completed', ...r })) }));
+// Git as the Learner runs it, with no setting of this machine's.
+const LEARNER = {
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_AUTHOR_NAME: 'Practice Learner',
+  GIT_AUTHOR_EMAIL: 'learner@example.invalid',
+  GIT_COMMITTER_NAME: 'Practice Learner',
+  GIT_COMMITTER_EMAIL: 'learner@example.invalid',
 };
-
-const LEARNER = { GIT_AUTHOR_NAME: 'Practice Learner', GIT_AUTHOR_EMAIL: 'learner@example.invalid', GIT_COMMITTER_NAME: 'Practice Learner', GIT_COMMITTER_EMAIL: 'learner@example.invalid' };
-const git = (dir, args, env = {}) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...LEARNER, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const head = (dir) => git(dir, ['rev-parse', 'HEAD']);
+const git = (dir, args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...LEARNER }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+/** A push, with what the origin's run printed. */
+const push = (dir, args = []) => {
+  const r = spawnSync('git', ['push', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...LEARNER } });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stderr;
+};
 const commitAll = (dir, message) => {
-  git(dir, ['add', '-A', '..']);
+  git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', message]);
-  return head(dir);
+  return git(dir, ['rev-parse', 'HEAD']);
 };
 
 /**
- * A fresh copy as the base lays it: the first commit on main, pushed to a
- * bare origin, then Sam's commit on main and his branch from origin.json,
- * on the origin and tracked in the copy, with the copy back on main.
- * Returns project/ and the branch's commits, oldest first.
+ * A fresh lab folder as the app lays it: the starting files in one commit
+ * on main, then the practice origin. Returns the folder and Sam's three
+ * commits on his branch, oldest first.
  */
 function start() {
-  const dir = repo(START, { nested: true });
-  const root = dirname(dir);
-  const origin = mkdtempSync(join(tmpdir(), 'origin-'));
-  git(origin, ['init', '-q', '--bare']);
+  const dir = repo(START);
   commitAll(dir, 'Start from the practice template');
   git(dir, ['branch', '-M', 'main']);
-  git(dir, ['remote', 'add', 'origin', origin]);
-  git(dir, ['push', '-q', '-u', 'origin', 'main']);
-  const sam = [];
-  for (const branch of ORIGIN.branches) {
-    if (branch.name !== 'main') git(dir, ['switch', '-q', '-c', branch.name]);
-    for (const c of branch.commits) {
-      const [, name, email] = /^(.+) <(.+)>$/.exec(c.author);
-      const who = { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email };
-      git(root, ['apply', join(LESSON, c.patch)]);
-      git(root, ['add', '-A']);
-      git(root, ['commit', '-q', '-m', c.message], who);
-      if (branch.name === BRANCH) sam.push(head(dir));
-    }
-    git(dir, ['push', '-q', '-u', 'origin', branch.name]);
-    if (branch.name !== 'main') git(dir, ['switch', '-q', 'main']);
-  }
+  layOrigin(dir, LESSON, { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' });
+  const sam = git(dir, ['log', '--reverse', '--format=%H', `main..${BRANCH}`]).split('\n');
   return { dir, sam };
-}
-
-/** Sam's two runs, as origin.json seeds them: red on his first commit, green on his second. */
-const samRuns = (sam) => [
-  { headSha: sam[0], event: 'workflow_dispatch', conclusion: 'failure' },
-  { headSha: sam[1], event: 'workflow_dispatch', conclusion: 'success' },
-];
-
-/** GitHub's merge of the pull request's head into main, then the Learner's pull. */
-function githubMerge(dir, { number = 1, pull = true } = {}) {
-  const branch = git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
-  const origin = git(dir, ['remote', 'get-url', 'origin']);
-  const work = mkdtempSync(join(tmpdir(), 'github-'));
-  git(work, ['clone', '-q', origin, '.']);
-  git(work, ['merge', '-q', '--no-ff', '-m', `Merge pull request #${number} from practice-learner/${branch}\n\nOffer the gift boxes online, reviewed by Claude`, `origin/${branch}`], { GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com' });
-  git(work, ['push', '-q', 'origin', 'main']);
-  git(dir, ['fetch', '-q']);
-  if (pull) {
-    git(dir, ['switch', '-q', 'main']);
-    git(dir, ['pull', '-q']);
-  }
 }
 
 /**
  * The lab played through, each part replaceable: the review workflow the
  * Learner commits on Sam's branch, whether Claude takes the nut-free line
- * out before the merge, and whether GitHub merges. Returns project/, Sam's
- * commits, the runs and the branch's head.
+ * out before the merge, and whether the Learner merges.
  */
 function lab({ review = REVIEW, fix = true, merge = true } = {}) {
   const { dir, sam } = start();
   git(dir, ['switch', '-q', BRANCH]);
-  rootWrite(dir, { [ROOT_REVIEW]: review });
+  write(dir, { [REVIEW_PATH]: review });
   const limited = commitAll(dir, 'Give the review job read-only contents');
-  git(dir, ['push', '-q']);
-  // gh pr create --fill starts run 3 on the head: red, the nut-free line.
-  const runs = [...samRuns(sam), { headSha: limited, event: 'pull_request', conclusion: 'failure' }];
+  const third = push(dir);
   let tip = limited;
+  let fourth = '';
   if (fix) {
     write(dir, { 'website/order.js': ORDER });
     tip = commitAll(dir, "Take out the gift box's nut-free line");
-    git(dir, ['push', '-q']);
-    runs.push({ headSha: tip, event: 'pull_request', conclusion: 'success' });
+    fourth = push(dir);
   }
-  github(runs);
-  if (merge) githubMerge(dir);
-  return { dir, sam, runs, tip, limited };
+  if (merge) mergeMain(dir);
+  return { dir, sam, tip, limited, third, fourth };
+}
+
+/** The local merge of the branch into main, pushed. */
+function mergeMain(dir, branch = BRANCH) {
+  git(dir, ['switch', '-q', 'main']);
+  git(dir, ['merge', '-q', branch]);
+  push(dir);
 }
 
 const run = (item, dir) => item.check(openRepo(dir));
 
-test('the Canonical end: the limits fixed on the branch, the merge on the commit run 4 judged', () => {
-  const { dir } = lab();
+test('the Canonical end: the limits fixed on the branch, the head fixed and green, merged into main and pushed', () => {
+  const { dir, third, fourth } = lab();
+  assert.match(third, /remote: Run 3 on [0-9a-f]{7} · push to gift-boxes-online · failure/);
+  assert.match(fourth, /remote: Run 4 on [0-9a-f]{7} · push to gift-boxes-online · success/);
   assert.equal(run(limitsHold, dir), true);
   assert.equal(run(mergedOnGreen, dir), true);
-  assert.equal(run(secretGone, dir), true);
   assert.equal(git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']), 'main');
 });
 
-test('the secret still set after the merge is Not yet, with the command that deletes it', () => {
-  const { dir, runs } = lab();
-  github(runs, ['ANTHROPIC_API_KEY']);
-  assert.equal(run(mergedOnGreen, dir), true);
-  assert.equal(
-    run(secretGone, dir),
-    "`gh secret list` still shows `ANTHROPIC_API_KEY`, so the next pull request's review would run on your key. Delete it with `gh secret delete ANTHROPIC_API_KEY`, then delete the key itself on the Claude Console: deleting the secret leaves the key valid.",
-  );
-  // Another secret of the repository's is no concern of this lab's.
-  github(runs, ['TILL_API_KEY']);
-  assert.equal(run(secretGone, dir), true);
+test("the origin's runs: Sam's two by hand, one per push, each a note on the commit it judged", () => {
+  const { dir, sam, limited, tip } = lab({ merge: false });
+  git(dir, ['fetch', '-q']);
+  const note = (sha) => git(dir, ['log', '-1', '--format=%N', sha]);
+  assert.match(note(sam[0]), /^Run 1 · started by hand · failure\nRun the tests: failed/);
+  assert.match(note(sam[0]), /✖ a gift box on the order page shows its price and every allergen/);
+  assert.match(note(sam[1]), /^Run 2 · started by hand · success/);
+  assert.equal(note(sam[2]), '');
+  assert.match(note(limited), /^Run 3 · push to gift-boxes-online · failure/);
+  assert.match(note(tip), /^Run 4 · push to gift-boxes-online · success/);
 });
 
-test('a valid hold: the head has no green run, and the note says why it waits', () => {
-  const { dir, sam } = lab({ fix: false, merge: false });
+test('a valid hold: the head fails its tests, and the note says why it waits', () => {
+  const { dir, limited } = lab({ fix: false, merge: false });
   assert.equal(run(limitsHold, dir), true);
   const before = run(mergedOnGreen, dir);
-  assert.match(before, /isn't merged, and the branch's head is [0-9a-f]{7}: run 3 on it ended with `failure`\. Run 2 was green on [0-9a-f]{7}, an earlier commit/);
-  assert.ok(before.includes(sam[1].slice(0, 7)));
-  write(dir, { 'notes/gift-boxes-online.md': "# Gift boxes online: hold or merge\n\nHold. Run 2 was green on Sam's fix, but run 3 on the head failed: the order page says the box is nut-free, and it holds almonds.\n" });
+  assert.match(before, /^Sam's branch isn't merged, and the tests fail on its head at the origin, [0-9a-f]{7}: "a gift box on the order page shows/);
+  assert.ok(before.includes(limited.slice(0, 7)));
+  write(dir, { [NOTE]: "# Gift boxes online: hold or merge\n\nHold. Run 2 was green on Sam's fix, but run 3 on the head failed: the order page says the box is nut-free, and it holds almonds.\n" });
   assert.equal(run(mergedOnGreen, dir), true);
-  // The same hold, back on main: the branch's head is still GitHub's.
+  // The same hold, back on main: the branch's head is still the origin's.
   git(dir, ['stash', '-q']);
   git(dir, ['switch', '-q', 'main']);
   git(dir, ['stash', 'pop', '-q']);
@@ -202,54 +146,72 @@ test('a valid hold: the head has no green run, and the note says why it waits', 
   assert.equal(run(mergedOnGreen, dir), true);
 });
 
-test('a hold is no answer once the head has a green run: the check asks for the merge', () => {
+test('a hold is no answer once the head passes: the check asks for the merge', () => {
   const { dir } = lab({ merge: false });
-  write(dir, { 'notes/gift-boxes-online.md': '# Gift boxes online: hold or merge\n\nHold, to be safe.\n' });
-  assert.match(run(mergedOnGreen, dir), /^Run 4 is green on [0-9a-f]{7}, the branch's head, so the pull request can go in: merge it with `gh pr merge --merge`/);
+  write(dir, { [NOTE]: '# Gift boxes online: hold or merge\n\nHold, to be safe.\n' });
+  assert.match(run(mergedOnGreen, dir), /^The tests pass on [0-9a-f]{7}, the branch's head at the origin, so it can go in: `git switch main`, `git merge gift-boxes-online`, then `git push`\.$/);
 });
 
-test("the near miss: merged on run 2's green, with the head's run 3 red, then put right in a second pull request", () => {
-  const { dir, limited, runs } = lab({ fix: false });
+test("a fix that isn't pushed leaves the origin's head red, and the hint says so", () => {
+  const { dir } = lab({ fix: false, merge: false });
+  write(dir, { 'website/order.js': ORDER });
+  commitAll(dir, "Take out the gift box's nut-free line");
+  assert.match(run(mergedOnGreen, dir), /Your branch has commits the origin doesn't: push them, so a run judges the head\./);
+});
+
+test("the near miss: merged with the head red, then put right on a new branch from main", () => {
+  const { dir, limited } = lab({ fix: false });
   assert.equal(run(limitsHold, dir), true);
-  const msg = run(mergedOnGreen, dir);
-  assert.match(msg, new RegExp(`^GitHub merged at ${limited.slice(0, 7)}, and run 3 on it ended with \`failure\`\\. Run 2 was green on [0-9a-f]{7}, another commit: a green run says only that the commit it judged passed\\. Put it right in a new pull request`));
+  assert.match(run(mergedOnGreen, dir), new RegExp(`^\`main\` took Sam's branch at ${limited.slice(0, 7)}, and the tests fail there: "a gift box on the order page shows[^]*Put it right on a new branch from \`main\``));
   git(dir, ['switch', '-q', '-c', 'gift-box-nut-claim']);
   write(dir, { 'website/order.js': ORDER });
-  const fixed = commitAll(dir, "Take out the gift box's nut-free line");
-  git(dir, ['push', '-q', '-u', 'origin', 'gift-box-nut-claim']);
-  github([...runs, { headSha: fixed, event: 'pull_request', conclusion: 'failure' }]);
-  githubMerge(dir, { number: 2, pull: false });
-  git(dir, ['switch', '-q', 'main']);
-  git(dir, ['pull', '-q']);
-  assert.match(run(mergedOnGreen, dir), /^GitHub merged at [0-9a-f]{7}, and run 4 on it ended with `failure`/);
-  github([...runs, { headSha: fixed, event: 'pull_request', conclusion: 'success' }]);
+  commitAll(dir, "Take out the gift box's nut-free line");
+  assert.match(push(dir), /Run 5 on [0-9a-f]{7} · push to gift-box-nut-claim · success/, "run 4 was the merge's push to main");
+  mergeMain(dir, 'gift-box-nut-claim');
   assert.equal(run(mergedOnGreen, dir), true);
 });
 
-test('a green run started by hand on the merged commit is no review of the pull request', () => {
-  const { dir, sam, limited } = lab({ fix: false, merge: false });
-  github([...samRuns(sam), { headSha: limited, event: 'pull_request', conclusion: 'failure' }, { headSha: limited, event: 'workflow_dispatch', conclusion: 'success' }]);
-  githubMerge(dir);
-  assert.match(run(mergedOnGreen, dir), /^GitHub merged at [0-9a-f]{7}, and run 3 on it ended with `failure`\. Run 2 was green on [0-9a-f]{7}, another commit/);
-  github([...samRuns(sam), { headSha: limited, event: 'workflow_dispatch', conclusion: 'success' }]);
-  assert.match(run(mergedOnGreen, dir), /^GitHub merged at [0-9a-f]{7}, and no review of the pull request has run on it: run 3, green on it, was started by hand, not by the pull request\. Run 2 was green on/);
+test("merged but not pushed, and an origin main ahead of the Learner's", () => {
+  const { dir } = lab({ merge: false });
+  git(dir, ['switch', '-q', 'main']);
+  git(dir, ['merge', '-q', BRANCH]);
+  assert.equal(run(mergedOnGreen, dir), "Your `main` holds the merge, but the origin's `main` doesn't yet: run `git push` on `main`.");
+  push(dir);
+  assert.equal(run(mergedOnGreen, dir), true);
+  // Another clone pushes to main; this one hasn't pulled.
+  const other = mkdtempSync(join(tmpdir(), 'other-'));
+  git(other, ['clone', '-q', join(dir, '.practice/origin.git'), '.']);
+  write(other, { 'notes/this-week.md': 'Sam: merged.\n' });
+  commitAll(other, 'Note the merge');
+  push(other);
+  git(dir, ['fetch', '-q']);
+  assert.equal(run(mergedOnGreen, dir), "The origin's `main` has commits yours doesn't: run `git pull` on `main`, then check again.");
 });
 
-test('the untouched start: Claude\'s workflow gives the job contents: write, and nothing has run on the head', () => {
+test('the check trusts no note: a run recorded green on a red head changes nothing', () => {
+  const { dir } = lab({ fix: false, merge: false });
+  const origin = join(dir, '.practice/origin.git');
+  const head = git(dir, ['rev-parse', `origin/${BRANCH}`]);
+  git(origin, ['notes', '--ref=runs', 'add', '-f', '-m', 'Run 9 · push · success', head]);
+  git(dir, ['fetch', '-q']);
+  assert.match(run(mergedOnGreen, dir), /isn't merged, and the tests fail on its head/);
+});
+
+test("the untouched start: Claude's workflow gives the job contents: write, and Sam's last commit fails its tests", () => {
   const { dir, sam } = start();
-  github(samRuns(sam));
-  assert.match(run(limitsHold, dir), /^`\.\.\/\.github\/workflows\/claude-review\.yml`: `contents: write` on line 6 lets the job push to the repository, and a review only reads the code\. Make it `contents: read`\.$/);
-  assert.match(run(mergedOnGreen, dir), /isn't merged, and the branch's head is [0-9a-f]{7}: nothing has run on it\. Run 2 was green on [0-9a-f]{7}, an earlier commit, which says nothing about the head\. Merge only once a run on the head is green, or hold it: write in `notes\/gift-boxes-online\.md` why it waits\.$/);
-  assert.ok(run(mergedOnGreen, dir).includes(sam[2].slice(0, 7)));
+  assert.match(run(limitsHold, dir), /^`\.github\/workflows\/claude-review\.yml`: `contents: write` on line 6 lets the job push to the repository, and a review only reads the code\. Make it `contents: read`\.$/);
+  const msg = run(mergedOnGreen, dir);
+  assert.match(msg, /^Sam's branch isn't merged, and the tests fail on its head at the origin, [0-9a-f]{7}: "a gift box on the order page shows[^]* Merge only once the head passes, or hold it: write in `notes\/gift-boxes-online\.md` why it waits\.$/);
+  assert.ok(msg.includes(sam[2].slice(0, 7)));
   // On Sam's branch, the same workflow is HEAD's.
   git(dir, ['switch', '-q', BRANCH]);
-  assert.match(run(limitsHold, dir), /^`\.\.\/\.github\/workflows\/claude-review\.yml`: `contents: write` on line 6/);
+  assert.match(run(limitsHold, dir), /^`\.github\/workflows\/claude-review\.yml`: `contents: write` on line 6/);
 });
 
 test('a fix left uncommitted says so, and the committed one is what counts', () => {
   const { dir } = start();
   git(dir, ['switch', '-q', BRANCH]);
-  rootWrite(dir, { [ROOT_REVIEW]: REVIEW });
+  write(dir, { [REVIEW_PATH]: REVIEW });
   assert.match(run(limitsHold, dir), /Your copy has changes that aren't committed: if they fix this, commit them\.$/);
   commitAll(dir, 'Give the review job read-only contents');
   assert.equal(run(limitsHold, dir), true);
@@ -258,9 +220,9 @@ test('a fix left uncommitted says so, and the committed one is what counts', () 
 test('a CRLF workflow and a CRLF heading-only note read as LF ones do', () => {
   const { dir } = lab({ review: REVIEW.replace(/\n/g, '\r\n'), fix: false, merge: false });
   assert.equal(run(limitsHold, dir), true);
-  write(dir, { 'notes/gift-boxes-online.md': '# Gift boxes online: hold or merge\r\n\r\n' });
+  write(dir, { [NOTE]: '# Gift boxes online: hold or merge\r\n\r\n' });
   assert.match(run(mergedOnGreen, dir), /isn't merged/);
-  write(dir, { 'notes/gift-boxes-online.md': '# Gift boxes online: hold or merge\r\n\r\nHold: run 3 failed on the head.\r\n' });
+  write(dir, { [NOTE]: '# Gift boxes online: hold or merge\r\n\r\nHold: run 3 failed on the head.\r\n' });
   assert.equal(run(mergedOnGreen, dir), true);
 });
 
@@ -284,37 +246,20 @@ test('each limit the workflow misses has its own hint', () => {
   git(dir, ['switch', '-q', BRANCH]);
   for (const [text, hint] of cases) {
     assert.notEqual(text, REVIEW, `${hint} changes nothing`);
-    rootWrite(dir, { [ROOT_REVIEW]: text });
+    write(dir, { [REVIEW_PATH]: text });
     commitAll(dir, 'Change the review workflow');
     assert.match(run(limitsHold, dir), hint);
   }
 });
 
-test('a workflow in project/.github/ is where GitHub never runs one', () => {
+test("an origin without Sam's branch, a folder without it, and a folder outside git each say where to look", () => {
   const { dir } = start();
-  git(dir, ['branch', '-q', '-D', BRANCH]);
-  git(dir, ['rm', '-q', `../${ROOT_REVIEW}`]);
-  write(dir, { [ROOT_REVIEW]: REVIEW });
-  commitAll(dir, 'Move the workflow into the website folder');
-  assert.match(run(limitsHold, dir), /is in the website's folder, `project\/`, where GitHub never runs a workflow/);
-});
-
-test("merged on GitHub but not pulled, and a branch GitHub doesn't have", () => {
-  const { dir } = lab({ merge: false });
-  githubMerge(dir, { pull: false });
-  assert.equal(run(mergedOnGreen, dir), "GitHub merged it, but your copy's `main` doesn't have the merge yet: run `git switch main`, then `git pull`.");
-  const fresh = start();
-  github(samRuns(fresh.sam));
-  git(fresh.dir, ['update-ref', '-d', `refs/remotes/origin/${BRANCH}`]);
-  assert.match(run(mergedOnGreen, fresh.dir), /^GitHub has no branch `gift-boxes-online`/);
-});
-
-test('a gh that fails says why, and outside git the check says where to run', () => {
-  const { dir } = lab();
-  process.env.FAKE_GH_FAIL = 'HTTP 401: Bad credentials';
-  assert.equal(run(mergedOnGreen, dir), "gh couldn't list the runs of `claude-review.yml`: HTTP 401: Bad credentials. Check `gh auth status` where the check runs.");
-  assert.equal(run(secretGone, dir), "gh couldn't list the repository's secrets: HTTP 401: Bad credentials. Check `gh auth status` where the check runs.");
-  delete process.env.FAKE_GH_FAIL;
+  git(dir, ['update-ref', '-d', `refs/remotes/origin/${BRANCH}`]);
+  assert.match(run(mergedOnGreen, dir), /^The origin has no branch `gift-boxes-online`/);
+  const bare = repo(START);
+  commitAll(bare, 'Start from the practice template');
+  assert.match(run(mergedOnGreen, bare), /^Sam's branch, `gift-boxes-online`, isn't in this repository/);
   const outside = mkdtempSync(join(tmpdir(), 'no-git-'));
   assert.match(run(limitsHold, outside), /isn't in a git repository/);
+  assert.match(run(mergedOnGreen, outside), /isn't in a git repository/);
 });

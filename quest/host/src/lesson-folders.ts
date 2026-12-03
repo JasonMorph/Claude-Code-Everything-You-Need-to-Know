@@ -11,6 +11,8 @@
 //   .practice/lessons/<id>/before-reset-N/ a folder "Start this Lesson again"
 //                                          replaced with fresh starting files
 //   .practice/lessons/earlier-project-N/   a project/ no Lesson laid
+//   project/.practice/origin.git           a Lesson's practice origin, where
+//                                          its origin.json asks for one
 //
 // A course without lesson folders (the guide's own) never gets here.
 import { execFileSync } from "node:child_process";
@@ -157,6 +159,18 @@ export function lessonFolders(
       git("init", "-q");
       git("add", "-A");
       git("commit", "-q", "-m", START_COMMIT);
+      // The course's own script lays the origin (practice-template/origin),
+      // so the course's tests lay the same one.
+      if (existsSync(join(source, lesson, "origin.json")))
+        execFileSync(
+          process.execPath,
+          [
+            join(source, "..", "origin", "lay-origin.mjs"),
+            project,
+            join(source, lesson),
+          ],
+          { cwd: project, env, stdio: ["ignore", "pipe", "pipe"] },
+        );
     } catch (error) {
       if (existsSync(project))
         move(project, numbered(join(lessonsDir, lesson, "failed")));

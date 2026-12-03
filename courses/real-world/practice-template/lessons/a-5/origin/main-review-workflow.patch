@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..e030a16
 --- /dev/null
 +++ b/.github/workflows/claude-review.yml
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,27 @@
 +name: Claude review
 +on:
 +  pull_request:
@@ -23,7 +23,6 @@ index 0000000..e030a16
 +        with:
 +          node-version: 26
 +      - name: Run the tests
-+        working-directory: project
 +        run: npm test
 +      - uses: anthropics/claude-code-action@v1.0.258
 +        with:

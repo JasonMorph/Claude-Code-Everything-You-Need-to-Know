@@ -1,7 +1,7 @@
-diff --git a/project/website/order.js b/project/website/order.js
+diff --git a/website/order.js b/website/order.js
 index 38ea6ee..2dda2d5 100644
---- a/project/website/order.js
-+++ b/project/website/order.js
+--- a/website/order.js
++++ b/website/order.js
 @@ -1,7 +1,7 @@
  // The online order page. Customers choose a Christmas Eve slot and what they
  // want, and the order goes to the same POST /api/orders as Theo's phone

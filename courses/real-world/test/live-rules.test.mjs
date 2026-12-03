@@ -26,6 +26,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, GUIDE, layChecks } from '../tools/lay.mjs';
+import { layOrigin } from '../practice-template/origin/lay-origin.mjs';
 
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/host/src/inert-names.ts')).href);
 const manifest = JSON.parse(readFileSync(join(COURSE, 'course/manifest.json'), 'utf8'));
@@ -75,9 +76,6 @@ const ALLOWED = new Set([
   'a-1:page-words',
   'a-3:page-words',
   'a-4:page-words',
-  'a-5:network',
-  'a-5:page-words',
-  'a-5:raw-spawn',
 ]);
 
 /** @type {Map<string, string[]>} lesson:rule to what was found */
@@ -172,7 +170,7 @@ function restoreNames(dir) {
   }
 }
 
-/** Lays lesson `id`'s start as the app does: its files, live names, one commit. @param {string} id */
+/** Lays lesson `id`'s start as the app does: its files, live names, one commit, and its origin where it has one. @param {string} id */
 function layStart(id) {
   const dir = mkdtempSync(join(tmpdir(), `live-rules-${id}-`));
   cpSync(join(COURSE, 'practice-template/lessons', id, 'project'), dir, { recursive: true });
@@ -181,6 +179,7 @@ function layStart(id) {
   git('-c', 'init.defaultBranch=main', 'init', '-q');
   git('add', '-A');
   git('commit', '-q', '--no-verify', '-m', 'Start from the practice template');
+  layOrigin(dir, join(COURSE, 'practice-template/lessons', id), gitEnv);
   return dir;
 }
 
@@ -304,9 +303,9 @@ test('every allowance is still needed, so the list only shrinks', () => {
 });
 
 // Solutions this file can't replay: i-8's has the Learner install the
-// language server for good; a-5's and a-capstone's push to GitHub until
-// their rewrites give them a local origin (ticket L10).
-const NOT_REPLAYED = new Set(['i-8', 'a-5', 'a-capstone']);
+// language server for good; a-capstone's pushes to GitHub until its rewrite
+// gives it a practice origin (ticket L10).
+const NOT_REPLAYED = new Set(['i-8', 'a-capstone']);
 
 test('every other lesson with a solution replays it, so its items run on a solved project too', () => {
   const unsolved = [...runs].filter(([id, run]) => !run.solved && !NOT_REPLAYED.has(id) && existsSync(join(COURSE, 'solutions', id, 'steps.sh'))).map(([id]) => `${id}: ${replayErrors.get(id)}`);

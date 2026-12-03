@@ -320,10 +320,9 @@
       "page": "docs/advanced/lab-release-review.md",
       "steps": "course/steps/a-5.md",
       "check": "a-5",
-      "folder": "new-copy",
+      "folder": "copy",
       "slow": [
-        1,
-        2
+        1
       ],
       "optional": true
     }

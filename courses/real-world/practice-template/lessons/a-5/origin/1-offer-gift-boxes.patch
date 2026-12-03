@@ -1,7 +1,7 @@
-diff --git a/project/test/order-page.test.js b/project/test/order-page.test.js
+diff --git a/test/order-page.test.js b/test/order-page.test.js
 index a31dd02..e23caf1 100644
---- a/project/test/order-page.test.js
-+++ b/project/test/order-page.test.js
+--- a/test/order-page.test.js
++++ b/test/order-page.test.js
 @@ -16,11 +16,18 @@ function freshData() {
  }
  after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
@@ -24,10 +24,10 @@ index a31dd02..e23caf1 100644
  });
  
  test('each item on the order page shows its price and its allergens', () => {
-diff --git a/project/website/order.js b/project/website/order.js
+diff --git a/website/order.js b/website/order.js
 index 993d15f..38ea6ee 100644
---- a/project/website/order.js
-+++ b/project/website/order.js
+--- a/website/order.js
++++ b/website/order.js
 @@ -1,7 +1,7 @@
  // The online order page. Customers choose a Christmas Eve slot and what they
  // want, and the order goes to the same POST /api/orders as Theo's phone
