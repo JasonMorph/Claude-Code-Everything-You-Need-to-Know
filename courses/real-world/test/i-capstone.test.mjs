@@ -228,6 +228,26 @@ test('the skill: a step for an item made of other items, saying where its price 
   says(skill, copy({ ...DONE }, [ic.SKILL]), /There's no `\.claude\/skills\/add-menu-item\/SKILL\.md`/);
 });
 
+test('the skill: a bullet, or a section of its own, with other words for the same procedure, passes', () => {
+  const bullet = withSkillStep4('4. Run `npm test`.').replace('4. Run `npm test`.', '- For an assortment such as a gift box, list its components and quantities in `contains`. Omit `price` and `allergens`: `lib/menu.js` derives both from its components.');
+  passes(copy({ ...DONE, [ic.SKILL]: bullet }), [skill]);
+  const section = `${String(withSkillStep4('4. Run `npm test`.'))}\n## Items made of other items\n\nA gift box lists what it holds in \`contains\`, each with a quantity.\n\n- Its price is computed by \`priceOf\`.\n- Its allergens are computed by \`allergensOf\`, so never type them.\n`;
+  passes(copy({ ...DONE, [ic.SKILL]: section }), [skill]);
+});
+
+test('KIT.md: other headings for its parts and its limits pass', () => {
+  passes(copy({ ...DONE, [ic.KIT]: '# KIT.md\n\n## Components\n\n- `CLAUDE.md`: the rules.\n\n## Known gaps\n\n- It doesn\'t check the till.\n' }), [kit]);
+  passes(copy({ ...DONE, [ic.KIT]: '# KIT.md\n\n## Overview\n\nThe kit adds items.\n\n## Not covered\n\n- Prices.\n' }), [kit]);
+});
+
+test('the guard: a script that Edit and Write run from two matcher groups is one guard', () => {
+  const split = settingsWith((s) => {
+    const [group] = s.hooks.PreToolUse;
+    s.hooks.PreToolUse = [{ ...group, matcher: 'Edit' }, { ...group, matcher: 'Write' }];
+  });
+  passes(copy({ ...DONE, [ic.SHARED]: split }), [probes, failClosed]);
+});
+
 test('the guard: blocked, let through, and where it is registered', () => {
   const local = { ...DONE, [ic.SHARED]: START_SETTINGS, '.claude/settings.local.json': settingsWith((s) => delete s.permissions) };
   says(probes, copy(local), /The guard is in your local settings, `\.claude\/settings\.local\.json`/);

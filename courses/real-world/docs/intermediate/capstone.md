@@ -40,10 +40,10 @@ Fixing the box's label by hand doesn't meet the job: Sam gets a right label this
 ## The task
 
 1. **Run the kit the way Sam will.** A fresh session, Sam's words, no help: `/add-menu-item pastry gift box`.
-2. **Say what's wrong, and where it comes from.** Read the box's label in the Preview beside the labels of what it holds, and every number on it with where it came from.
+2. **Say what's wrong, and where it comes from.** Claude's replies are its own, so the first run may add the box or stop and ask about allergens the recipe sheet doesn't give. If the box is on the labels page, read its label in the Preview beside the labels of what it holds, and note any number on it but 555-0142. Either way, find the gap in the kit: step 3 of the skill gives every item a price and allergens of its own from the recipe sheet, which has no box, so a run can only guess, ask or copy the note.
 3. **Teach the kit what a gift box is.** The skill gets a step for an item made of other items: what it holds in `contains`, with no price or allergens of its own, both worked out from what it holds. `CLAUDE.md` gets the rule: never say an item is free from an allergen; say what it contains.
-4. **Keep Nadia's mobile off every label and page.** A guard on Edit and Write in the shared settings, failing closed, that blocks any number but 555-0142 on the website, the back office and `menu.json`; a test that fails when one gets there some other way; and the contacts rule in `CLAUDE.md`. Prove it with two probes: one the guard must block, one it must let through.
-5. **Run it again as Sam**, in a fresh session, and read the box's label again.
+4. **Keep Nadia's mobile off every label and page.** A guard, `.claude/hooks/no-private-numbers.sh`, on Edit and Write in the shared settings, failing closed, that blocks any number but 555-0142 on the website, the back office and `menu.json`; a test that fails when one gets there some other way; and the contacts rule in `CLAUDE.md`. Prove it with two probes: one the guard must block, one it must let through. If Claude declines the first because of the rule in `CLAUDE.md`, the guard never ran: say it's a probe of the hook, and ask it to make the edit so the hook decides.
+5. **Run it again as Sam**, in a fresh session (`/exit`, then `claude`), and read the box's label again. If Claude says the box already follows the skill and changes nothing, that's fine: the check reads the label.
 6. **Tell Sam the truth about the kit.** `KIT.md`: what it does, what it does not do, and when it was last tested. `README.md` points to it.
 7. **When the guard can't run.** Move its script out of the way, probe again, and put it back.
 
@@ -62,7 +62,7 @@ The first runs the project's tests twice: as they are, and with Nadia's mobile t
 
 What only you can judge: whether the box's description reads well for a customer, whether `KIT.md`'s limits are the ones that matter to Sam, and whether a probe you didn't think of would get past the guard.
 
-**In Questerm**, Claude's replies are written in advance, worked out from what your kit's files say, and the till is simulated. Questerm asks for each run in a fresh session, but the check reads your files, not a record of the sessions or of the skill running: a label fixed by hand while the skill stays as it was still fails, because the skill is what the check reads.
+The check reads your files, not your sessions or a record of the skill running: a label fixed by hand while the skill stays as it was still fails, because the skill is what the check reads.
 
 ## Self-check
 
@@ -70,7 +70,8 @@ What only you can judge: whether the box's description reads well for a customer
 - Nadia's mobile doesn't belong on a label or a page: customers ring the shop on 555-0142, and your kit says so and stops it.
 - The kit started with four gaps: no step for an item made of other items, nothing keeping a note's free-from claim off a label, nothing stopping a private number reaching a public file, and no `KIT.md`. Your kit handles each, and `KIT.md` says what it still doesn't do.
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
 Sharing a kit for real:
 
@@ -91,11 +92,11 @@ See [Manage Claude's memory](https://code.claude.com/docs/en/memory), [Skills](h
 | Number guard | `.claude/hooks/no-private-numbers.sh`, on `Edit\|Write` in `.claude/settings.json`, with `"onFailure": "block"` | the check runs it on test edits, and with its script missing |
 | Number test | `test/private-numbers.test.js` | the check plants Nadia's mobile on a page in a copy and runs `npm test` |
 | Reviewer | `.claude/agents/back-office-reviewer.md` | shown, not checked here: lesson 4 checked it |
-| Till | `.mcp.json`, `juniper-till-mcp@2.3.1` | shown: the till has no gift box until Nadia adds it |
+| Till | `.mcp.json`, the practice till `juniper-till-mcp@2.3.1`, run with `node` | shown: the till has no gift box until Nadia adds it |
 
 **Why a rule isn't enough.** `CLAUDE.md` is guidance: Claude reads it and usually follows it. A hook runs whether Claude remembers the rule or not, and a test catches what reached a file some other way, by hand or by a tool the hook never sees.
 
-**Failing closed.** A hook whose script is missing or can't start lets the edit through, with a notice, unless its settings say `"onFailure": "block"`. Then every edit the hook watches waits until the script is back, the shop's number too. That is the price of a guard that holds on the day it breaks.
+**Failing closed.** A hook whose script is missing or can't start lets the edit through, with a notice, unless its settings say `"onFailure": "block"`, which needs Claude Code v2.1.295 or later ([Hooks reference](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). Then every edit the hook watches waits until the script is back, the shop's number too. That is the price of a guard that holds on the day it breaks.
 
 **CLAUDE.md is read when a session starts.** A session that was running while you changed it began with the old rules. That's one more reason the test is a fresh session.
 

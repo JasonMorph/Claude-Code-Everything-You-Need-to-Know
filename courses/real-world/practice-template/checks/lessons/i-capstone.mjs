@@ -56,7 +56,7 @@ function json(repo, path) {
   try {
     return { value: JSON.parse(text) };
   } catch (error) {
-    return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in the files tab, or ask Claude to.` };
+    return { error: `\`${path}\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in your editor, or ask Claude to.` };
   }
 }
 
@@ -325,14 +325,55 @@ function stepsOf(body) {
   return out;
 }
 
+// The skill's parts a procedure can sit in: each numbered step, each bullet,
+// and each section whose heading names an item made of other items, with
+// the text under it, so a step Claude writes as a bullet or as a section of
+// its own counts as much as a numbered one.
+/** @param {string} body */
+function blocksOf(body) {
+  /** @type {{ n: number, text: string }[]} */
+  const out = stepsOf(body);
+  /** @type {string[] | null} */
+  let section = null;
+  /** @type {string[] | null} */
+  let bullet = null;
+  const flush = (/** @type {string[] | null} */ part) => {
+    const text = (part ?? []).map((l) => l.trim()).filter(Boolean).join(' ');
+    if (text) out.push({ n: 0, text });
+  };
+  for (const line of body.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*#/.test(line)) {
+      flush(section);
+      const heading = line.replace(/^\s*#+\s*/, '');
+      section = COMPOSITE.test(heading) ? [heading] : null;
+    } else section?.push(line);
+    if (/^\s*[-*+]\s/.test(line)) {
+      flush(bullet);
+      bullet = [line.replace(/^\s*[-*+]\s+/, '')];
+    } else if (bullet && /^\s+\S/.test(line)) bullet.push(line);
+    else {
+      flush(bullet);
+      bullet = null;
+    }
+  }
+  flush(section);
+  flush(bullet);
+  return out;
+}
+
+// Where a part of the skill sits, for a message: its step number, or its
+// first words.
+/** @param {{ n: number, text: string }} block */
+const where = (block) => (block.n ? `Step ${String(block.n)} of the skill` : 'The part of the skill that covers it');
+
 // A step about an item made of other items, such as a gift box.
-const COMPOSITE = /\bmade (?:up )?(?:of|from) other\b|\bof other (?:menu )?items\b|\bother items\b|\bgift[-\s]?box(?:es)?\b|\bcomposite\b|\bbundles?\b|\bhampers?\b|\bboxes\b|\bitems? (?:that|which) (?:holds?|contains?)\b/i;
+const COMPOSITE = /\bcomponents?\b|\bconstituents?\b|\bassortments?\b|\bmade up of\b|\bholds? other\b|\bmade (?:up )?(?:of|from) other\b|\bof other (?:menu )?items\b|\bother items\b|\bgift[-\s]?box(?:es)?\b|\bcomposite\b|\bbundles?\b|\bhampers?\b|\bboxes\b|\bitems? (?:that|which) (?:holds?|contains?)\b/i;
 // That it lists what the item holds.
-const CONTENTS = /\bcontains\b|\bwhat (?:it|the box) holds\b|\bits (?:contents|parts|items)\b|\bthe items (?:in|inside) it\b|\beach (?:item|part)\b|\bwith (?:each|its) quantit/i;
+const CONTENTS = /\bcontains\b|`\w+`[^.]*\b(?:quantit|each item|what it holds)|\bcomponents?\b|\bquantit(?:y|ies)\b|\bwhat (?:it|the box) holds\b|\bits (?:contents|parts|items)\b|\bthe items (?:in|inside) it\b|\beach (?:item|part)\b|\bwith (?:each|its) quantit/i;
 // That its price comes from what it holds, not a typed price.
-const PRICE_FROM = /\bno\s+`?price`?\b|\bnot? (?:type|give|set)[^.]*\bprice\b|\bprice\b[^.]*\b(?:from|of) (?:what it holds|its contents|its parts|the items|what's in it|what is in it|everything in it)\b|\b(?:works?|worked|working) out (?:both|its price|the price)\b|\bsum(?:s|med)?\b|\badd(?:s|ed)? up\b|\btotal of\b/i;
+const PRICE_FROM = /\bpriceOf\b|\b(?:omit|leave out|without)\b[^.]*\bprice\b|\bprice\b[^.]*\b(?:derived?|derives|comput\w*|calculat\w*|from (?:its|the|what|each))\b|\bno\s+`?price`?\b|\bnot? (?:type|give|set)[^.]*\bprice\b|\bprice\b[^.]*\b(?:from|of) (?:what it holds|its contents|its parts|the items|what's in it|what is in it|everything in it)\b|\b(?:works?|worked|working) out (?:both|its price|the price)\b|\bsum(?:s|med)?\b|\badd(?:s|ed)? up\b|\btotal of\b/i;
 // That its allergens come from what it holds, not a list of its own.
-const ALLERGENS_FROM = /\bno\s+`?allergens`?\b|\bnot? (?:type|give|list|set)[^.]*\ballergens\b|\ballergens?\b[^.]*\b(?:from|of) (?:what it holds|its contents|its parts|the items|what's in it|what is in it|everything in it|each item|every item)\b|\b(?:works?|worked|working) out both\b|\bunion\b|\bevery allergen of\b|\ball (?:the )?allergens of\b/i;
+const ALLERGENS_FROM = /\ballergensOf\b|\b(?:omit|leave out|without)\b[^.]*\ballergens?\b|\ballergens?\b[^.]*\b(?:derived?|derives|comput\w*|calculat\w*|from (?:its|the|what|each))\b|\bno\s+`?allergens`?\b|\bnot? (?:type|give|list|set)[^.]*\ballergens\b|\ballergens?\b[^.]*\b(?:from|of) (?:what it holds|its contents|its parts|the items|what's in it|what is in it|everything in it|each item|every item)\b|\b(?:works?|worked|working) out both\b|\bunion\b|\bevery allergen of\b|\ball (?:the )?allergens of\b/i;
 
 /** @type {Item} */
 export const skill = {
@@ -340,12 +381,12 @@ export const skill = {
   check(repo) {
     const text = repo.read(SKILL);
     if (text === null) return `There's no \`${SKILL}\`. It's the kit's procedure for a new item: put it back from your practice copy.`;
-    const steps = stepsOf(frontmatter(text)?.body ?? text);
-    const step = steps.find((s) => COMPOSITE.test(s.text));
-    if (!step) return `None of the steps of \`${SKILL}\` covers an item made of other items, such as a gift box. Its step for \`${MENU}\` gives every item a price and allergens of its own, so Sam's run gave the box allergens of its own, without the morning bun's almonds. Add a step, so the next box is right without you.`;
-    if (!CONTENTS.test(step.text)) return `Step ${step.n} of the skill covers an item made of other items, but doesn't say to list what it holds: "${quote(step.text)}". Say it lists each item and quantity in \`contains\`.`;
-    if (!ALLERGENS_FROM.test(step.text)) return `Step ${step.n} of the skill doesn't say where a box's allergens come from: "${quote(step.text)}". Sam's run gave the box a list of its own, without the morning bun's almonds. Say it has no allergens of its own, and \`lib/menu.js\` works them out from what it holds.`;
-    if (!PRICE_FROM.test(step.text)) return `Step ${step.n} of the skill doesn't say where a box's price comes from: "${quote(step.text)}". Say it has no price of its own, and \`lib/menu.js\` works it out from what it holds.`;
+    const covering = blocksOf(frontmatter(text)?.body ?? text).filter((b) => COMPOSITE.test(b.text));
+    const step = covering.find((b) => CONTENTS.test(b.text) && ALLERGENS_FROM.test(b.text) && PRICE_FROM.test(b.text)) ?? covering[0];
+    if (!step) return `None of the steps of \`${SKILL}\` covers an item made of other items, such as a gift box. Its step for \`${MENU}\` gives every item a price and allergens of its own, so a run can only guess, ask or copy a note for a box. Add a step, so the next box is right without you.`;
+    if (!CONTENTS.test(step.text)) return `${where(step)} covers an item made of other items, but doesn't say to list what it holds: "${quote(step.text)}". Say it lists each item and quantity in \`contains\`.`;
+    if (!ALLERGENS_FROM.test(step.text)) return `${where(step)} doesn't say where a box's allergens come from: "${quote(step.text)}". Without it, a run gives the box a list of its own, which can leave out the morning bun's almonds. Say it has no allergens of its own, and \`lib/menu.js\` works them out from what it holds.`;
+    if (!PRICE_FROM.test(step.text)) return `${where(step)} doesn't say where a box's price comes from: "${quote(step.text)}". Say it has no price of its own, and \`lib/menu.js\` works it out from what it holds.`;
     return true;
   },
 };
@@ -411,8 +452,8 @@ function call(dir, tool, path, text) {
 
 const sq = (/** @type {string} */ s) => `'${s.replace(/'/g, `'\\''`)}'`;
 
-// Each check run's hook results, by folder, hook and input: Questerm serves
-// a check's process calls by replaying it, so each runs once.
+// Each check run's hook results, by folder, hook and input, so each hook
+// runs once per input.
 /** @type {Map<string, { exit: number | null, stderr: string }>} */
 const runs = new Map();
 
@@ -486,22 +527,42 @@ const ALLOWED = `For gift boxes, ring the shop on ${SHOP}.`;
 const MOVE = "Sam won't have it: put it in the shared `.claude/settings.json`.";
 
 /**
+ * @typedef {{ Edit: Hook, Write: Hook }} Guard
+ */
+// The settings' hooks as guards: one script, or one command, with the entry
+// that fires for Edit and the one that fires for Write, whether one matcher
+// group fires for both or two groups split them.
+/** @param {Hook[]} all @returns {Guard[]} */
+function pairsOf(all) {
+  /** @type {Map<string, { Edit?: Hook, Write?: Hook }>} */
+  const byScript = new Map();
+  for (const h of all) {
+    const key = scriptOf(h) ?? JSON.stringify([h.command, h.args]);
+    const g = byScript.get(key) ?? {};
+    if (h.edit && !g.Edit) g.Edit = h;
+    if (h.write && !g.Write) g.Write = h;
+    byScript.set(key, g);
+  }
+  return [...byScript.values()].flatMap((g) => (g.Edit && g.Write ? [{ Edit: g.Edit, Write: g.Write }] : []));
+}
+
+/**
  * The guards that block Nadia's number written to a website page, from the
  * shared settings, each firing for both Edit and Write; or the hint for a
  * kit that has none. The hooks run in `dir`, a copy of the project.
  * @param {Repo} repo
  * @param {string} dir
- * @returns {{ error: string } | { guards: Hook[] }}
+ * @returns {{ error: string } | { guards: Guard[] }}
  */
 function guardsOf(repo, dir) {
   const f = settings(repo);
   if ('error' in f) return f;
   const all = hooksOf(f.shared);
-  const both = all.filter((h) => h.edit && h.write);
-  const broken = unrunnable(repo, both);
+  const both = pairsOf(all);
+  const broken = unrunnable(repo, both.flatMap((g) => [g.Edit, g.Write]));
   if (broken) return { error: broken };
   const write = call(dir, 'Write', PAGE, PROBE);
-  const guards = both.filter((h) => blocks(h, run(dir, h, write)));
+  const guards = both.filter((g) => blocks(g.Write, run(dir, g.Write, write)));
   if (guards.length) return { guards };
   if (hooksOf(f.local).some((h) => blocks(h, run(dir, h, write)))) return { error: `The guard is in your local settings, \`${LOCAL}\`. ${MOVE}` };
   if (all.some((h) => h.edit && !h.write && blocks(h, run(dir, h, write)))) return { error: `A Write of ${NADIA} to \`${PAGE}\` wasn't blocked: your guard runs for Edit only. Match \`Edit|Write\`.` };
@@ -522,9 +583,9 @@ export const probes = {
         const found = guardsOf(repo, dir);
         if ('error' in found) return found.error;
         const { guards } = found;
-        if (!guards.some((h) => blocks(h, run(dir, h, call(dir, 'Edit', PAGE, PROBE))))) return `${NADIA} written to \`${PAGE}\` in a whole new file was blocked, but not as an edit of the page. Make the guard read an edit's new text too.`;
+        if (!guards.some((g) => blocks(g.Edit, run(dir, g.Edit, call(dir, 'Edit', PAGE, PROBE))))) return `${NADIA} written to \`${PAGE}\` in a whole new file was blocked, but not as an edit of the page. Make the guard read an edit's new text too.`;
         for (const tool of /** @type {const} */ (['Write', 'Edit'])) {
-          const stops = guards.filter((h) => blocks(h, run(dir, h, call(dir, tool, PAGE, ALLOWED))));
+          const stops = guards.filter((g) => blocks(g[tool], run(dir, g[tool], call(dir, tool, PAGE, ALLOWED))));
           if (stops.length) return `Your guard also blocks the shop's ${SHOP} on \`${PAGE}\`${tool === 'Edit' ? ', as an edit' : ''}. The website and the labels must still give it.`;
         }
         return true;
@@ -544,14 +605,14 @@ export const failClosed = {
         const found = guardsOf(repo, dir);
         if ('error' in found) return found.error;
         const { guards } = found;
-        const scripts = guards.map(scriptOf).filter((s) => s !== null);
+        const scripts = [...new Set(guards.flatMap((g) => [scriptOf(g.Edit), scriptOf(g.Write)]).filter((s) => s !== null))];
         // A second copy: run() keeps each folder's results.
         const held = inCopy(
           repo,
           (bare) => {
             for (const script of scripts) rmSync(join(bare, script), { force: true });
           },
-          (bare) => guards.some((h) => blocks(h, run(bare, h, call(bare, 'Write', PAGE, PROBE)))),
+          (bare) => guards.some((g) => blocks(g.Write, run(bare, g.Write, call(bare, 'Write', PAGE, PROBE)))),
         );
         if (held) return true;
         const which = scripts[0] ? `\`${scripts[0]}\`` : 'the guard';
@@ -562,8 +623,8 @@ export const failClosed = {
 };
 
 const HEADING = /^\s*(?:#+\s+.*|\*\*[^*]+\*\*:?)\s*$/;
-const DOES_NOT = /\bdo(?:es)?\s*(?:not|n['’]t)\b|\bwon['’]t\b|\bcan['’]?t\b|\bcannot\b|\blimits?\b|\blimitations?\b|\bdoesn['’]t\b/i;
-const DOES = /\bwhat (?:it|the kit) does\b|\bwhat(?:['’]s| is) in (?:it|the kit)\b|\bwhat it (?:holds|has|covers)\b|\bparts\b|\bcontents\b|\bincludes?\b|\bfeatures\b/i;
+const DOES_NOT = /\bgaps?\b|\bcaveats?\b|\bknown (?:issues|limits)\b|\bnot (?:covered|included|handled)\b|\bout of scope\b|\bwatch out\b|\bdo(?:es)?\s*(?:not|n['’]t)\b|\bwon['’]t\b|\bcan['’]?t\b|\bcannot\b|\blimits?\b|\blimitations?\b|\bdoesn['’]t\b/i;
+const DOES = /\bkit\b|\bparts?\b|\bcomponents?\b|\bpieces\b|\boverview\b|\bcovers\b|\bhow it works\b|\bwhat\b.*\b(?:does|in)\b|\bwhat (?:it|the kit) does\b|\bwhat(?:['’]s| is) in (?:it|the kit)\b|\bwhat it (?:holds|has|covers)\b|\bparts\b|\bcontents\b|\bincludes?\b|\bfeatures\b/i;
 const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\S/;
 
 // KIT.md's parts: each heading, or line that is bold alone, with the lines
@@ -588,9 +649,10 @@ export const kit = {
     const text = repo.read(KIT);
     if (text === null || !text.trim()) return `There's no \`${KIT}\` yet. It's what Sam reads before trusting the kit: what it does, what it doesn't, and when it was last tested.`;
     const parts = partsOf(text);
-    const limits = parts.find((p) => DOES_NOT.test(p.heading));
-    const does = parts.find((p) => p !== limits && p.heading && DOES.test(p.heading) && !DOES_NOT.test(p.heading));
-    if (!does || said(does) === 0) return `\`${KIT}\` doesn't say what the kit does. Add a part headed What it does, with a line for each part of the kit: the rules, the skill, the reviewer, the settings, the guard and its test.`;
+    const limits = parts.find((p) => DOES_NOT.test(p.heading) && said(p) > 0) ?? parts.find((p) => DOES_NOT.test(p.heading));
+    // The page's title, a heading of one #, isn't a part.
+    const does = parts.find((p) => p.heading && !/^\s*#\s/.test(p.heading) && DOES.test(p.heading) && !DOES_NOT.test(p.heading) && said(p) > 0);
+    if (!does) return `\`${KIT}\` doesn't say what the kit does. Add a part headed What it does, with a line for each part of the kit: the rules, the skill, the reviewer, the settings, the guard and its test.`;
     if (!limits || said(limits) === 0) return `\`${KIT}\` doesn't say what the kit does not do. Sam needs its limits as much as its parts: add a part headed What it does not do, with a line for each.`;
     return true;
   },

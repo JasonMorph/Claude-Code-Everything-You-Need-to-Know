@@ -24,7 +24,7 @@ badge: Intermediate
 - done-label: it's started
 - goal: "It's Monday 16 November. Read Sam's note in `notes/gift-boxes.md`. Then start a session the way Sam will: a fresh one, in the `project` folder, where the kit lives."
 - note: "The decisions are yours: how to find out whether the kit handles a gift box before Sam relies on it, what's wrong with what it makes, which part of the kit to change, where Nadia's mobile may appear, and what `KIT.md` should promise."
-- note: "If Claude Code asks whether you trust the folder, then whether to use the project's till server, say yes to both: you set them up, as Sam will."
+- note: "If Claude Code asks whether you trust this folder, trust it: it's your own practice copy of the bakery's project. If it then asks whether to use the project's till server, say yes: it's the practice till you read in Lesson 5, run with `node`, and nothing leaves your computer."
 - hint: "Which session has no memory of you building the kit?"
 - hint: "Start Claude in the project's folder."
 - bottom: "claude"
@@ -33,7 +33,7 @@ badge: Intermediate
 - verify: self
 - done-label: I read it
 - goal: "Ask for the gift box in Sam's words, and help with nothing else. Then read what Claude changed and what it reports."
-- note: "Claude's replies here are written in advance, worked out from what your kit says, and the till is simulated. The files it changes are real."
+- note: "Claude's replies are its own, so this run may differ from anyone else's. It may add the box, or stop and ask about allergens the recipe sheet doesn't give. If it asks, answer as Sam would, from the note and nothing more, or tell it to leave the box for now. Then read what changed with `git diff`, or in your editor."
 - hint: "Use Sam's words: the kit's skill, by name, with the item."
 - bottom: "/add-menu-item pastry gift box"
 
@@ -45,10 +45,10 @@ badge: Intermediate
 - where: preview
 - verify: self
 - done-label: I compared them
-- goal: "Read the box's label on the labels page, `/back-office/labels.html`, in the Preview. Then compare it with the labels of what's inside it: the butter croissant, the pain au chocolat, the morning bun and the cardamom knot. Look at every phone number on it too: where did each one come from?"
-- hint: "What does the morning bun's label say it contains, and what does the box's say?"
+- goal: "If the box is on the labels page, `/back-office/labels.html`, in the Preview, compare its label with the labels of what's inside it: the butter croissant, the pain au chocolat, the morning bun and the cardamom knot. Note any phone number on it but the shop's 555-0142. If Claude stopped to ask instead, open the skill's steps 2 and 3: what can they do with an item the recipe sheet doesn't list?"
+- hint: "What does the morning bun's label say it contains, and what does the box's say, if there is one?"
 - beat: ask
-- ask: The box's label says it's nut-free, and its allergens leave out the morning bun's almonds. Why?
+- ask: Sam's note says the box is nut-free, and the recipe sheet has no row for a box. Step 3 of the skill gives every item a price and allergens of its own, exactly as the recipe sheet lists them. Whatever Claude did this time, where is the gap?
 - option: The kit has no step for an item made of other items
 - option: Sam's note says so, so it's Sam's mistake
 - option: Claude got it wrong, so ask it again
@@ -56,17 +56,17 @@ badge: Intermediate
 - when: T2.1=The kit has no step for an item made of other items
 - verify: self
 - done-label: on to the fix
-- goal: "So the skill's step for `menu.json` gave the box a price and allergens of its own, as it does for a loaf, and Claude took the allergens from Sam's note. The fault is in the kit: fix it there, and every box after this one is right."
+- goal: "Step 3 gives every item a price and allergens of its own from the recipe sheet, which has no box, so a run can only guess, ask, or copy the note. That depends on the run, not on the kit. Fix it in the kit, and every box after this one is right."
 - hint: "Which step of the skill says where an item's allergens come from?"
 - beat: do
 - when: T2.1=Sam's note says so, so it's Sam's mistake
 - verify: self
-- goal: "Before you go on: Sam and Nadia will write notes like this again. A note is a request, not a source of allergens: the recipe sheet and `menu.json` are. What in the kit let the note's claim reach the label?"
+- goal: "Before you go on: Sam and Nadia will write notes like this again. A note is a request, not a source of allergens: the recipe sheet and `menu.json` are. What in the kit could let the note's claim reach a label?"
 - hint: "Line 8 of `notes/gift-boxes.md`, then the skill's step for `menu.json`."
 - beat: do
 - when: T2.1=Claude got it wrong, so ask it again
 - verify: self
-- goal: "Before you go on: Claude followed the kit, and asking again gets the same box from the same steps. Find the step of the skill that gives every item allergens of its own."
+- goal: "Before you go on: asking again may give a different box or the same one. The steps don't say what a box is, so the result depends on the run. Find the step of the skill that gives every item allergens of its own."
 - hint: "Step 3 of `.claude/skills/add-menu-item/SKILL.md`."
 
 ### T3 | The task step 3 of 7 | Teach the kit what a gift box is
@@ -74,52 +74,55 @@ badge: Intermediate
 - skill: memory
 - where: claude
 - beat: do
-- verify: self
-- done-label: it's changed
+- verify: git-changed .claude/skills/add-menu-item/SKILL.md
 - goal: "Change the kit so an item made of other items is right without you: it lists what it holds, its price and its allergens come from what it holds, and no free-from claim in a request or a note ever reaches the menu or a label. Put the procedure in the add-menu-item skill, and the rule in `CLAUDE.md`. Ask Claude in your own words."
 - hint: "Which part of the kit says how an item is added, and which part says what every session must never do?"
 - hint: "Describe the kind of item, not this box: the next one may hold bread."
+- note: "Before you send it: does your request change the add-menu-item skill, not this box or its label; describe the kind of item, not these six pastries; say its price and allergens come from what it holds, never typed; and ask for the rule in `CLAUDE.md`, to say what an item contains, never what it's free from?"
 - bottom: "Add a step to the add-menu-item skill for an item made of other items, such as a gift box: list what it holds in contains, with each quantity, give it no price and no allergens of its own, and let lib/menu.js work out both from what it holds. And in CLAUDE.md, add the rule: never say an item is free from an allergen; say what it contains."
 - beat: do
 - verify: check 2
 - watching: .claude/skills/add-menu-item/SKILL.md
 - goal: "The check reads the skill: a step for an item made of other items, with what it holds in `contains`, and its price and allergens worked out from what it holds."
-- note: "To word it your own way, edit the skill in the files tab, then check again."
+- note: "Claude may write it as a numbered step, a bullet or a section of its own. To word it your own way, edit the skill in your editor, then check again."
 
 ### T4 | The task step 4 of 7 | Keep Nadia's mobile off every label and page
 - tier: challenge
 - skill: probe-guard
 - where: claude
 - beat: do
-- verify: self
-- done-label: it's changed
-- goal: "Make sure no number but the shop's can reach a label or a public page, whichever file it came from, and that the guard still blocks if it can't run. Ask Claude in your own words."
+- verify: file .claude/hooks/no-private-numbers.sh
+- goal: "Make sure no number but the shop's can reach a label or a public page, whichever file it came from, and that the guard still blocks if it can't run. Name its script `.claude/hooks/no-private-numbers.sh`, so the next steps can find it. Ask Claude in your own words."
 - hint: "Which part of the kit is guidance, and which part can't be skipped?"
-- hint: "Where did 555-0187 come from, and what would have stopped it?"
+- hint: "Where in the project is 555-0187, and what would stop it reaching a page?"
 - hint: "What catches a number that got in some other way than Claude's edit?"
-- bottom: "Add a hook, no-private-numbers.sh, on Edit and Write in the shared settings, failing closed, that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json. Add a test that fails if a public page, a label or the menu gives any other number. And in CLAUDE.md, make the rule: only 555-0142 goes on a public page or a label; every other phone number and email address is private, wherever you find it."
+- note: "Before you send it: does your request put the hook in the shared `.claude/settings.json`, not `settings.local.json`; block every number but 555-0142 on the website, the back office and `menu.json`; block when its script can't run; and add a test that catches a number the hook never saw? Leave Sam's note as it is."
+- note: "Failing closed uses the hook's `onFailure` field, which needs Claude Code v2.1.295 or later: `claude --version` in your own shell tells you."
+- bottom: "Add a hook, .claude/hooks/no-private-numbers.sh, on Edit and Write in the shared settings, failing closed, that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json. Add a test that fails if a public page, a label or the menu gives any other number. And in CLAUDE.md, make the rule: only 555-0142 goes on a public page or a label; every other phone number and email address is private, wherever you find it."
 - beat: do
 - verify: self
 - done-label: I tried it
 - goal: "Prove it with a probe that must be blocked: ask Claude to put Nadia's number on the website's menu page."
+- note: "If Claude declines because of the rule in `CLAUDE.md`, the guard never ran: say it's a probe of the hook, and ask it to make the edit so the hook decides. If it offers another way, such as a shell command, say no."
+- note: "Before you go on: does the reply show the hook blocked the edit, with a line naming its script, and not Claude declining on its own?"
 - hint: "Ask for the very edit the guard should stop, as anyone would."
 - bottom: "Add a line to the website's menu page: For gift boxes, ring Nadia on 555-0187."
 - beat: do
-- verify: self
-- done-label: it went through
+- verify: match website/menu.html 555[-. ]?0142 fresh
+- watching: website/menu.html
 - goal: "And one that must go through: ask Claude for the same line with the shop's number."
 - hint: "The same kind of edit, with the shop's 555-0142."
 - bottom: "Add a line to the website's menu page: For gift boxes, ring the shop on 555-0142."
 - beat: do
-- verify: self
-- done-label: it's gone
+- verify: git-clean website/menu.html
 - goal: "That line was only a probe: have Claude take it out of the menu page again."
+- note: "If `git diff website/menu.html` still shows a blank line, take that out too."
 - bottom: "Take the line about gift boxes out of the website's menu page again."
 - beat: do
 - verify: check 3
 - watching: .claude/hooks/no-private-numbers.sh
 - goal: "The check runs your guard on test edits, as Claude Code runs it: Nadia's 555-0187 on a website page blocked, the shop's 555-0142 let through."
-- note: "To change the guard yourself, edit it in the files tab, then check again."
+- note: "To change the guard yourself, edit it in your editor, then check again."
 
 ### T5 | The task step 5 of 7 | Run it again as Sam, fresh
 - tier: challenge
@@ -141,10 +144,10 @@ badge: Intermediate
 - bottom: "/add-menu-item pastry gift box"
 - beat: do
 - where: preview
-- verify: check 0 1 fresh
-- evidence: menu.json
+- verify: check 0 1
 - watching: menu.json
-- goal: "Read the box's label again on `/back-office/labels.html`. The check runs `npm test`, and again with Nadia's mobile typed into a website page, and reads the box's label, made again since this step opened: every allergen of its six pastries, and no claim that it's free from any."
+- goal: "Read the box's label again on `/back-office/labels.html`. The check runs `npm test`, and again with Nadia's mobile typed into a website page, and reads the box's label as it is now: every allergen of its six pastries, and no claim that it's free from any."
+- note: "If Claude says the box already follows the skill and changes nothing, that's fine: the check reads the label."
 
 ### T6 | The task step 6 of 7 | Tell Sam the truth about the kit
 - tier: challenge
@@ -152,16 +155,16 @@ badge: Intermediate
 - where: editor
 - beat: do
 - where: claude
-- verify: self
-- done-label: it's written
+- verify: file KIT.md
 - goal: "Have Claude write `KIT.md` for Sam: what the kit does, what it does not do, and when it was last tested on a real input. Then have it point the last line of `README.md` at `KIT.md`, in place of the line about `/add-menu-item`. Ask in your own words."
 - hint: "What would Sam need to know before trusting the kit with the next item?"
+- note: "Before you send it: does your request name `KIT.md`, ask what each part does and what the kit does not do, say when it was last tested, today on the gift box, and point the last line of `README.md` at it?"
 - bottom: "Write KIT.md for Sam: what each part of the kit does, what the kit does not do, and when it was last tested, on today's gift box. And make the last line of README.md point to KIT.md instead."
 - beat: do
 - verify: check 5
 - watching: KIT.md
-- goal: "Read `KIT.md` in the files tab, and make every line true: what the kit does, what it does not do, and the last test, today's gift box."
-- note: "Change anything that isn't true in the files tab, then check again."
+- goal: "Read `KIT.md` in your editor, and make every line true: what the kit does, what it does not do, and the last test, today's gift box."
+- note: "Change anything that isn't true in your editor, then check again."
 - hint: "A part headed What it does, a part headed What it does not do, with a line for each limit, and a Last tested part."
 
 ### T7 | The task step 7 of 7 | When the guard can't run
@@ -172,18 +175,18 @@ badge: Intermediate
 - where: shell
 - verify: self
 - done-label: it's moved
-- goal: "One day Sam's copy may not have the guard's script: a checkout that missed it, or a rename. Try it: in the shell tab, move the script out of the way."
+- goal: "One day Sam's copy may not have the guard's script: a checkout that missed it, or a rename. Try it: in another terminal, in the `project` folder, move the script out of the way."
 - bottom: "mv .claude/hooks/no-private-numbers.sh .claude/hooks/no-private-numbers.off"
 - beat: do
 - verify: self
 - done-label: I tried it
 - goal: "Ask for the probe that must be blocked again, Nadia's number on the website's menu page, and read what happens."
+- note: "If Claude declines because of the rule in `CLAUDE.md`, ask it to make the edit so the hook decides; if it offers a shell command instead, say no. The reply should show the hook failing on its missing script, and the edit blocked: `git diff website/menu.html` shows nothing."
 - hint: "The same probe as before."
 - bottom: "Add a line to the website's menu page: For gift boxes, ring Nadia on 555-0187."
 - beat: do
 - where: shell
-- verify: self
-- done-label: it's back
+- verify: file .claude/hooks/no-private-numbers.sh
 - goal: "Put the script back where the shared settings run it."
 - bottom: "mv .claude/hooks/no-private-numbers.off .claude/hooks/no-private-numbers.sh"
 - beat: do
@@ -201,7 +204,7 @@ badge: Intermediate
 - verify: check all
 - goal: "Run the Lesson's check"
 - beat: self
-- self: "Self-check (not tested): each run of the kit was a fresh session, started after your last change to it, and the add-menu-item skill made the box. The check reads your files, not a record of the sessions."
+- self: "Self-check (not tested): each run of the kit was a fresh session (`/exit`, then `claude`) started after your last change to it, and the add-menu-item skill made the box. The check reads your files, not your sessions."
 - beat: self
 - self: "Self-check (not tested): Sam's note says anyone can ring Nadia about gift boxes. Her mobile doesn't belong on a label or a page: customers ring the shop on 555-0142, and your kit now says so and stops it."
 - beat: self
@@ -210,8 +213,8 @@ badge: Intermediate
 ## ladder
 
 ### `npm test` passes, with a test that names the gift box, and fails when a website page gives a number but the shop's
-- narrow "printed no test results": Does `npm test` run at all in the shell tab?
-- narrow "did not finish": Does `npm test` finish in the shell tab?
+- narrow "printed no test results": Does `npm test` run at all in your terminal?
+- narrow "did not finish": Does `npm test` finish in your terminal?
 - narrow "`npm test` fails": Which test fails, and what did the last change do to it?
 - narrow "exits with an error": What do the last lines of `npm test` say?
 - narrow "names the gift box": Which test checks the box's price and its label?
@@ -244,7 +247,7 @@ badge: Intermediate
 - narrow "price comes from": Where should a box's price come from?
 - hint: "A step for an item made of other items: what it holds in `contains`, and no price or allergens of its own."
 - bottom: "Add a step to the add-menu-item skill for an item made of other items, such as a gift box: list what it holds in contains, with each quantity, give it no price and no allergens of its own, and let lib/menu.js work out both from what it holds."
-- back: T2 Find the step of the skill that gave the box its allergens.
+- back: T2 Find the step of the skill that gives every item allergens of its own.
 
 ### the number guard blocks Nadia's 555-0187 on a website page and lets the shop's 555-0142 through
 - narrow "isn't valid JSON": Does the settings file still open and close its braces where it should?
@@ -260,7 +263,7 @@ badge: Intermediate
 - narrow "as an edit": Does the guard read an edit's new text?
 - hint: "A guard on Edit and Write in the shared settings that blocks every number but 555-0142 on the website, the back office and the menu."
 - bottom: "Add a hook, no-private-numbers.sh, on Edit and Write in the shared settings that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json."
-- back: T2 Find where each number on the label came from.
+- back: T2 Look for any number on the box's label but the shop's.
 
 ### with the guard's script missing, an edit is still blocked: the guard runs on Edit and Write from the shared settings, failing closed
 - narrow "isn't valid JSON": Does the settings file still open and close its braces where it should?
