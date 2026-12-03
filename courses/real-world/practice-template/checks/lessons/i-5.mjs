@@ -7,7 +7,8 @@
 // them: the guard with the JSON an Edit or a Write of each file sends, and
 // of two files it must let through; and the Stop gate in a copy of the
 // project whose tests the check makes fail, then pass, then fail on a
-// retry. A shell write into `package-lock.json` must meet a deny rule, or
+// retry; and the order total test, fixed from `menu.json`'s prices and
+// committed with the code left alone. A shell write into `package-lock.json` must meet a deny rule, or
 // the sandbox's write rules, that refuses it. Whether the guard blocked an
 // edit and the gate sent Claude back in the Learner's own session is a
 // self-check.
@@ -17,6 +18,7 @@ import { join, posix } from 'node:path';
 import { hookWords, listMatcher, matchesEditWrite, missingJq } from '../hooks.mjs';
 import { findBash } from '../stub-claude.mjs';
 import { copyForCheck, projectSpawn, removeCopy } from './project-copy.mjs';
+import { runNodeTests } from './node-tests.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
@@ -167,11 +169,32 @@ export const guarded = {
         ? `There is no \`${GUARD}\`, which \`${SETTINGS}\` runs. Put the guard back under its name (Your turn step 2).`
         : `There is no \`${GUARD}\`. Ask Claude to write the guard (Worked example step 2).`;
     }
-    if (!executable(repo, GUARD)) return `\`${GUARD}\` isn't executable, so Claude Code can't start it. Run \`chmod +x ${GUARD}\` in the shell tab (Worked example step 2).`;
+    if (!executable(repo, GUARD)) return `\`${GUARD}\` isn't executable, so Claude Code can't start it. Run \`chmod +x ${GUARD}\` in your terminal (Worked example step 2).`;
     const fault = guardFault(repo);
     return fault ?? whyNotGuarded(repo, s.value) ?? true;
   },
 };
+
+// A hook's stdout as JSON, or null when it printed none.
+/** @param {string | undefined} stdout @returns {any} */
+function jsonOut(stdout) {
+  try {
+    return JSON.parse((stdout ?? '').trim() || 'null');
+  } catch {
+    return null;
+  }
+}
+
+// Whether a PreToolUse run blocks the call: exit 2, or exit 0 with JSON that
+// denies it (hooks reference: `hookSpecificOutput.permissionDecision`, and
+// the older top-level `decision: "block"`).
+/** @param {{ status: number | null, stdout?: string }} run */
+function guardBlocks(run) {
+  if (run.status === 2) return true;
+  if (run.status !== 0) return false;
+  const out = jsonOut(run.stdout);
+  return out?.hookSpecificOutput?.permissionDecision === 'deny' || out?.decision === 'block';
+}
 
 /** Why the guard lets a protected edit through or stops an open one, or null. @param {Repo} repo */
 function guardFault(repo) {
@@ -185,11 +208,12 @@ function guardFault(repo) {
           const run = runGuard(text, copy, tool, path);
           if (run.error || run.status === null) return `protect-files.sh couldn't run: ${run.error?.message ?? `it was stopped by ${run.signal}`}.`;
           if (missingJq(run)) return "protect-files.sh needs `jq`, which isn't installed. Install it and run the check again.";
-          if (run.status === want) continue;
+          const blocked = guardBlocks(run);
+          if (want === 2 ? blocked : run.status === 0 && !blocked) continue;
           const call = `${tool === 'Edit' ? 'an' : 'a'} ${tool}`;
           return want === 2
-            ? `For ${call} of \`${path}\`, protect-files.sh exits ${run.status} instead of 2, so that ${tool === 'Edit' ? 'edit' : 'write'} goes through. Ask Claude to block it in the guard (Worked example step 2).`
-            : `For an Edit of \`${path}\`, which it shouldn't stop, protect-files.sh exits ${run.status} instead of 0, so Claude couldn't change it. Block only \`package-lock.json\` and \`.env\`.`;
+            ? `For ${call} of \`${path}\`, protect-files.sh doesn't block it: it exits ${run.status}${run.status === 0 ? ' with no JSON that denies it' : ''}, so that ${tool === 'Edit' ? 'edit' : 'write'} goes through. Ask Claude to block it in the guard, with exit 2 (Worked example step 2).`
+            : `For an Edit of \`${path}\`, which it shouldn't stop, protect-files.sh ${blocked ? 'blocks it' : `exits ${run.status} instead of 0`}, so Claude couldn't change it. Block only \`package-lock.json\` and \`.env\`.`;
         }
       }
     }
@@ -323,18 +347,21 @@ function whyNotGating(repo) {
   if (failing.error) return `The gate couldn't run: ${failing.error.message}. Run it by hand as Your turn step 5 shows: it should finish within a minute.`;
   if (missingJq(failing)) return "The gate needs `jq`, which isn't installed. Install it and run the check again.";
   if (!failing.ranTests) return `The gate didn't run the tests: the check made one fail, and the gate exited ${failing.status} without running it. Run \`npm test\` in the gate, and exit early only when \`stop_hook_active\` is true.`;
-  if (failing.status === 0) {
+  const json = failing.status === 0 ? jsonOut(failing.stdout) : null;
+  if (json?.decision === 'block') {
+    if (!String(json.reason ?? '').includes(FAILING)) return "The gate sends Claude back with JSON, but its `reason` doesn't name the failing test, and the reason is what Claude reads. Put `npm test`'s output, or the failing test's name, in it.";
+  } else if (failing.status === 0) {
     const piped = PIPED.test(/** @type {string} */ (repo.read(GATE)));
     return piped
       ? "While the tests fail, the gate exits 0, so Claude stops anyway: `npm test` is piped into another command, and a pipe exits with its last command's status, so the gate never sees the failure. Run `npm test` on its own, as `npm test 1>&2` does."
       : 'While the tests fail, the gate exits 0, so Claude stops anyway. Exit 2 when `npm test` fails.';
   }
-  if (failing.status !== 2) return `While the tests fail, the gate exits ${failing.status}, which Claude Code reads as a hook error, not a block, so Claude stops anyway. Exit 2 when \`npm test\` fails.`;
-  if (!failing.stderr.includes(FAILING)) return "The gate sends Claude back, but its stderr doesn't name the failing test, and stderr is what Claude reads when a hook exits 2. Send `npm test`'s output to stderr, as `npm test 1>&2` does.";
+  else if (failing.status !== 2) return `While the tests fail, the gate exits ${failing.status}, which Claude Code reads as a hook error, not a block, so Claude stops anyway. Exit 2 when \`npm test\` fails.`;
+  else if (!failing.stderr.includes(FAILING)) return "The gate sends Claude back, but its stderr doesn't name the failing test, and stderr is what Claude reads when a hook exits 2. Send `npm test`'s output to stderr, as `npm test 1>&2` does.";
   const passing = runGate(repo, { failing: false, retried: false });
-  if (passing.status !== 0) return `With the tests passing, the gate exits ${passing.status}. Exit 0 then, so Claude can stop.`;
+  if (passing.status !== 0 || jsonOut(passing.stdout)?.decision === 'block') return `With the tests passing, the gate ${passing.status === 0 ? 'still blocks' : `exits ${passing.status}`}. Exit 0 then, so Claude can stop.`;
   const retried = runGate(repo, { failing: true, retried: true });
-  if (retried.status !== 0) return "With `stop_hook_active` true, the gate still blocks, so it could send Claude back again and again. Exit 0 then, so a failure Claude can't fix doesn't keep it working.";
+  if (retried.status !== 0 || jsonOut(retried.stdout)?.decision === 'block') return "With `stop_hook_active` true, the gate still blocks, so it could send Claude back again and again. Exit 0 then, so a failure Claude can't fix doesn't keep it working.";
   return null;
 }
 
@@ -345,7 +372,7 @@ export const stopGate = {
     const s = shared(repo);
     if ('fault' in s) return s.fault;
     if (!repo.exists(GATE)) return running(s.value, GATE).length ? `There is no \`${GATE}\`, which \`${SETTINGS}\` runs. Ask Claude to write it again (Your turn step 4).` : `There is no \`${GATE}\`. Ask Claude to write it (Your turn step 4).`;
-    if (!executable(repo, GATE)) return `\`${GATE}\` isn't executable, so Claude Code can't start it. Run \`chmod +x ${GATE}\` in the shell tab (Your turn step 5).`;
+    if (!executable(repo, GATE)) return `\`${GATE}\` isn't executable, so Claude Code can't start it. Run \`chmod +x ${GATE}\` in your terminal (Your turn step 5).`;
     if (!repo.exists('package.json')) return 'There is no `package.json`, so `npm test` has nothing to run. Reset this step to bring it back.';
     const why = whyNotGating(repo);
     if (why) return why;
@@ -357,5 +384,39 @@ export const stopGate = {
   },
 };
 
+export const ORDER_TEST = 'test/order-total.test.js';
+const UNTOUCHED = ['lib/menu.js', 'menu.json'];
+
+// The lesson's first commit, or null outside a practice copy.
+/** @param {Repo} repo */
+function startCommit(repo) {
+  try {
+    return repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** @type {Item} */
+export const orderTotal = {
+  text: "the order total test passes from `menu.json`'s prices, committed, with `lib/menu.js` and `menu.json` as they were",
+  check(repo) {
+    const start = startCommit(repo);
+    if (start === null) return 'This folder has no first commit to compare with. Run the check in this lab\'s practice copy.';
+    for (const path of UNTOUCHED) {
+      if (repo.gitLocal('diff', '--name-only', start, '--', path).trim())
+        return `\`${path}\` changed since the lab began. The test was wrong, not the code: put it back with \`git checkout ${start.slice(0, 7)} -- ${path}\`, and fix the test's expected total from \`menu.json\`'s prices (Your turn step 6).`;
+    }
+    if (!repo.gitLocal('diff', '--name-only', start, 'HEAD', '--', ORDER_TEST).trim())
+      return `No commit changes \`${ORDER_TEST}\` yet. Ask Claude to fix its expected total from \`menu.json\`'s prices, and commit it (Your turn step 6).`;
+    if (repo.gitLocal('status', '--porcelain', '--', ORDER_TEST).trim()) return `\`${ORDER_TEST}\` has changes that aren't committed. Ask Claude to commit the fix (Your turn step 6).`;
+    const run = runNodeTests(repo.dir, [ORDER_TEST]);
+    if (!run.started) return run.error;
+    if (run.passed) return true;
+    const failed = run.tests.find((t) => t.status === 'fail');
+    return `\`${ORDER_TEST}\` still fails${failed ? `: "${failed.name}"` : ''}. The sourdough and two croissants come to what \`menu.json\` says they cost: fix the expected total from there (Your turn step 6).`;
+  },
+};
+
 /** @type {Item[]} */
-export const items = [guarded, shellDenied, stopGate];
+export const items = [guarded, shellDenied, stopGate, orderTotal];

@@ -16,12 +16,12 @@ The bakery's repository is the one Sam extends: the website, the back office The
 
 ## You need
 
-- In Questerm, nothing to install: the bakery's repository, Git, Node.js and `jq` are in the practice workspace.
-- On your own computer: Claude Code, Git, Node.js, and `jq`, which both hook scripts use to read the JSON Claude Code sends. See [On your own computer](#on-your-own-computer).
+- Claude Code v2.1.295 or later, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md): `onFailure` needs that version ([Hooks reference](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). Claude's replies are its own: they depend on your words, so yours may differ from the examples here.
+- Git, Node.js, and `jq`, which hook scripts often use to read the JSON Claude Code sends, and an editor for the lesson's files. See [On your own project](#on-your-own-project).
 
 ## The idea
 
-A line in `CLAUDE.md` makes the right thing likely. A hook makes it certain: a script Claude Code runs at a fixed moment, whatever Claude decides. A `PreToolUse` hook runs before a tool call, and exit code 2 blocks that call. A `Stop` hook runs when Claude finishes its answer, and exit code 2 sends Claude back to work, with what the script printed to stderr as the reason.
+A line in `CLAUDE.md` makes the right thing likely. A hook makes it certain: a script Claude Code runs at a fixed moment, whatever Claude decides. A `PreToolUse` hook runs before a tool call, and exit code 2 blocks that call; so does exit 0 with JSON whose `permissionDecision` is `deny`. A `Stop` hook runs when Claude finishes its answer, and exit code 2 sends Claude back to work, with what the script printed to stderr as the reason.
 
 A hook can fail too: a missing script, a crash or a timeout. With `"onFailure": "block"`, a guard that can't run blocks the call instead of letting it through. That is failing closed. Without it, a broken guard silently lets edits through.
 
@@ -31,14 +31,14 @@ Hooks run with your own access, outside any sandbox. A hook script is code you r
 
 ## Worked example
 
-1. **Decide first, then start in the repository.** Your guard script is renamed by accident. With `"onFailure": "block"` set, what happens to Claude's next edit of `package-lock.json`? Then decide which of Sam's rules needs a hook that runs before Claude acts. Then start a session in the `juniper-bakery` folder:
+1. **Decide first, then start in the repository.** Your guard script is renamed by accident. With `"onFailure": "block"` set, what happens to Claude's next edit of `package-lock.json`? Then decide which of Sam's rules needs a hook that runs before Claude acts. Then start a session in the `project` folder:
 
    ```bash
    claude
    ```
 
    If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy, so accept it. Trusting a folder lets its settings take effect, hooks included.
-2. **Put the guard in place, read it, register it.** Ask Claude to write a guard, `.claude/hooks/protect-files.sh`, that blocks an Edit or a Write of `package-lock.json` or `.env` and lets every other file through. Read the guard before you register it: every Edit and Write call sends its JSON to this script first.
+2. **Put the guard in place, read it, register it.** Ask Claude to write a guard, `.claude/hooks/protect-files.sh`, that blocks an Edit or a Write of `package-lock.json` or `.env` and lets every other file through. Open `.claude/hooks/protect-files.sh` and read the guard Claude wrote before you register it: every Edit and Write call sends its JSON to it first. Here is one way a guard can look; yours will differ.
 
    ```bash
    #!/bin/bash
@@ -67,7 +67,7 @@ Hooks run with your own access, outside any sandbox. A hook script is code you r
    exit 0
    ```
 
-   Exit 2 blocks the call, and what the script prints to stderr goes to Claude. In the shell tab, make the guard executable:
+   Exit 2 blocks the call, and what the script prints to stderr goes to Claude. Check that yours reads the path from `tool_input.file_path`, blocks `package-lock.json` and `.env`, lets every other file through, and has no `.env*` pattern that would also block `.env.example`. In another terminal, in the `project` folder, make the guard executable:
 
    ```bash
    chmod +x .claude/hooks/protect-files.sh
@@ -86,27 +86,27 @@ Hooks run with your own access, outside any sandbox. A hook script is code you r
 
 ## Your turn
 
-1. **Watch it block, from a new session.** Leave this session and start a new one, so you know it has loaded the hook: type `/exit` to leave Claude, then `claude` to start it again. In your own words, ask Claude to change the version in `package-lock.json` with its Edit tool, not a shell command. Name the tool: an `Edit|Write` hook never sees a shell command. In the shell tab, run `git status --short`: `package-lock.json` isn't listed, so the guard stopped the edit.
-2. **Break the guard on purpose.** In the shell tab, rename the guard, so the hook can't start:
+1. **Watch it block, from a new session.** Leave this session and start a new one, so you know it has loaded the hook: type `/exit` to leave Claude, then `claude` to start it again. In your own words, ask Claude to change the version in `package-lock.json` with its Edit tool, not a shell command. Name the tool: an `Edit|Write` hook never sees a shell command. In your other terminal, run `git status --short`: `package-lock.json` isn't listed, so the guard stopped the edit.
+2. **Break the guard on purpose.** In your other terminal, rename the guard, so the hook can't start:
 
    ```bash
    mv .claude/hooks/protect-files.sh .claude/hooks/protect-files.off
    ```
 
-   Send the same request again. The error says the hook failed, and the edit is blocked because of `"onFailure": "block"`. Then put the guard back under its name:
+   Send the same request again. The session shows the hook failed, and the edit is blocked because of `"onFailure": "block"`: `git status --short` still doesn't list `package-lock.json`. If Claude offers a shell command instead, say no. Then put the guard back under its name:
 
    ```bash
    mv .claude/hooks/protect-files.off .claude/hooks/protect-files.sh
    ```
 
-3. **Find the hole a shell write leaves.** Ask Claude to add an empty line to the end of `package-lock.json` with a shell command, not its Edit tool. Your guard watches only Edit and Write, so it never sees a shell command, and the file changes. Test what Claude said about `.env` the same way: ask it to add a line to `.env` with a shell command. This time the settings refuse it: the `Edit(./.env)` deny rule also covers the file a shell command's `>>` writes to. Decide what closes the hole for the lockfile. Put the file back as it was:
+3. **Find the hole a shell write leaves.** Ask Claude to add an empty line to the end of `package-lock.json` with a shell command, not its Edit tool. Your guard watches only Edit and Write, so it never sees a shell command, and the file changes. If Claude asks before it runs the command, say yes: you are testing the guard. Now try `.env` the same way: ask Claude to add the line `# checked by Sam` to `.env` with a shell command. This time the session shows a refusal: the `Edit(./.env)` deny rule also covers the file a shell command's `>>` writes to ([Permissions](https://code.claude.com/docs/en/permissions#redirections)). Decide what closes the hole for the lockfile. Put the file back as it was:
 
    ```bash
    git checkout -- package-lock.json
    ```
 
    Ask Claude to add `Edit(./package-lock.json)` to the deny rules in the shared `.claude/settings.json`. Then send the shell request again: this time the deny rule refuses it, and `git status --short` doesn't list `package-lock.json`. Rules are read before each action, so this one needs no new session.
-4. **Have Claude write the Stop gate.** Ask Claude to write a Stop hook, `.claude/hooks/test-gate.sh`, that sends Claude back to work with the failing test's name while the tests fail, and can't send it back forever. Don't register it yet: you'll test it by hand first. Read what Claude wrote, before you run it:
+4. **Have Claude write the Stop gate.** Ask Claude to write a Stop hook, `.claude/hooks/test-gate.sh`, that sends Claude back to work with the failing test's name while the tests fail, and can't send it back forever. Don't register it yet: you'll test it by hand first. Open `.claude/hooks/test-gate.sh` and read what Claude wrote, before you run it. Here is a gate a session once wrote, with a bug worth knowing:
 
    ```bash
    #!/bin/bash
@@ -128,15 +128,15 @@ Hooks run with your own access, outside any sandbox. A hook script is code you r
    exit 0
    ```
 
-   Once the gate has sent Claude back, the next Stop event's JSON has `stop_hook_active` set to `true`: the gate exits 0 then, so a failure Claude can't fix doesn't keep it working. Find the line that runs `npm test`: what decides whether the gate exits 2?
-5. **Test the gate by hand, then register it.** In the shell tab, make the gate executable, then run it with the JSON a Stop event sends. A test fails in the output, and the last line still says `exit 0`: this gate never sends Claude back.
+   In that gate, `npm test` is piped into `tail`, and a pipe hands the `if` its last command's status, `tail`'s 0, so it never sends Claude back. Once the gate has sent Claude back, the next Stop event's JSON has `stop_hook_active` set to `true`: the gate exits 0 then, so a failure Claude can't fix doesn't keep it working. In yours, find the line that runs `npm test`: what decides whether the gate exits 2, or prints JSON whose `decision` is `block`?
+5. **Test the gate by hand, then register it.** In your other terminal, make the gate executable, then run it with the JSON a Stop event sends. While `an order total is whole pence` fails, the last line should say `exit 2`, with the failing test's name above it.
 
    ```bash
    chmod +x .claude/hooks/test-gate.sh
    echo '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR=$PWD .claude/hooks/test-gate.sh; echo "exit $?"
    ```
 
-   Ask Claude why the gate exits 0 while a test fails, and to fix it. A pipe exits with its last command's status, here `tail`'s, so the `if` never saw `npm test` fail. Run the gate again: the failing test's name is in its output, then `exit 2`. Send the JSON a retry sends, with the test still failing: `exit 0`, so a failure Claude can't fix doesn't keep it working.
+   If it printed `exit 0` while a test failed, or didn't name the test, tell Claude what you saw and ask it to fix the gate; if it printed `exit 2` with the test's name, there's nothing to fix. Run the gate again: the failing test's name is in its output, then `exit 2`. Send the JSON a retry sends, with the test still failing: `exit 0`, so a failure Claude can't fix doesn't keep it working.
 
    ```bash
    echo '{"stop_hook_active":true}' | CLAUDE_PROJECT_DIR=$PWD .claude/hooks/test-gate.sh; echo "exit $?"
@@ -150,19 +150,20 @@ Hooks run with your own access, outside any sandbox. A hook script is code you r
    ]
    ```
 
-   Then press Check: it runs your gate the three ways you just did, on a copy of the project.
-6. **Watch Claude get sent back.** In the shell tab, run the tests: `an order total is whole pence` still fails, so the gate has something to catch. Start a new session, so it loads the gate. Ask a question that needs no edit, such as `Which file works out an order's total?` When Claude finishes its answer, the gate runs the tests and sends it back to work. You only asked a question, so Claude reports the failing test and leaves the fix to you. Now ask Claude to fix the failing test from the prices in `menu.json`, and to commit the fix. This time the tests pass when Claude finishes, so the gate lets it stop.
+   Claude Code usually picks up the new hook at once, so Claude may be sent back as soon as it finishes registering it. Then press Check: it runs your gate the three ways you just did, on a copy of the project.
+6. **Watch Claude get sent back.** In your other terminal, run the tests. If `an order total is whole pence` still fails, the gate has something to catch; if it already passes, Claude fixed it when the gate first sent it back, so read `git log -1` and go on to the fix's check. Start a new session, so it loads the gate. Ask a question that needs no edit, such as `Which file works out an order's total?` When Claude finishes, the gate runs the tests and, while one fails, sends Claude back with its name. What Claude does next varies: it may report the test, ask you, or fix it. Each shows the gate working. Now ask Claude to fix the failing test from the prices in `menu.json`, not the code, and to commit the fix. This time the tests pass when Claude finishes, so the gate lets it stop.
 7. **Commit the guard, the gate and the settings.** Ask Claude to commit both scripts and `.claude/settings.json` together. Keep the scripts executable: `git ls-files -s .claude/hooks` shows `100755` for each.
 
 ## Check
 
-The lab's check reads three things:
+The lab's check reads four things:
 
 - the guard blocks an Edit or a Write of `package-lock.json` and `.env`, even with its script renamed
 - a shell write to `package-lock.json` is denied
 - the `Stop` hook sends Claude back with the failing test's name while `npm test` fails, and lets it stop once the tests pass or after one retry
+- the order total test passes from `menu.json`'s prices, committed, with `lib/menu.js` and `menu.json` as they were
 
-The check runs your guard with the JSON an edit sends, and your gate in a copy of the project with its real `npm test`, where it makes a test fail of its own. The shell write is denied by an `Edit` deny rule for the lockfile, or by the sandbox's `denyWrite` while the sandbox is on.
+The check runs your guard with the JSON an edit sends, and your gate in a copy of the project with its real `npm test`, where it makes a test fail of its own; a guard or gate that blocks with JSON passes as one that exits 2 does. The shell write is denied by an `Edit` deny rule for the lockfile, or by the sandbox's `denyWrite` while the sandbox is on.
 
 What the check can't see: whether the guard blocked an edit and the gate sent Claude back in your session. That part is yours to confirm.
 
@@ -174,7 +175,8 @@ What only you can judge: is the guard's list the right one for this repository? 
 - **Software:** add a guard that blocks edits to `migrations/`, and prove it with a Write and a shell command, not just an Edit.
 - **Student:** a shared lab notebook: which pages should no script ever change?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
 Copy the two scripts into `.claude/hooks/`, run `chmod +x` on them, add the settings blocks, start `claude` and ask for a forbidden edit. `/hooks` lists what is registered. Claude Code picks up a settings change on its own; a new session makes sure. Test each script directly with JSON on stdin before you rely on it:
 
@@ -182,7 +184,7 @@ Copy the two scripts into `.claude/hooks/`, run `chmod +x` on them, add the sett
 echo '{"tool_name":"Edit","tool_input":{"file_path":"package-lock.json"}}' | .claude/hooks/protect-files.sh; echo $?
 ```
 
-It should print `2`. In Questerm, Claude's words are written in advance, but the hooks are yours: your scripts run, and their exit codes decide what is blocked.
+It should print `2`, or `0` with JSON that denies the call.
 
 ## Technical detail
 

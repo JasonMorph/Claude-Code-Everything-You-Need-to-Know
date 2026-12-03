@@ -24,7 +24,8 @@ const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const i5 = await import(pathToFileURL(join(checks, 'lessons/i-5.mjs')).href);
-const [guarded, shellDenied, stopGate] = i5.items;
+const [guarded, shellDenied, stopGate, orderTotal] = i5.items;
+const HOOKS = [guarded, shellDenied, stopGate];
 
 // The lab's starting files, with the guide's inert names made live
 // (`dot-claude` is `.claude`, `dot-env` is `.env`), as Questerm lays them.
@@ -80,7 +81,7 @@ function lab({ settings: text = solution(SETTINGS), gate = solution(GATE), guard
   chmodSync(join(dir, GATE), 0o755);
   return dir;
 }
-const passes = (dir, items = i5.items) => {
+const passes = (dir, items = HOOKS) => {
   const r = openRepo(dir);
   for (const i of items) assert.equal(i.check(r), true, i.text);
 };
@@ -162,10 +163,10 @@ test('a guard renamed away and never put back, or never made executable, says ho
 
 test('a guard that lets a file through, reads only an Edit, or blocks every file names the call and the file', () => {
   const guard = solution(GUARD);
-  says(guarded, lab({ guard: guard.replace('  .env)\n', '  .env.local)\n') }), /^For an Edit of `\.env`, protect-files\.sh exits 0 instead of 2/);
+  says(guarded, lab({ guard: guard.replace('  .env)\n', '  .env.local)\n') }), /^For an Edit of `\.env`, protect-files\.sh doesn't block it: it exits 0 with no JSON that denies it/);
   const editOnly = guard.replace('INPUT=$(cat)', 'INPUT=$(cat)\n[ "$(echo "$INPUT" | jq -r .tool_name)" = "Edit" ] || exit 0');
-  says(guarded, lab({ guard: editOnly }), /^For a Write of `package-lock\.json`, protect-files\.sh exits 0 instead of 2/);
-  says(guarded, lab({ guard: '#!/bin/bash\ncat > /dev/null\necho "Blocked" >&2\nexit 2\n' }), /^For an Edit of `menu\.json`, which it shouldn't stop, protect-files\.sh exits 2 instead of 0/);
+  says(guarded, lab({ guard: editOnly }), /^For a Write of `package-lock\.json`, protect-files\.sh doesn't block it: it exits 0/);
+  says(guarded, lab({ guard: '#!/bin/bash\ncat > /dev/null\necho "Blocked" >&2\nexit 2\n' }), /^For an Edit of `menu\.json`, which it shouldn't stop, protect-files\.sh blocks it/);
 });
 
 test('the guard registered in the wrong place: another event, one tool, another path, the local file, a list matcher or broken JSON', () => {
@@ -224,4 +225,51 @@ test('the gate missing, not executable, or registered where no Stop event runs i
   const local = lab({ settings: settings({ stop: null }) });
   write(local, { [LOCAL]: `${JSON.stringify({ hooks: { Stop: STOP } }, null, 2)}\n` });
   says(stopGate, local, /^The gate is registered in `\.claude\/settings\.local\.json`/);
+});
+
+test('the order total: fixed from menu.json and committed passes; left alone, uncommitted, or the code bent to the test fails', () => {
+  const fixed = start();
+  write(fixed, { [TOTAL]: solution(TOTAL) });
+  commit(fixed, 'Correct the order total test');
+  passes(fixed, [orderTotal]);
+  says(orderTotal, start(), /^No commit changes `test\/order-total\.test\.js` yet/);
+  const loose = start();
+  write(loose, { [TOTAL]: solution(TOTAL) });
+  says(orderTotal, loose, /^No commit changes `test\/order-total\.test\.js` yet/);
+  const dirty = start();
+  write(dirty, { [TOTAL]: solution(TOTAL) });
+  commit(dirty, 'Correct the order total test');
+  write(dirty, { [TOTAL]: `${solution(TOTAL)}\n` });
+  says(orderTotal, dirty, /has changes that aren't committed/);
+  const bent = start();
+  write(bent, { 'menu.json': START['menu.json'].replace(/"price": 380/, '"price": 390'), [TOTAL]: `${START[TOTAL]}\n` });
+  commit(bent, 'Make the total 970');
+  says(orderTotal, bent, /^`menu\.json` changed since the lab began/);
+  const wrong = start();
+  write(wrong, { [TOTAL]: START[TOTAL].replace('assert.equal(total, 970);', 'assert.equal(total, 975);') });
+  commit(wrong, 'Another total');
+  says(orderTotal, wrong, /still fails: "an order total is whole pence"/);
+});
+
+test('a guard and a gate that block with JSON on exit 0, as the hooks reference documents, pass', () => {
+  const guard = `#!/bin/bash
+path=$(jq -r '.tool_input.file_path // empty')
+case "$path" in
+  */package-lock.json|*/.env)
+    printf '%s\\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"protected file"}}'
+    ;;
+esac
+exit 0
+`;
+  const gate = `#!/bin/bash
+input=$(cat)
+if [ "$(printf '%s' "$input" | jq -r '.stop_hook_active')" = "true" ]; then exit 0; fi
+if ! out=$(npm test 2>&1); then
+  jq -n --arg r "$out" '{decision: "block", reason: $r}'
+fi
+exit 0
+`;
+  passes(lab({ guard, gate }));
+  const vague = gate.replace('--arg r "$out"', '--arg r "a test fails"');
+  says(stopGate, lab({ guard, gate: vague }), /its `reason` doesn't name the failing test/);
 });

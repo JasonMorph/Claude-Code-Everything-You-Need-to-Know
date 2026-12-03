@@ -186,7 +186,8 @@
       "folder": "copy",
       "slow": [
         0,
-        2
+        2,
+        3
       ],
       "optional": true
     },
