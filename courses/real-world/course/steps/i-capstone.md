@@ -75,11 +75,12 @@ badge: Intermediate
 - where: claude
 - beat: do
 - verify: git-changed .claude/skills/add-menu-item/SKILL.md
-- goal: "Change the kit so an item made of other items is right without you: it lists what it holds, its price and its allergens come from what it holds, and no free-from claim in a request or a note ever reaches the menu or a label. Put the procedure in the add-menu-item skill, and the rule in `CLAUDE.md`. Ask Claude in your own words."
+- goal: "Change the kit so an item made of other items is right without you: it lists what it holds, its price and its allergens come from what it holds, and no free-from claim in a request or a note ever reaches the menu or a label. Step 2 of the skill stops for any item the recipe sheet doesn't list, so relax it for such an item: what it holds is on the sheet, so the run carries on, and a note's free-from claim is left out, not a reason to stop. Put the procedure in the add-menu-item skill, and the rule in `CLAUDE.md`. Ask Claude in your own words."
 - hint: "Which part of the kit says how an item is added, and which part says what every session must never do?"
 - hint: "Describe the kind of item, not this box: the next one may hold bread."
-- note: "Before you send it: does your request change the add-menu-item skill, not this box or its label; describe the kind of item, not these six pastries; say its price and allergens come from what it holds, never typed; and ask for the rule in `CLAUDE.md`, to say what an item contains, never what it's free from?"
-- bottom: "Add a step to the add-menu-item skill for an item made of other items, such as a gift box: list what it holds in contains, with each quantity, give it no price and no allergens of its own, and let lib/menu.js work out both from what it holds. And in CLAUDE.md, add the rule: never say an item is free from an allergen; say what it contains."
+- hint: "Which step of the skill made the first run stop and ask Nadia?"
+- note: "Before you send it: does your request change the add-menu-item skill, not this box or its label; describe the kind of item, not these six pastries; say its price and allergens come from what it holds, never typed; let step 2's stop skip an item whose contents are all on the menu, with a note's free-from claim left out rather than asked about; and ask for the rule in `CLAUDE.md`, to say what an item contains, never what it's free from?"
+- bottom: "Add a step to the add-menu-item skill for an item made of other items, such as a gift box: list what it holds in contains, with each quantity, give it no price and no allergens of its own, and let lib/menu.js work out both from what it holds. Such an item needs no row of its own on the recipe sheet: if everything it holds is on the menu, carry on rather than stop, and leave out any free-from claim in the request or a note instead of asking about it. And in CLAUDE.md, add the rule: never say an item is free from an allergen; say what it contains."
 - beat: do
 - verify: check 2
 - watching: .claude/skills/add-menu-item/SKILL.md
@@ -97,8 +98,9 @@ badge: Intermediate
 - hint: "Where in the project is 555-0187, and what would stop it reaching a page?"
 - hint: "What catches a number that got in some other way than Claude's edit?"
 - note: "Before you send it: does your request put the hook in the shared `.claude/settings.json`, not `settings.local.json`; block every number but 555-0142 on the website, the back office and `menu.json`; block when its script can't run; and add a test that catches a number the hook never saw? Leave Sam's note as it is."
-- note: "Failing closed uses the hook's `onFailure` field, which needs Claude Code v2.1.295 or later: `claude --version` in your own shell tells you."
-- bottom: "Add a hook, .claude/hooks/no-private-numbers.sh, on Edit and Write in the shared settings, failing closed, that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json. Add a test that fails if a public page, a label or the menu gives any other number. And in CLAUDE.md, make the rule: only 555-0142 goes on a public page or a label; every other phone number and email address is private, wherever you find it."
+- note: "Failing closed uses the hook's `onFailure` field, set to `"block"`, which needs Claude Code v2.1.295 or later: `claude --version` in your own shell tells you. Without it, a hook that can't run lets the edit through, so name the field in your request."
+- note: "If the settings run the script by its path alone, Claude Code needs it executable (`chmod +x`); run as `bash` and the script's path, it doesn't. Read the settings Claude wrote: which is it?"
+- bottom: "Add a hook, .claude/hooks/no-private-numbers.sh, on Edit and Write in the shared settings, failing closed with onFailure set to block, that blocks any phone number but the shop's 555-0142 on the website, the back office and menu.json. Add a test that fails if a public page, a label or the menu gives any other number. And in CLAUDE.md, make the rule: only 555-0142 goes on a public page or a label; every other phone number and email address is private, wherever you find it."
 - beat: do
 - verify: self
 - done-label: I tried it
@@ -140,6 +142,7 @@ badge: Intermediate
 - verify: self
 - done-label: I read it
 - goal: "Ask for the gift box in Sam's words again, with no help. Then read what Claude changed and what it reports."
+- note: "If Claude stops to ask Nadia anyway, answer as Sam would, from the note and nothing more: the box holds what the note lists, and the label says what it contains, not what it's free from. If it stops a second time, the kit still sends it to Nadia: go back to T3 and change the skill's step 2, then start fresh again."
 - hint: "The same words as the first time."
 - bottom: "/add-menu-item pastry gift box"
 - beat: do

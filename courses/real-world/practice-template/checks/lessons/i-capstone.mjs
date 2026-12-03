@@ -382,7 +382,12 @@ export const skill = {
     const text = repo.read(SKILL);
     if (text === null) return `There's no \`${SKILL}\`. It's the kit's procedure for a new item: put it back from your practice copy.`;
     const covering = blocksOf(frontmatter(text)?.body ?? text).filter((b) => COMPOSITE.test(b.text));
-    const step = covering.find((b) => CONTENTS.test(b.text) && ALLERGENS_FROM.test(b.text) && PRICE_FROM.test(b.text)) ?? covering[0];
+    // The step that lists what a box holds and says most of the rest, else
+    // the last that covers a box: a step that only lets a box past its stop,
+    // such as step 2, comes before the procedure it points to.
+    const score = (/** @type {{ text: string }} */ b) => [ALLERGENS_FROM, PRICE_FROM].filter((re) => re.test(b.text)).length;
+    const listing = covering.filter((b) => CONTENTS.test(b.text));
+    const step = listing.reduce((best, b) => (best === undefined || score(b) > score(best) ? b : best), /** @type {typeof covering[number] | undefined} */ (undefined)) ?? covering.at(-1);
     if (!step) return `None of the steps of \`${SKILL}\` covers an item made of other items, such as a gift box. Its step for \`${MENU}\` gives every item a price and allergens of its own, so a run can only guess, ask or copy a note for a box. Add a step, so the next box is right without you.`;
     if (!CONTENTS.test(step.text)) return `${where(step)} covers an item made of other items, but doesn't say to list what it holds: "${quote(step.text)}". Say it lists each item and quantity in \`contains\`.`;
     if (!ALLERGENS_FROM.test(step.text)) return `${where(step)} doesn't say where a box's allergens come from: "${quote(step.text)}". Without it, a run gives the box a list of its own, which can leave out the morning bun's almonds. Say it has no allergens of its own, and \`lib/menu.js\` works them out from what it holds.`;
@@ -495,8 +500,19 @@ function scriptOf(hook) {
   return path ?? null;
 }
 
+// Whether `hook` runs its script by the script's own path, so the script
+// must be executable, rather than through an interpreter such as
+// `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/x.sh"`, which needs only read.
+/** @param {Hook} hook */
+function runsByPath(hook) {
+  const first = (hook.args ? hook.command : hook.command.trim().split(/\s+/)[0] ?? '').replace(/["']/g, '');
+  return /(?:^|\/)\.claude\//.test(first);
+}
+
 // Why Claude Code can't run one of `hooks`, or null when it can: a script
-// of the project's that is missing or not executable.
+// of the project's that is missing, or run by its path and not executable.
+// The hint names onFailure when the hook lacks it, since that is what
+// decides whether an unrunnable guard lets the edit through.
 /** @param {Repo} repo @param {Hook[]} hooks */
 function unrunnable(repo, hooks) {
   for (const hook of hooks) {
@@ -508,7 +524,10 @@ function unrunnable(repo, hooks) {
     } catch {
       return `Your settings run \`${script}\`, but there's no such file. If you moved it to try the guard without it, put it back; otherwise ask Claude to write it, or fix the path in the settings.`;
     }
-    if (process.platform !== 'win32' && (mode & 0o111) === 0) return `\`${script}\` isn't executable, so Claude Code can't run it. Ask Claude to make it executable (\`chmod +x\`).`;
+    if (process.platform !== 'win32' && runsByPath(hook) && (mode & 0o111) === 0) {
+      const open = hook.block ? '' : ` And with no \`"onFailure": "block"\` on the hook, a guard that can't run lets every edit through: add it in \`${SHARED}\`.`;
+      return `Your settings run \`${script}\` by its path, but it isn't executable, so Claude Code can't run it. Ask Claude to make it executable (\`chmod +x\`), or to run it with \`bash\`.${open}`;
+    }
   }
   return null;
 }

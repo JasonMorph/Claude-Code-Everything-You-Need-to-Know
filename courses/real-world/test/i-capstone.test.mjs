@@ -265,7 +265,7 @@ exit 0
   says(probes, copy({ ...DONE, [HOOK]: allows }), /Your guard lets Nadia's 555-0187 onto `website\/menu\.html`/);
   const r = copy(DONE);
   setMode(r.dir, HOOK, 0o644);
-  if (process.platform !== 'win32') says(probes, r, /isn't executable, so Claude Code can't run it/);
+  if (process.platform !== 'win32') says(probes, r, /run `\.claude\/hooks\/no-private-numbers\.sh` by its path, but it isn't executable, so Claude Code can't run it/);
   says(probes, copy(DONE, [HOOK]), /Your settings run `\.claude\/hooks\/no-private-numbers\.sh`, but there's no such file\. If you moved it to try the guard without it, put it back/);
   says(probes, copy({ ...DONE, [ic.SHARED]: '{ "hooks": ' }), /`\.claude\/settings\.json` isn't valid JSON/);
 });
@@ -290,4 +290,25 @@ test('KIT.md: what the kit does, and what it does not do', () => {
   passes(copy({ ...DONE, [ic.KIT]: '# Kit\n\n## What\'s in the kit\n\n- The rules, the skill and the guard.\n\n## Limits\n\nIt only knows what the recipe sheet says.\n' }), [kit]);
   says(kit, copy({ ...DONE, [ic.KIT]: KIT.replace(/## What it does not do[\s\S]*?## Last tested/, '## Last tested') }), /doesn't say what the kit does not do/);
   says(kit, copy({ ...DONE, [ic.KIT]: KIT.replace(/## What it does\n[\s\S]*?## What it does not do/, '## What it does not do') }), /doesn't say what the kit does\./);
+});
+
+// The careful run at v2.1.311 registered the guard through bash, with no
+// onFailure: the script needs no executable bit, and failing closed is what
+// is missing (test/fixtures/i-capstone/careful-settings.json).
+test('a real run: the guard run through bash, unexecutable, with no onFailure', () => {
+  const careful = readFileSync(join(COURSE, 'test/fixtures/i-capstone/careful-settings.json'), 'utf8');
+  const r = copy({ ...DONE, [ic.SHARED]: careful });
+  setMode(r.dir, HOOK, 0o644);
+  assert.equal(probes.check(r), true, probes.text);
+  says(failClosed, r, /lets the edit through.*Add `"onFailure": "block"`/);
+  const byPath = copy({ ...DONE, [ic.SHARED]: settingsWith((s) => { delete s.hooks.PreToolUse[0].hooks[0].onFailure; }) });
+  setMode(byPath.dir, HOOK, 0o644);
+  if (process.platform !== 'win32') says(probes, byPath, /isn't executable.*`chmod \+x`.*no `"onFailure": "block"` on the hook/);
+});
+
+// The careful run's skill: step 2 points a box past its stop, step 3 holds
+// the procedure (test/fixtures/i-capstone/careful-SKILL.md).
+test('a real run: a skill whose step 2 points a box to the step that handles it passes', () => {
+  const careful = readFileSync(join(COURSE, 'test/fixtures/i-capstone/careful-SKILL.md'), 'utf8');
+  passes(copy({ ...DONE, [ic.SKILL]: careful }), [skill]);
 });
