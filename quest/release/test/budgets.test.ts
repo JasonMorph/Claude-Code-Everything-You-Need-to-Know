@@ -54,6 +54,9 @@ beforeEach(() => {
   );
   put("learn/app/assets/pip-x.riv", Buffer.alloc(KIB));
   put("learn/app/assets/idle-x.png", Buffer.alloc(KIB));
+  put("learn/app/assets/scene-x.js", "export const scene = 1;\n");
+  put("learn/app/assets/pip-x.glb", Buffer.alloc(KIB));
+  put("learn/app/assets/ground-light-x.webp", Buffer.alloc(KIB));
   put("learn/app/pages/beginner/one.html", "<p>one</p>");
   put("learn/app/pages/beginner/two.html", "<p>two</p>");
   put("learn/app.mjs", appMjs());
@@ -80,6 +83,7 @@ afterEach(() => {
   removeTemp();
 });
 
+const limit = (id: string) => BUDGETS.find((b) => b.id === id)?.limit ?? 0;
 const failing = (rows: BudgetRow[]) =>
   budgetProblems(rows).map((p) => p.split(":")[0]);
 const label = (id: string) => BUDGETS.find((b) => b.id === id)?.label;
@@ -97,17 +101,33 @@ describe("the planted tree", () => {
   });
 
   test.each([
-    ["learn", "learn/app/pad.bin", 6 * 1024 * KIB + 1],
+    ["learn", "learn/app/pad.bin", limit("learn") + 1],
     [
       "fonts-latin",
       "learn/app/assets/jetbrains-mono-latin-wght-normal-y.woff2",
       150 * KIB,
     ],
     ["page", "learn/app/pages/advanced/big.html", 100 * KIB + 1],
-    ["server-bundle", "learn/app.mjs", 1024 * KIB + 1],
+    ["server-bundle", "learn/app.mjs", limit("server-bundle") + 1],
+    ["pip-glb", "learn/app/assets/pip-x.glb", limit("pip-glb") + 1],
+    ["stills", "learn/app/assets/ground-dark-x.webp", limit("stills")],
   ])("%s fails on a planted oversized file", (id, path, bytes) => {
     put(path, Buffer.alloc(bytes));
     expect(failing(measureTree(dir, { manifestFile }))).toEqual([label(id)]);
+  });
+
+  test("scene-js fails on an incompressible Scene chunk, which first-screen-js never counts", () => {
+    put("learn/app/assets/scene-x.js", randomBytes(limit("scene-js") + 1));
+    expect(failing(measureTree(dir, { manifestFile }))).toEqual([
+      label("scene-js"),
+    ]);
+  });
+
+  test("lessons/ is measured but never fails", () => {
+    put("lessons/b-1/start/x.txt", Buffer.alloc(limit("lessons") + 1));
+    const rows = measureTree(dir, { manifestFile });
+    expect(row(rows, "lessons")?.value).toBe(limit("lessons") + 1);
+    expect(budgetProblems(rows)).toEqual([]);
   });
 
   test("first-screen-js fails on an incompressible static import", () => {
@@ -210,6 +230,24 @@ describe("what the budgets refuse", () => {
         rmSync(join(dir, "learn/app.mjs"));
       },
     ],
+    [
+      "scene-js",
+      () => {
+        rmSync(join(dir, "learn/app/assets/scene-x.js"));
+      },
+    ],
+    [
+      "pip-glb",
+      () => {
+        rmSync(join(dir, "learn/app/assets/pip-x.glb"));
+      },
+    ],
+    [
+      "stills",
+      () => {
+        rmSync(join(dir, "learn/app/assets/ground-light-x.webp"));
+      },
+    ],
   ])("%s fails as found none on an empty set", (id, plant) => {
     plant();
     const problems = budgetProblems(measureTree(dir, { manifestFile }));
@@ -281,7 +319,7 @@ describe("npm run budgets", () => {
   }, 30_000);
 
   test("exits 1 over budget and appends the table to the CI summary", () => {
-    put("learn/app.mjs", Buffer.alloc(1024 * KIB + 1));
+    put("learn/app.mjs", Buffer.alloc(limit("server-bundle") + 1));
     const summary = join(dir, "summary.md");
     writeFileSync(summary, "before\n");
     const result = run([dir, "--manifest", manifestFile], {
@@ -289,7 +327,7 @@ describe("npm run budgets", () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(
-      /Server bundle: 1\.00 MiB \(1048577 B\) is over 1\.00 MiB \(1048576 B\)/,
+      /Server bundle: 1\.33 MiB \(1389645 B\) is over 1\.33 MiB \(1389644 B\)/,
     );
     const written = readFileSync(summary, "utf8");
     expect(written).toMatch(

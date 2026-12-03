@@ -20,6 +20,12 @@ import { walk } from "./template.mjs";
 
 const KIB = 1024;
 const MIB = 1024 * KIB;
+/** The Scene's budgets, measured plus 15% (L8, 2026-12-03): chunk 302,389 B gzipped, pip.glb 232,792 B, stills 45,764 B. */
+const SCENE_JS_LIMIT = 347_747;
+const PIP_GLB_LIMIT = 267_711;
+const STILLS_LIMIT = 52_629;
+/** The Fix-It template's learn/ (6,714,522 B, L12) with the Scene's files (chunk 1,097,321 B, pip.glb 232,792 B, stills 45,764 B), plus 15%. */
+const LEARN_LIMIT = 9_303_959;
 
 /**
  * The budgets. A limit changes only on purpose, with the reason in the PR.
@@ -27,11 +33,16 @@ const MIB = 1024 * KIB;
  */
 export const BUDGETS = Object.freeze(
   [
-    /** Item 1: all of learn/ on disk. */
+    /**
+     * Item 1: all of learn/ on disk. The Fix-It template's, with the Scene
+     * (its chunk, pip.glb and stills), measured plus 15%: the Scene, the
+     * built-in terminal and the Rive runtime, which still ships for the 2D
+     * Pip (Lesson steps, reduced motion, Save-Data, no WebGL2) (L8).
+     */
     {
       id: "learn",
       label: "learn/ total",
-      limit: 6 * MIB,
+      limit: LEARN_LIMIT,
       unit: "bytes",
       on: true,
     },
@@ -69,11 +80,53 @@ export const BUDGETS = Object.freeze(
       unit: "bytes",
       on: true,
     },
-    /** Item 5: the server bundle, learn/app.mjs. */
+    /**
+     * The Scene's own chunk (three, React Three Fiber and the renderer),
+     * gzipped: loaded after the first screen, so not in first-screen-js.
+     * Measured plus 15% (L8).
+     */
+    {
+      id: "scene-js",
+      label: "Scene JS (gzip)",
+      limit: SCENE_JS_LIMIT,
+      unit: "bytes",
+      on: true,
+    },
+    /** The 3D Pip's model, pip.glb. Measured plus 15% (L8). */
+    {
+      id: "pip-glb",
+      label: "Pip .glb",
+      limit: PIP_GLB_LIMIT,
+      unit: "bytes",
+      on: true,
+    },
+    /** The Scene's stills, one per theme (every .webp). Measured plus 15% (L8). */
+    {
+      id: "stills",
+      label: "Scene stills",
+      limit: STILLS_LIMIT,
+      unit: "bytes",
+      on: true,
+    },
+    /**
+     * The Fix-It Lessons' own starting files, lessons/ beside learn/:
+     * measured only (about 3.0 MB in L12's template).
+     */
+    {
+      id: "lessons",
+      label: "lessons/ total",
+      limit: 3_450_000,
+      unit: "bytes",
+      on: false,
+    },
+    /**
+     * Item 5: the server bundle, learn/app.mjs. The Fix-It bundle holds
+     * every Fix-It Check: 1,208,386 B measured (L12), plus 15%.
+     */
     {
       id: "server-bundle",
       label: "Server bundle",
-      limit: 1 * MIB,
+      limit: 1_389_644,
       unit: "bytes",
       on: true,
     },
@@ -236,6 +289,58 @@ export function measureTree(dir, { manifestFile, on = {} } = {}) {
         0,
       ),
       detail: `${String(pngs.length)} files`,
+    };
+  });
+
+  tryMeasure("scene-js", () => {
+    const chunks = assets.filter((name) => /^scene-[\w-]+\.js$/.test(name));
+    if (chunks.length === 0)
+      throw new Error("found none: no scene-*.js in learn/app/assets");
+    if (chunks.length > 1)
+      throw new Error(
+        `found ${String(chunks.length)}: expected one scene-*.js in learn/app/assets`,
+      );
+    const [chunk] = chunks;
+    return {
+      value: gzipSync(readFileSync(join(app, "assets", chunk))).length,
+      detail: chunk,
+    };
+  });
+
+  tryMeasure("pip-glb", () => {
+    const models = assets.filter((name) => name.endsWith(".glb"));
+    if (models.length === 0)
+      throw new Error("found none: no .glb in learn/app/assets");
+    return {
+      value: models.reduce(
+        (sum, name) => sum + size(join(app, "assets", name)),
+        0,
+      ),
+      detail: models.join(", "),
+    };
+  });
+
+  tryMeasure("stills", () => {
+    const stills = assets.filter((name) => name.endsWith(".webp"));
+    if (stills.length === 0)
+      throw new Error("found none: no .webp in learn/app/assets");
+    return {
+      value: stills.reduce(
+        (sum, name) => sum + size(join(app, "assets", name)),
+        0,
+      ),
+      detail: `${String(stills.length)} files`,
+    };
+  });
+
+  tryMeasure("lessons", () => {
+    const lessons = join(dir, "lessons");
+    if (!existsSync(lessons))
+      return { value: 0, detail: "no lessons/ (the guide's own course)" };
+    const all = files(lessons);
+    return {
+      value: all.reduce((sum, path) => sum + size(join(lessons, path)), 0),
+      detail: `${String(all.length)} files`,
     };
   });
 
