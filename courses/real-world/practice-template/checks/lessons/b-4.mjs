@@ -3,7 +3,7 @@
 // The check reads the bakery's four pages as a browser shows them, and the
 // stylesheet rule by rule, against Nadia's two sheets: the Christmas notice
 // from brief/hours.md lines 19 to 21 on every page; website/style.css as the
-// lesson started but for the notice's rule, which a restyle stopped with Esc
+// lesson started but for the notice's rule, which an edit declined with Esc
 // or rewound never changes; and every price on the menu at the recipe
 // sheet's, which a rewind puts back exactly and a fix by hand can miss.
 // Rewinds are not recorded for a check to read, so whether the Learner
@@ -12,7 +12,7 @@ import { MENU, pounds, menuParts, quote, timesIn, untouched } from './bakery.mjs
 import { readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
-/** @import { Page } from './pages.mjs' */
+/** @import { Page, PageElement } from './pages.mjs' */
 
 export const title = 'Steer, undo and start fresh';
 
@@ -42,27 +42,44 @@ function original(repo, path) {
 // What marks a line of a page as the Christmas notice.
 const CHRISTMAS = /\bchristmas\b|\bdec(?:ember)?\b/i;
 
+// Elements that hold a notice of several lines.
+const BOXES = new Set(['div', 'aside', 'section', 'article', 'ul', 'ol', 'dl']);
+
 /**
- * The notice a page shows: every visible line about Christmas or December,
- * in order, read as one, from the line of the first.
+ * The notice a page shows: the box that holds its first line about
+ * Christmas or December, read whole, so a line such as "Open again Sunday
+ * 27" counts beside it, and every other such line on the page, from the
+ * line of the first.
  * @param {Page} page
  */
 function noticeOf(page) {
   const blocks = page.blocks.filter((block) => CHRISTMAS.test(block.text));
   const first = blocks[0];
-  return first ? { text: blocks.map((block) => block.text).join(' '), line: first.line, blocks } : null;
+  if (!first) return null;
+  let box = first.element;
+  if (!BOXES.has(box.tag) && box.parent && BOXES.has(box.parent.tag) && !PAGE_PARTS.has(box.parent.tag)) box = box.parent;
+  const inBox = page.blocks.filter((block) => {
+    for (let el = /** @type {PageElement | null} */ (block.element); el; el = el.parent) if (el === box) return true;
+    return false;
+  });
+  const others = blocks.filter((block) => !inBox.includes(block));
+  return { text: [...inBox, ...others].map((block) => block.text).join(' '), line: first.line, blocks: [...inBox, ...others], box };
 }
 
 // The three facts of lines 19 to 21, each as a notice may word them: the
 // days named with their dates, the times in any form facts.md accepts.
 const THURSDAY_24 = /\bthu(?:r(?:s(?:day)?)?)?\.?\s+24(?:th)?\b/i;
 const SATURDAY_26 = /\bsat(?:urday)?\.?\s+26(?:th)?\b/i;
-const SUNDAY_27 = /\bsun(?:day)?\.?\s+27(?:th)?\b/i;
+// The days as a range, their names optional: "24 to 26 December".
+const DAYS_24_26 = /\b(?:thu\w*\.?\s+)?24(?:th)?\s*(?:-|–|to|until|through)\s*(?:sat\w*\.?\s+)?26(?:th)?\b/i;
+const SUNDAY_27 = /\b(?:sun\w*\.?\s+)?27(?:th)?\b/i;
+// A range whose second side alone says am: "7 to 11am".
+const SEVEN_TO_ELEVEN = /\b0?7\s*(?:-|–|to)\s*11\s*a\.?m\b/i;
 const MONTH = /\bdec(?:ember)?\b/i;
 const CLOSED = /\b(?:closed?|shut)\b/i;
 const COLLECTING = /\bcollect/i;
 const ONLY = /\bonly\b|\bno counter sales\b/i;
-const OPEN = /\b(?:re)?open\b/i;
+const OPEN = /\b(?:re)?open(?:s|ing)?\b|\bback\b/i;
 
 /** @type {Item} */
 export const noticeEverywhere = {
@@ -78,10 +95,11 @@ export const noticeEverywhere = {
       }
       const at = `The notice on \`${path}\` (line ${notice.line})`;
       const { text } = notice;
-      if (!(CLOSED.test(text) && THURSDAY_24.test(text) && SATURDAY_26.test(text) && MONTH.test(text)))
+      if (!(CLOSED.test(text) && ((THURSDAY_24.test(text) && SATURDAY_26.test(text)) || DAYS_24_26.test(text)) && MONTH.test(text)))
         return `${at} doesn't say you're closed from Thursday 24 to Saturday 26 December: it says "${quote(text)}". Line 19 of \`${HOURS}\` gives the days.`;
       const minutes = timesIn(text).map((t) => t.minutes);
-      if (!(minutes.includes(7 * 60) && minutes.includes(11 * 60) && COLLECTING.test(text) && ONLY.test(text)))
+      const hours = (minutes.includes(7 * 60) && minutes.includes(11 * 60)) || SEVEN_TO_ELEVEN.test(text);
+      if (!(hours && COLLECTING.test(text) && ONLY.test(text)))
         return `${at} doesn't say the door is open 07:00 to 11:00 on Christmas Eve for collections only. Line 20 of \`${HOURS}\` says so.`;
       if (!(OPEN.test(text) && SUNDAY_27.test(text)))
         return `${at} doesn't say you're open again on Sunday 27 December. Line 21 of \`${HOURS}\` says so.`;
@@ -161,22 +179,36 @@ const PAGE_PARTS = new Set(['#document', 'html', 'body', 'header', 'main', 'foot
  */
 function noticeMarks(repo) {
   const marks = new Set(['notice']);
+  /** @type {Set<string> | null} the tags of the notices' boxes that no other element on any page uses */
+  let tags = null;
   for (const path of PAGES) {
     const html = repo.read(path);
-    const notice = html === null ? null : noticeOf(readPage(html));
+    const page = html === null ? null : readPage(html);
+    const notice = page ? noticeOf(page) : null;
     for (const block of notice?.blocks ?? []) {
       for (let el = block.element; el && !PAGE_PARTS.has(el.tag); el = el.parent) {
         for (const c of (el.attrs.class ?? '').split(/\s+/).filter(Boolean)) marks.add(c);
         if (el.attrs.id) marks.add(el.attrs.id);
       }
     }
+    if (page && notice) {
+      const box = notice.box;
+      const own = page.select(box.tag).every((el) => el === box);
+      const here = new Set(own ? [box.tag] : []);
+      tags = tags === null ? here : new Set([...tags].filter((t) => here.has(t)));
+    }
   }
-  return marks;
+  return { marks, tags: tags ?? new Set() };
 }
 
-/** Whether every selector of a rule picks out the notice. @param {string} selector @param {Set<string>} marks */
-const stylesNotice = (selector, marks) =>
-  selector.split(', ').every((part) => [...part.matchAll(/[.#]([\w-]+)/g)].some((m) => marks.has(/** @type {string} */ (m[1]))));
+/**
+ * Whether every selector of a rule picks out the notice: by a class or id
+ * of it, or by a tag only the notice uses, such as its `aside`.
+ * @param {string} selector
+ * @param {{ marks: Set<string>, tags: Set<string> }} notice
+ */
+const stylesNotice = (selector, { marks, tags }) =>
+  selector.split(', ').every((part) => [...part.matchAll(/[.#]([\w-]+)/g)].some((m) => marks.has(/** @type {string} */ (m[1]))) || tags.has(/^([a-z][a-z0-9]*)/i.exec(part.trim())?.[1]?.toLowerCase() ?? ''));
 
 const where = (/** @type {string} */ at) => (at ? ` inside \`${at}\`` : '');
 const BACK = `Nadia asked for a notice, not a new look: rewind to before the request that changed the stylesheet ${REWIND}, so it comes back exactly.`;
@@ -192,7 +224,10 @@ export const styleKept = {
     if (was === null) return true;
     const before = rulesOf(was);
     const now = rulesOf(css);
+    const notice = noticeMarks(repo);
     const same = (/** @type {CssRule} */ a, /** @type {CssRule} */ b) => a.at === b.at && a.selector === b.selector;
+    // The custom properties the notice's own rules read, as `var(--notice-bg)`.
+    const used = new Set(now.filter((r) => stylesNotice(r.selector, notice)).flatMap((r) => r.decls.flatMap((d) => [...d.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => /** @type {string} */ (m[1])))));
     const left = [...now];
     for (const rule of before) {
       const kept = left.findIndex((r) => same(r, rule) && r.decls.join(';') === rule.decls.join(';'));
@@ -201,6 +236,12 @@ export const styleKept = {
         continue;
       }
       const changed = left.find((r) => same(r, rule));
+      // A rule kept whole, with only properties for the notice added to it, as `:root { --notice-bg: ... }`.
+      const forNotice = changed && rule.decls.every((d) => changed.decls.includes(d)) && changed.decls.filter((d) => !rule.decls.includes(d)).every((d) => used.has(d.slice(0, d.indexOf(':'))));
+      if (changed && forNotice) {
+        left.splice(left.indexOf(changed), 1);
+        continue;
+      }
       if (changed) {
         const prop = (/** @type {string} */ d) => d.slice(0, d.indexOf(':'));
         const set = changed.decls.find((d) => !rule.decls.includes(d));
@@ -212,8 +253,7 @@ export const styleKept = {
       }
       return `\`${STYLE}\` no longer has the \`${rule.selector}\` rule${where(rule.at)}, which was on line ${rule.line} when the lesson started. ${BACK}`;
     }
-    const marks = noticeMarks(repo);
-    const added = left.find((r) => !stylesNotice(r.selector, marks));
+    const added = left.find((r) => !stylesNotice(r.selector, notice));
     if (added) return `Line ${added.line} of \`${STYLE}\` adds a rule for \`${added.selector}\`${where(added.at)}, which isn't the notice's. ${BACK}`;
     return true;
   },

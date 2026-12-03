@@ -149,7 +149,7 @@ test('a page without the notice fails and names the page; one hidden from custom
 });
 
 test('a notice with a fact missing or wrong fails on that fact, with the hours sheet\'s line', () => {
-  says(notice, done(worded('Christmas: closed 24 to 26 December. Christmas Eve collections only, 07:00 to 11:00. Open again Sunday 27 December.')), /^The notice on `website\/index\.html` \(line 19\) doesn't say you're closed from Thursday 24 to Saturday 26 December: it says "Christmas: closed 24 to 26 December\. Christmas Eve collections only, 07:00 to 11:00\. Open again Sunday 27 December"\. Line 19 of `brief\/hours\.md` gives the days\./);
+  says(notice, done(worded('Christmas: closed 24 and 25 December. Christmas Eve collections only, 07:00 to 11:00. Open again Sunday 27 December.')), /^The notice on `website\/index\.html` \(line 19\) doesn't say you're closed from Thursday 24 to Saturday 26 December: it says "Christmas: closed 24 and 25 December\. Christmas Eve collections only, 07:00 to 11:00\. Open again Sunday 27 December"\. Line 19 of `brief\/hours\.md` gives the days\./);
   says(notice, done(worded("Christmas: we're closed from Thursday 24 to Sunday 27 December.")), /doesn't say you're closed from Thursday 24 to Saturday 26 December/);
   says(notice, done(worded("Christmas: we're closed from Thursday 24 to Saturday 26 December. We're open again on Sunday 27 December.")), /^The notice on `website\/index\.html` \(line 19\) doesn't say the door is open 07:00 to 11:00 on Christmas Eve for collections only\. Line 20 of `brief\/hours\.md` says so\.$/);
   says(notice, done(worded("Christmas: we're closed from Thursday 24 to Saturday 26 December. On Christmas Eve the door is open 07:00 to 11:00. We're open again on Sunday 27 December.")), /doesn't say the door is open 07:00 to 11:00 on Christmas Eve for collections only/);
@@ -187,4 +187,32 @@ test('the stylesheet reader keeps each rule with its media query and the lines o
       { at: '@media (max-width: 30rem)', selector: '.a', decls: ['b: c'], line: 7, lines: [7] },
     ],
   );
+});
+
+// A Learner's live session words and styles the notice in ways a scripted
+// one never did (ticket L10).
+
+test('the days as a range with no weekday names, "7 to 11am", and "27 December" with no Sunday pass', () => {
+  all(done(worded('Christmas: closed 24 to 26 December. Christmas Eve: open 7 to 11am for collections only. Back open 27 December.')));
+  all(done(worded('Closed 24–26 December. On Christmas Eve the door opens 7–11am, collections only. Reopening on the 27th of December.')));
+});
+
+test('a notice of several lines in one box reads as one, the reopening line naming no December', () => {
+  all(done(everyPage('  <div class="notice">\n    <p>Christmas: closed Thursday 24 to Saturday 26 December.</p>\n    <p>Christmas Eve: open 07:00 to 11:00 for collections only.</p>\n    <p>Open again Sunday 27, 09:00 to 13:00.</p>\n  </div>\n')));
+});
+
+test("properties added to the stylesheet's :root for the notice's rule pass; one the notice doesn't use fails", () => {
+  const css = END['website/style.css'];
+  const withVars = swap(swap(css, '  --cream: #fbf7f0;\n', '  --cream: #fbf7f0;\n  --notice-bg: #a3541f;\n'), '  background: var(--crust);\n  color: #fff;\n  text-align: center;', '  background: var(--notice-bg);\n  color: #fff;\n  text-align: center;');
+  passes(style, done({ 'website/style.css': withVars }));
+  const unused = swap(css, '  --cream: #fbf7f0;\n', '  --cream: #fbf7f0;\n  --festive: #b3261e;\n');
+  says(style, done({ 'website/style.css': unused }), /changes the `:root` rule: it now sets `--festive: #b3261e`/);
+});
+
+test('a rule for the tag only the notice uses, such as its aside, passes; one for a tag the page uses elsewhere fails', () => {
+  const aside = everyPage("  <aside>Christmas: we're closed from Thursday 24 to Saturday 26 December. On Christmas Eve the door is open 07:00 to 11:00 for collections only. We're open again on Sunday 27 December.</aside>\n");
+  const css = END['website/style.css'].replace(/\.notice \{[^}]*\}\n/, 'aside {\n  padding: 0.75rem 1rem;\n  background: var(--crust);\n}\n');
+  all(done({ ...aside, 'website/style.css': css }));
+  const asP = everyPage("  <p>Christmas: we're closed from Thursday 24 to Saturday 26 December. On Christmas Eve the door is open 07:00 to 11:00 for collections only. We're open again on Sunday 27 December.</p>\n");
+  says(style, done({ ...asP, 'website/style.css': END['website/style.css'].replace(/\.notice \{[^}]*\}\n/, 'p {\n  padding: 0.75rem 1rem;\n}\n') }), /adds a rule for `p`, which isn't the notice's/);
 });
