@@ -146,12 +146,12 @@ test('the second valid answer: the same notes and a fix in slotsFor that reports
   assert.equal(run.status, 0, run.stdout);
 });
 
-test('other valid notes and settings: the fixture in other words, the order by its id, a smaller model or a lower effort', () => {
+test('other valid notes and settings: the fixture in other words, the order by its id, a smaller model and a lower effort', () => {
   const words = notes("Claude needed the late-order fixture, not a bigger model: order JSB-1029's slot isn't one of Saturday's, and slotsFor finds no row for it.");
   passes(lab({ ...DONE, [i3.NOTES]: words }), [named]);
   const noon = notes('With test/fixtures/late-order/orders.json added, Claude found an order at 12pm, after the last slot, which slotsFor has no row for.');
   passes(lab({ ...DONE, [i3.NOTES]: noon }), [named]);
-  for (const [model, effort] of [['haiku', 'medium'], ['sonnet', 'low'], ['claude-haiku-4-5', 'low'], ['Haiku', 'Low']])
+  for (const [model, effort] of [['claude-haiku-4-5', 'low'], ['Haiku', 'Low']])
     passes(lab({ ...DONE, [i3.SKILL]: settings(model, effort) }), [routine, committed]);
 });
 
@@ -192,7 +192,11 @@ test('the skill goes wrong each way: a larger model, more effort, the baseline a
   says(routine, skill('best', 'low'), /line 4 says `model: best`, larger than the lab's baseline, Sonnet/);
   says(routine, skill('haiku', 'high'), /^`\.claude\/skills\/changelog\/SKILL\.md` line 5 says `effort: high`, higher than the lab's baseline, medium, so the skill thinks longer than the baseline does\./);
   says(routine, skill('haiku', 'max'), /line 5 says `effort: max`, higher than the lab's baseline, medium/);
-  says(routine, skill('sonnet', 'medium'), /^With `model: sonnet` and `effort: medium` the changelog skill runs at the lab's baseline, Sonnet at medium, so it costs no less\./);
+  // Real Y2 runs at v2.1.311 passed with one of the two lowered: the step
+  // asks for a smaller model and a lower effort both.
+  says(routine, skill('sonnet', 'medium'), /line 4 says `model: sonnet`, the lab's baseline model, Sonnet\..*smaller model/);
+  says(routine, skill('sonnet', 'low'), /line 4 says `model: sonnet`, the lab's baseline model/);
+  says(routine, skill('haiku', 'medium'), /line 5 says `effort: medium`, the lab's baseline effort\..*lower effort, such as `low`/);
   says(routine, skill('tiny', 'low'), /^`model: tiny` on line 4 of `\.claude\/skills\/changelog\/SKILL\.md` isn't a model alias or name Claude Code knows\./);
   says(routine, skill('haiku', 'minimal'), /^`effort: minimal` on line 5 of `\.claude\/skills\/changelog\/SKILL\.md` isn't an effort level\. Use one of low, medium, high, xhigh, max\./);
   says(routine, lab({ ...DONE, [i3.SKILL]: SKILL.replace(/^effort: .*\n/m, '') }), /^Set the effort in the changelog skill's `effort:` line/);

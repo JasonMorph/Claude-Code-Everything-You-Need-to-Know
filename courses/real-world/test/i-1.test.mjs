@@ -178,3 +178,16 @@ test("no test naming the loaf, or a project whose tests fail, fails the test ite
   const r = copy({ ...DONE, 'test/menu.test.js': `${START['test/menu.test.js']}\ntest('nothing new', () => { throw new Error('a new item'); });\n` });
   says(tested, r, /^`npm test` fails: "nothing new" \(test\/menu\.test\.js:\d+:\d+\): Error: a new item\.$/);
 });
+
+// A real W2 run at v2.1.311 (test/fixtures/i-1/w2-skill-real.md): Claude's
+// draft already copied the allergens exactly, so Y3's rule matched before
+// any edit. Y3's match is fresh, and passes only on a change saved in Y3.
+test("Y3's allergen rule is a fresh match: a real W2 draft already says it", () => {
+  const steps = text('course/steps/i-1.md');
+  const head = '- verify: match .claude/skills/add-menu-item/SKILL.md ';
+  const verify = steps.split('\n').find((l) => l.startsWith(`${head}^(?=.*[Aa]llergen)`));
+  assert.ok(verify, "Y3's allergen match");
+  assert.match(verify, / fresh$/);
+  const re = new RegExp(verify.slice(head.length).replace(/ fresh$/, ''), 'm');
+  assert.match(text('test/fixtures/i-1/w2-skill-real.md'), re);
+});

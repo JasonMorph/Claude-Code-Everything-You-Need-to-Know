@@ -45,7 +45,7 @@ A finding is a lead. The one to act on is the one a test proves: a test that fai
    Ask Claude to keep it to reading: `Make back-office-reviewer read-only: give it Read, Grep and Glob, nothing else. It reports, and the main session makes any change.` Its `tools:` line now lists only reading tools, such as `tools: Read, Grep, Glob`. It can read and search files, and it can't edit them or run commands, so it can't fix anything it finds.
 3. **Delegate, and read what comes back.** Hand it Theo's form, naming the agent so Claude hands the job to it: `Have the back-office-reviewer check the phone-order form: back-office/index.html, back-office/app.js, the handler it posts to in api/orders.js, and test/orders.test.js.`
 
-   The reviewer works in its own context. Claude starts it in the background and tells you when its report is back; the hand-off shows as a row with the agent's name and a short task. If no such row appears, Claude did the review itself: ask again and name the agent. If Claude can't find the agent, restart Claude Code and try again.
+   The reviewer works in its own context. In an interactive session, a subagent Claude starts runs in the background by default ([Subagents](https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background)), and Claude tells you when its report is back; the hand-off shows as a row with the agent's name and a short task. If no such row appears, Claude did the review itself: ask again and name the agent. If Claude can't find the agent, restart Claude Code and try again.
 
    What it reports varies from run to run and model to model. Note each finding and the file and line it cites, and don't act on any yet. Sam ran a reviewer on the same form last week and kept its report in `notes/last-review.md`, with two findings:
 
@@ -79,11 +79,15 @@ The evidence changes: your own change, and you choose how the reviewer runs.
 
 ## Check
 
-The Lesson's check reads three things:
+The Lesson's check reads seven things:
 
 - `.claude/agents/back-office-reviewer.md` may only read: its tools are Read, Grep and Glob
 - a test of the reviewer's finding, a pickup time that has passed, fails before the fix and passes after it
 - `npm test` passes
+- the reviewer runs on a smaller model: its `model:` is haiku or sonnet
+- `notes/review-log.md` records each finding: the labels not acted on, the pickup time acted on, each with the line or test that decided it
+- every change to the form in `back-office/` is one the log says was acted on: no fix goes in that a finding and its check didn't decide
+- the add-menu-item skill hands the diff to back-office-reviewer and treats what it reports as leads
 
 The check runs the tests you added or changed twice: on the project with every other file as this lesson started, where a test of the finding must fail, and on the project as it is now, where it must pass. A test that passes both times never showed the finding. It reads your files and runs your tests, not a record of the reviewer's runs.
 
@@ -110,7 +114,7 @@ See [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [Mode
 | Effort (`effort:` in the agent file) | how long Claude thinks, from `low` to `max` per model; with no line, a subagent on another model doesn't take the session's level | `/effort status` prints the session's level, not a subagent's | `max` can overthink a simple job; "think hard" in a prompt is ordinary text ([Model configuration](https://code.claude.com/docs/en/model-config)) |
 | `/model`, typed in the session | the model this session runs, not a subagent's; with no argument it opens the picker, where Enter saves your default for new sessions and `s` changes this session only | `/status` names the model in force | the reviewer keeps the `model:` line in its own file whatever the session runs; a switch mid-session recomputes the whole request, so the next turn is slower ([Commands](https://code.claude.com/docs/en/commands), [Prompt caching](https://code.claude.com/docs/en/prompt-caching)) |
 | A test before the fix | proves a finding: it fails on the code as it was, and passes after the change | run it before you change the code | a test written after the fix can pass for another reason, such as an order for a day with no slots, and never show the finding |
-| Background subagents | most subagents Claude starts run in the background | `/tasks` | edits most subagents make aren't restored by `/rewind`; this reviewer can't edit ([Checkpointing](https://code.claude.com/docs/en/checkpointing)) |
+| Background subagents | a subagent Claude starts runs in the background unless configured otherwise | `/tasks` | edits most subagents make aren't restored by `/rewind`; this reviewer can't edit ([Checkpointing](https://code.claude.com/docs/en/checkpointing)) |
 | `/code-review` | Claude Code's own review of a code change | its report | it knows nothing of the bakery's rules; this lesson's reviewer reads `CLAUDE.md` and the tests first ([Code review](https://code.claude.com/docs/en/code-review-local)) |
 
 The Lesson's check reads the agent file as Claude Code reads it: its name and description, and a `tools:` line with reading tools only. It runs your tests itself, and never reads a record of the reviewer's runs.

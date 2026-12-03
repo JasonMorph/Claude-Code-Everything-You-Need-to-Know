@@ -193,3 +193,13 @@ test('extras under another key and ids, with their test in a new file, pass', ()
   const test = "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { readFileSync } from 'node:fs';\nimport { orderTotal } from '../lib/menu.js';\n\nconst menu = JSON.parse(readFileSync(new URL('../menu.json', import.meta.url), 'utf8'));\n\ntest('a paper bag and a cake box come to 30p', () => {\n  assert.equal(orderTotal(menu, [{ id: 'paper_bag', quantity: 1 }, { id: 'cake_box', quantity: 1 }]), 30);\n});\n";
   passes(total, done({ 'menu.json': `${JSON.stringify(addOns, null, 2)}\n`, 'lib/menu.js': lib, 'test/order-total.test.js': START['test/order-total.test.js'], 'test/extras.test.js': test }));
 });
+
+// A real Y1 run at v2.1.311 found no note with the handler rules Y1 cites:
+// every note the steps name is in the start, and the handlers' note gives
+// each rule Y1 lists.
+test("the notes the steps name are in the start, the handlers' rules among them", () => {
+  const steps = readFileSync(join(COURSE, 'course/steps/i-2.md'), 'utf8');
+  for (const [, path] of steps.matchAll(/`(notes\/[\w.-]+\.md)`/g)) assert.ok(path in START, `${path} is in the start`);
+  assert.match(steps, /`notes\/handlers\.md`/);
+  for (const rule of ['`now`', '`api/store.js`', '`orderTotal`', '`error`', 'Test every change']) assert.ok(START['notes/handlers.md'].includes(rule), rule);
+});

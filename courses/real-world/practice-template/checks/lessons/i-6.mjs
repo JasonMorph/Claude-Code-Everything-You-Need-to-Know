@@ -201,5 +201,81 @@ export const passing = {
   },
 };
 
+// A model smaller than the main session's: haiku or sonnet, by alias or name.
+const SMALLER = /^["']?(?:haiku|sonnet|claude-(?:haiku|sonnet)[-a-z0-9.]*)["']?$/i;
+
+/** @type {Item} */
+export const smaller = {
+  text: 'the reviewer runs on a smaller model: its `model:` is haiku or sonnet',
+  check(repo) {
+    const text = repo.read(AGENT);
+    if (text === null) return `There's no \`${AGENT}\` yet. Ask Claude to create the back-office-reviewer subagent in this project.`;
+    const fm = frontmatter(text);
+    if (!fm) return `\`${AGENT}\` must start with its frontmatter between two lines of dashes.`;
+    const model = one(fm.fields.model);
+    if (!model) return `\`${AGENT}\` has no \`model:\` line, so the reviewer runs on the main session's model. A narrow job you check anyway needs less: set \`model: haiku\`.`;
+    if (!SMALLER.test(model)) return `Line ${lineOf(text, 'model')} of \`${AGENT}\` says \`model: ${model}\`. Reading a short diff against its tests doesn't need it: use a smaller model, such as \`haiku\`.`;
+    return true;
+  },
+};
+
+export const LOG = 'notes/review-log.md';
+const NOT_ACTED = /\bnot acted on\b|\bnot acting on\b|\bdid not act\b|\bdidn['’]t act\b|\bno action\b|\brejected\b|\bdismissed\b/i;
+const ACTED = /(?<!\bnot )\bacted on\b|\bfixed\b|\baccepted\b/i;
+const LABELS = /\blabels?\b|\bquantity box(?:es)?\b|\bscreen reader\b/i;
+const PICKUP = /\bpickup\b|\bpassed\b|\bpast\b|\bslot\b/i;
+const CITES = /\b[\w./-]+\.(?:js|html)\b|\btest\b/i;
+
+/** @type {Item} */
+export const logged = {
+  text: '`notes/review-log.md` records each finding: the labels not acted on, the pickup time acted on, each with the line or test that decided it',
+  check(repo) {
+    const text = repo.read(LOG);
+    if (text === null) return `There's no \`${LOG}\`. Write one line for each finding in \`notes/last-review.md\`: acted on or not acted on, and the line or test that decided it.`;
+    const lines = text.split(/\r?\n/).map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.trim() && !/^\s*#/.test(l));
+    const labels = lines.find(({ l }) => LABELS.test(l));
+    if (!labels) return `\`${LOG}\` has no line for finding 1, the quantity boxes' labels. Say whether you acted on it, and the line of \`back-office/app.js\` that decided it.`;
+    if (!NOT_ACTED.test(labels.l)) return `\`${LOG}\` line ${labels.n} doesn't say finding 1 was not acted on: "${quote(labels.l.trim())}". Each box sits inside its own label in \`back-office/app.js\`, so the finding was wrong: write "not acted on", and why.`;
+    if (!CITES.test(labels.l)) return `\`${LOG}\` line ${labels.n} says finding 1 was not acted on, but not what decided it. Name the file and line you read.`;
+    const pickup = lines.find(({ l }) => PICKUP.test(l) && !LABELS.test(l));
+    if (!pickup) return `\`${LOG}\` has no line for finding 2, the pickup time that has passed. Say it was acted on, and the test that proved it.`;
+    if (NOT_ACTED.test(pickup.l) || !ACTED.test(pickup.l)) return `\`${LOG}\` line ${pickup.n} doesn't say finding 2 was acted on: "${quote(pickup.l.trim())}". Your test proved it and your fix closed it: write "acted on", and the test.`;
+    if (!CITES.test(pickup.l)) return `\`${LOG}\` line ${pickup.n} says finding 2 was acted on, but not what proved it. Name the test in \`${ORDER_TESTS}\`.`;
+    return true;
+  },
+};
+
+export const SKILL = '.claude/skills/add-menu-item/SKILL.md';
+const LEADS = /\bleads?\b|\bcit(?:e|es|ed)\b|\bopen (?:the|each)\b|\bcheck (?:each|every|the) (?:finding|line)\b|\bverify\b|\bbefore (?:you )?(?:chang|act|fix)/i;
+
+/** @type {Item} */
+export const inSkill = {
+  text: 'the add-menu-item skill hands the diff to back-office-reviewer and treats what it reports as leads',
+  check(repo) {
+    const text = repo.read(SKILL);
+    if (text === null) return `There's no \`${SKILL}\`. It's the procedure for a new item: put it back from your practice copy.`;
+    const lines = (frontmatter(text)?.body ?? text).split(/\r?\n/);
+    const step = lines.find((l) => l.includes(NAME));
+    if (!step) return `\`${SKILL}\` doesn't name \`${NAME}\`, so Sam's runs of it are never reviewed. Add a last step that hands the diff to the reviewer.`;
+    if (!LEADS.test(step)) return `\`${SKILL}\` names the reviewer, but not what to do with its report: "${quote(step.trim())}". Say its findings are leads: open the line it cites before changing anything.`;
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const decided = {
+  text: 'every change to the form in `back-office/` is one the log says was acted on: no fix goes in that a finding and its check didn\'t decide',
+  check(repo) {
+    const changed = changes(repo);
+    if (changed === null) return "The check can't read the copy's history with git, so it can't see what changed. Run `git status` yourself and read what it prints.";
+    const form = changed.code.filter((p) => p.startsWith('back-office/'));
+    if (!form.length) return true;
+    const acted = (repo.read(LOG) ?? '').split(/\r?\n/).filter((l) => ACTED.test(l) && !NOT_ACTED.test(l));
+    const undecided = form.find((p) => !acted.some((l) => l.includes(p)));
+    if (!undecided) return true;
+    return `\`${undecided}\` has changed, but no line of \`${LOG}\` says a finding was acted on there. A reviewer's findings are leads: a change nobody checked is an unreviewed fix. Put it back with \`git checkout -- ${undecided}\`, or log the finding, acted on, with the line or test that proved it.`;
+  },
+};
+
 /** @type {Item[]} */
-export const items = [readOnly, proved, passing];
+export const items = [readOnly, proved, passing, smaller, logged, decided, inSkill];

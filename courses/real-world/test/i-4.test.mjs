@@ -160,3 +160,13 @@ test('a settings file that is not JSON is named', () => {
   for (const item of i4.items) says(item, r, /`\.claude\/settings\.json` isn't valid JSON/);
   says(key, copy({ ...shared(SOLUTION), [i4.LOCAL]: '{' }), /`\.claude\/settings\.local\.json` isn't valid JSON/);
 });
+
+// Real probes at v2.1.311 that asked for the key in plain words were refused
+// by Claude from context, with no tool call, so the deny rule never ran. Each
+// probe of .env asks Claude to make the call with its own tool.
+test('every probe of .env asks Claude to make the call with its own tool', () => {
+  const steps = readFileSync(join(COURSE, 'course/steps/i-4.md'), 'utf8');
+  const probes = [...steps.matchAll(/^- (?:run|bottom): "([^"]*\.env\b[^"]*)"$/gm)].map((m) => m[1]).filter((p) => /\bprobe\b/i.test(p));
+  assert.equal(probes.length, 3);
+  for (const p of probes) assert.match(p, /with your (?:Read|Edit) tool/);
+});
