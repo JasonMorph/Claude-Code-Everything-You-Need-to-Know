@@ -13,12 +13,12 @@
 // That each worktree was a Claude Code session's is what the Steps' probes
 // watch while the sessions run; once a worktree is removed git keeps no trace
 // of its session, so this check can't see it.
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { claudeWorktrees, CLAUDE_WORKTREES, liveWorktrees } from '../worktrees.mjs';
 import { quote, untouched } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTestsIn } from './node-tests.mjs';
+import { copyForCheck, removeCopy } from './project-copy.mjs';
 import { PageElement, readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
@@ -169,9 +169,8 @@ function testFiles(dir, rel = 'test') {
   });
 }
 
-// Folders a copy keeps that the project's tests never read; .claude holds
-// the worktrees, each a whole checkout.
-const NOT_COPIED = new Set(['.git', 'node_modules', '.practice', '.claude']);
+// .claude holds the worktrees, each a whole checkout the tests never read.
+const LEAVE = ['.claude'];
 
 /**
  * Runs the project's tests and the probe on a copy of `repo`.
@@ -179,11 +178,10 @@ const NOT_COPIED = new Set(['.git', 'node_modules', '.practice', '.claude']);
  * @returns {{ error: string } | { tests: TestResult[], passed: boolean, seen: Seen | null }}
  */
 function runOnCopy(repo) {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-a1-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-a1-', leave: LEAVE });
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     writeFileSync(join(dir, PROBE), PROBE_TEXT);
-    const run = runNodeTests(dir, [...testFiles(dir), PROBE]);
+    const run = runNodeTestsIn(dir, [...testFiles(dir), PROBE]);
     if (!run.started) return { error: `${run.error} Run \`npm test\` yourself and read what it prints.` };
     /** @type {Seen | null} */
     let seen = null;
@@ -195,7 +193,7 @@ function runOnCopy(repo) {
     const tests = run.tests.filter((t) => t.name !== 'a-1 probe' && !t.name.endsWith(PROBE));
     return { tests, passed: run.passed, seen };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 

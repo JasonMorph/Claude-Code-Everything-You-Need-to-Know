@@ -2,8 +2,11 @@
   "mcpServers": {
     "till": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "juniper-till-mcp@2.3.1"],
+      "command": "node",
+      "args": [
+        "${CLAUDE_PROJECT_DIR:-.}/till/run.mjs",
+        "juniper-till-mcp@2.3.1"
+      ],
       "env": {
         "TILL_API_KEY": "${TILL_API_KEY}"
       }

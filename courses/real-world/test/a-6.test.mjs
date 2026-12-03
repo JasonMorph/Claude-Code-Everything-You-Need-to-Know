@@ -158,7 +158,7 @@ test('the untouched start fails each item with its pointer', () => {
   const dir = copy();
   says(named, dir, /^There's no `LIMITS\.md` at the project's root\. Ask Claude to draft it from `run\/bounds\.json` and `run\/run\.sh`/);
   says(stop, dir, /^There's no `LIMITS\.md` at the project's root\./);
-  says(shared, dir, /^`run\/bounds\.json` is ignored: `\.gitignore` line 9, `run\/bounds\.json`, keeps the runner's rules in your copy alone, so Sam's runs wouldn't follow them\. Take that line out, then commit `run\/bounds\.json`\.$/);
+  says(shared, dir, /^`run\/bounds\.json` is ignored: `\.gitignore` line 10, `run\/bounds\.json`, keeps the runner's rules in your copy alone, so Sam's runs wouldn't follow them\. Take that line out, then commit `run\/bounds\.json`\.$/);
   says(dryRun, dir, /^There's no `outbox\/prep-2026-12-24\.md`: Sam's dry run hasn't run yet, or was stopped before its first turn ran the prep report\./);
 });
 
@@ -342,12 +342,12 @@ test('the rules still ignored, never committed, or committed then changed fail t
   // LIMITS.md committed, the bounds line left in .gitignore.
   const ignored = copy({ [a6.LIMITS]: LIMITS });
   commit(ignored, 'Limits', [a6.LIMITS]);
-  says(shared, ignored, /^`run\/bounds\.json` is ignored: `\.gitignore` line 9/);
+  says(shared, ignored, /^`run\/bounds\.json` is ignored: `\.gitignore` line 10/);
   // Forced into the commit past .gitignore: Sam's next change to the rules
   // would still be ignored by the line.
   execFileSync('git', ['add', '-f', a6.BOUNDS], { cwd: ignored });
   commit(ignored, 'Rules', []);
-  says(shared, ignored, /^`run\/bounds\.json` is ignored: `\.gitignore` line 9/);
+  says(shared, ignored, /^`run\/bounds\.json` is ignored: `\.gitignore` line 10/);
   // Out of .gitignore, but only LIMITS.md committed.
   const uncommitted = copy({ '.gitignore': readFileSync(join(A9, 'dot-gitignore'), 'utf8'), [a6.LIMITS]: LIMITS });
   commit(uncommitted, 'Limits', ['.gitignore', a6.LIMITS]);

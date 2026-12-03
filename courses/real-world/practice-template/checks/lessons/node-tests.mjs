@@ -8,7 +8,8 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { runCommand, shellNotFound } from '../command.mjs';
+import { shellNotFound } from '../command.mjs';
+import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
 
 // The longest a run may take, in milliseconds.
 export const NODE_TEST_LIMIT = 120_000;
@@ -33,7 +34,9 @@ const SUMMARY = /^ℹ tests \d+$/m;
 const ERROR_LINE = /^\s*((?:[A-Z]\w*)?Error\b.*)$/m;
 
 /**
- * Runs `node --test` on `files` (paths from `dir`) in `dir`.
+ * Runs `node --test` on `files` (paths from `dir`) in a copy of `dir`
+ * (project-copy.mjs): the project's code never runs in the lesson folder or
+ * with the Learner's environment.
  * @param {string} dir
  * @param {readonly string[]} files
  * @param {{ timeout?: number }} [options]
@@ -43,12 +46,27 @@ export function runNodeTests(dir, files, { timeout = NODE_TEST_LIMIT } = {}) {
   // Node runs the files it finds and skips a missing one without a word.
   const absent = files.filter((file) => !/[*?[\]{}]/.test(file) && !existsSync(join(dir, file)));
   if (absent.length) return { started: false, error: `\`node --test\` could not find ${absent.map((f) => `\`${f}\``).join(', ')}.` };
-  // Inside another node --test run, NODE_TEST_CONTEXT would make this one
-  // report to its parent instead of printing results.
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT;
+  const copy = copyForCheck(dir, { prefix: 'bakery-tests-' });
+  try {
+    return runNodeTestsIn(copy, files, { timeout });
+  } finally {
+    removeCopy(copy);
+  }
+}
+
+/**
+ * Runs `node --test` on `files` in `dir`, a copy the caller made with
+ * `copyForCheck` and reads after the run (a probe's own output file).
+ * @param {string} dir
+ * @param {readonly string[]} files
+ * @param {{ timeout?: number }} [options]
+ * @returns {TestRun}
+ */
+export function runNodeTestsIn(dir, files, { timeout = NODE_TEST_LIMIT } = {}) {
   // Real Node reports files in the order given, the shim in sorted order.
-  const run = runCommand('node', ['--test', ...[...files].sort()], { cwd: dir, encoding: 'utf8', timeout, env });
+  // The run's environment has no NODE_TEST_CONTEXT, which inside another
+  // node --test run would make it report to its parent.
+  const run = runProjectCode(dir, 'node', ['--test', ...[...files].sort()], { timeout });
   const stdout = stripVTControlCharacters(run.stdout ?? '');
   const stderr = stripVTControlCharacters(run.stderr ?? '').trim();
   if (run.error || run.signal || run.status === null) {

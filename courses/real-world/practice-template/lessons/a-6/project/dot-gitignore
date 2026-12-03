@@ -6,4 +6,5 @@ outbox/*
 kitchen/index.html
 run/last-run/
 run/runs.txt
+till/offline
 run/bounds.json

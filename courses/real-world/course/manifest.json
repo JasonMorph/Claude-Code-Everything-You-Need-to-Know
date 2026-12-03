@@ -160,7 +160,9 @@
       "folder": "copy",
       "slow": [
         0,
-        1
+        1,
+        3,
+        4
       ]
     },
     {
@@ -198,7 +200,9 @@
       "steps": "course/steps/i-8.md",
       "check": "i-8",
       "folder": "copy",
-      "slow": [0],
+      "slow": [
+        0
+      ],
       "optional": true
     },
     {
@@ -233,6 +237,7 @@
       "check": "a-7",
       "folder": "copy",
       "slow": [
+        0,
         2
       ]
     },
@@ -264,7 +269,9 @@
       "steps": "course/steps/a-capstone.md",
       "check": "a-capstone",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        3
+      ]
     },
     {
       "id": "a-1",
