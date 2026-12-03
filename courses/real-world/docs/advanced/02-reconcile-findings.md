@@ -37,7 +37,7 @@ When reading can't settle it, a test can. A test of a finding has to fail on the
    - Review 2 read `api/orders.js`, `api/slots.js` and the tests. It followed one order to a full slot, as the test "a full slot is refused" does.
 
    Neither ran anything. Each is a reading of the code, and each is sure of itself. A finding is only as good as what the reviewer looked at. Open the lines each one relied on, and follow what it followed.
-2. **Ask Claude to reconcile, with the lines.** Start a session in the `juniper-bakery` folder. Claude Code asks whether you trust this folder: it's your practice copy of the bakery's project, so read the dialog and accept it.
+2. **Ask Claude to reconcile, with the lines.** Start a session in the `juniper-bakery` folder. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
 
    ```bash
    claude

@@ -11,16 +11,14 @@
 // The first item reads the project's code outside test/ for each call of
 // `priceOf`, then runs the project's tests beside three of the check's own,
 // which price a quantity of croissants and of gift boxes, in a copy of the
-// project. The other two read Claude Code's own records: the settings file
-// of each scope, and the install records in the home folder
-// (~/.claude/plugins/installed_plugins.json), with the plugin's files in the
-// plugin cache they name. Whether the lookup at Your turn step 1 came from
-// the language server is the prompt's rubric's to judge.
+// project. The other two read this repository's settings files and what Git
+// holds: nothing outside the folder, so not where Claude Code installed a
+// plugin (the Learner's panel shows that). Whether the lookup at Your turn
+// step 1 came from the language server is the Learner's to judge.
 //
 // It keeps the exports the course's check index reads: title and items.
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, relative } from 'node:path';
+import { readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { quote, untouched } from './bakery.mjs';
 import { runNodeTestsIn } from './node-tests.mjs';
 import { copyForCheck, removeCopy } from './project-copy.mjs';
@@ -40,15 +38,6 @@ const LSP = /-lsp@/;
 const SHARE_STEP = 'Your turn step 4';
 const TRIAL_STEP = 'Worked example step 2';
 const CHANGE_STEP = 'Your turn step 1';
-
-/** @param {string} path */
-const real = (path) => {
-  try {
-    return realpathSync(path);
-  } catch {
-    return path;
-  }
-};
 
 /**
  * JSON text's value, null when there is no text, or the parse error.
@@ -84,18 +73,8 @@ function committedText(repo, path) {
   }
 }
 
-/** What the user settings turn on, for the Learner in every project. */
-function userEnabled() {
-  const path = join(homedir(), '.claude/settings.json');
-  return enabled(valueOf(parse(existsSync(path) ? readFileSync(path, 'utf8') : null)));
-}
-
 /** @param {string[]} ids */
 const named = (ids) => ids.map((id) => `\`${id}\``).join(' and ');
-
-/** The hint for a plugin on at user scope: it reaches every project, not this one alone. @param {string} id @param {string} opening */
-const everyProject = (id, opening) =>
-  `${opening} your user settings, \`~/.claude/settings.json\`, turn it on. In the shell tab, take that install back with \`claude plugin uninstall ${id} --scope user\`.`;
 
 // ---------------------------------------------------------------------------
 // The calls of priceOf.
@@ -319,91 +298,6 @@ const callers = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// Where each plugin is installed.
-
-/**
- * Claude Code's install records on this machine, by plugin id, or null when
- * it has none.
- * @returns {Record<string, any[]> | null}
- */
-function installs() {
-  const path = join(homedir(), '.claude/plugins/installed_plugins.json');
-  const plugins = valueOf(parse(existsSync(path) ? readFileSync(path, 'utf8') : null))?.plugins;
-  return plugins && typeof plugins === 'object' ? plugins : null;
-}
-
-/**
- * A path a record names, as it is on this machine. Claude Code writes
- * absolute paths. When a home folder and the repository in it are copied
- * elsewhere together, as Questerm's real-tools gate copies them, a recorded
- * path no longer exists; it is then the same path relative to this home
- * folder, below the home folder the record was written under, which its
- * plugin cache path shows.
- * @param {unknown} path
- * @param {any} record
- */
-function onThisMachine(path, record) {
-  if (typeof path !== 'string' || !isAbsolute(path)) return null;
-  if (existsSync(path)) return real(path);
-  const cache = typeof record?.installPath === 'string' ? record.installPath.split('/.claude/plugins/cache/') : [];
-  if (cache.length < 2) return null;
-  const rel = relative(/** @type {string} */ (cache[0]), path);
-  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? real(join(homedir(), rel)) : null;
-}
-
-/**
- * Whether an install record belongs to this repository: Claude Code keeps
- * the folder it ran in, the project's root.
- * @param {any} record
- * @param {Repo} repo
- */
-function isHere(record, repo) {
-  const at = onThisMachine(record?.projectPath, record);
-  if (at === null) return false;
-  if (at === real(repo.dir)) return true;
-  try {
-    return at === real(repo.top);
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether the record's plugin files are in the plugin cache: its manifest,
- * naming the plugin.
- * @param {any} record
- * @param {string} id
- */
-function hasFiles(record, id) {
-  const at = onThisMachine(record?.installPath, record);
-  if (at === null) return false;
-  const path = join(at, '.claude-plugin/plugin.json');
-  return valueOf(parse(existsSync(path) ? readFileSync(path, 'utf8') : null))?.name === id.split('@')[0];
-}
-
-const notInstalled = (/** @type {string} */ id, /** @type {string} */ scope, /** @type {string} */ step) =>
-  `Claude Code's install records on this machine don't list \`${id}\`: turning it on in a settings file doesn't install it. Install it with ${scope} scope (${step}).`;
-
-/**
- * Why `id` isn't installed at `scope` for this repository, or null when it is.
- * @param {string} id
- * @param {'project' | 'local'} scope
- * @param {Repo} repo
- * @param {string} step
- */
-function notHere(id, scope, repo, step) {
-  const records = (installs()?.[id] ?? []).filter((r) => r && typeof r === 'object');
-  if (!records.length) return notInstalled(id, scope, step);
-  const at = records.filter((r) => r.scope === scope);
-  const here = at.filter((r) => isHere(r, repo));
-  if (!here.length) {
-    if (at.length) return `\`${id}\` is installed at ${scope} scope for another folder, ${at.map((r) => `\`${r.projectPath}\``).join(', ')}. Install it from this repository's folder with ${scope} scope (${step}).`;
-    return `Claude Code's records show \`${id}\` installed at ${[...new Set(records.map((r) => r.scope))].join(' and ')} scope, but not at ${scope} scope for this repository. Install it from its panel in this repository, ${scope} scope (${step}).`;
-  }
-  return here.some((r) => hasFiles(r, id)) ? null : `\`${id}\`'s install record names plugin files that aren't in the plugin cache. Install it again with ${scope} scope (${step}).`;
-}
-
 /**
  * The line of `KIT.md` that names the recommender and says more than its
  * name, from 1; 0 when a line names it with no reason; null when none does.
@@ -420,7 +314,7 @@ function kitReason(text) {
 
 /** @type {Item} */
 const shared = {
-  text: 'the committed `.claude/settings.json` shares only `claude-code-setup`, installed at project scope here, or no plugin, with the reason in `KIT.md`',
+  text: 'the committed `.claude/settings.json` shares only `claude-code-setup`, or no plugin, with the reason in `KIT.md`',
   local: true,
   check(repo) {
     const head = parse(committedText(repo, SHARED));
@@ -429,11 +323,10 @@ const shared = {
     const ids = enabled(head.value);
     const extra = ids.filter((id) => id !== SETUP && !LSP.test(id));
     if (extra.length) return `The committed \`${SHARED}\` turns on ${named(extra)}, which the team didn't choose. Share only \`${SETUP}\`, or no plugin: take ${extra.length > 1 ? 'them' : 'it'} out of \`enabledPlugins\` and commit (${SHARE_STEP}).`;
-    if (userEnabled().includes(SETUP)) return everyProject(SETUP, `\`${SETUP}\` is on for you in every project on this machine:`);
     if (ids.includes(SETUP)) {
       const lost = ['permissions', 'hooks', 'sandbox'].find((key) => !head.value?.[key]);
       if (lost) return `The committed \`${SHARED}\` lost its \`${lost}\` block. Put the earlier settings back beside \`enabledPlugins\`, and commit.`;
-      return notHere(SETUP, 'project', repo, SHARE_STEP) ?? true;
+      return true;
     }
     if (enabled(valueOf(parse(repo.read(SHARED)))).includes(SETUP)) return `\`${SHARED}\` turns on \`${SETUP}\`, but the commit doesn't yet. Commit \`${SHARED}\` (${SHARE_STEP}).`;
     const reason = kitReason(committedText(repo, KIT));
@@ -447,33 +340,23 @@ const shared = {
       return `The committed \`${SHARED}\` shares no plugin, and \`${KIT}\` doesn't say why. Share \`${SETUP}\` with project scope and commit \`${SHARED}\`, or write in \`${KIT}\` why the team doesn't share it and commit that (${SHARE_STEP}).`;
     }
     if (!enabled(valueOf(parse(repo.readAny(LOCAL)))).includes(SETUP)) return `\`${KIT}\` says the team keeps \`claude-code-setup\` to you, but your local settings, \`${LOCAL}\`, don't turn it on. Install it from its panel with local scope, as at Your turn step 2.`;
-    return notHere(SETUP, 'local', repo, 'Your turn step 2') ?? true;
+    return true;
   },
 };
 
 /** @type {Item} */
 const trial = {
-  text: 'the code intelligence plugin is on at local scope here, installed for this repository, and on for no other project or teammate',
+  text: 'the code intelligence plugin is on at local scope here, and on for no teammate',
   local: true,
   check(repo) {
     const local = parse(repo.readAny(LOCAL));
     if (local && 'error' in local) return `\`${LOCAL}\` is not valid JSON: ${local.error}. Install the plugin again from its panel, local scope (${TRIAL_STEP}).`;
     const trials = enabled(valueOf(local)).filter((id) => LSP.test(id));
-    const user = userEnabled().filter((id) => LSP.test(id));
-    if (!trials.length) {
-      if (user.length) return `${everyProject(/** @type {string} */ (user[0]), `\`${user[0]}\` is on for every project, not for this repository alone:`)} Then install it from its panel with local scope (${TRIAL_STEP}).`;
-      return `Your local settings, \`${LOCAL}\`, turn on no code intelligence plugin. Install \`typescript-lsp\` for you, in this repository only: local scope (${TRIAL_STEP}).`;
-    }
+    if (!trials.length) return `Your local settings, \`${LOCAL}\`, turn on no code intelligence plugin. Install \`typescript-lsp\` for you, in this repository only: local scope (${TRIAL_STEP}).`;
     const sharedIds = [...new Set([...enabled(valueOf(parse(committedText(repo, SHARED)))), ...enabled(valueOf(parse(repo.read(SHARED))))])];
     const leaked = trials.filter((id) => sharedIds.includes(id));
     if (leaked.length) return `\`${leaked[0]}\` is turned on in \`${SHARED}\`, so every teammate gets your trial. Take it out of \`enabledPlugins\` there, and commit.`;
     if (repo.trackedAny(LOCAL)) return `\`${LOCAL}\` is committed, so your trial reaches the team. Take it out of Git with \`git rm --cached\`, and commit: Claude Code keeps it out of Git for you.`;
-    const everywhere = trials.find((id) => user.includes(id));
-    if (everywhere) return everyProject(everywhere, `\`${everywhere}\` is on here, and also for you in every project:`);
-    for (const id of trials) {
-      const why = notHere(id, 'local', repo, TRIAL_STEP);
-      if (why) return why;
-    }
     return true;
   },
 };

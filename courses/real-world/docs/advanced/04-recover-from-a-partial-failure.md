@@ -44,7 +44,7 @@ A rerun repeats everything its prompt asks, the part that already worked include
    - `"permission_denials"`: one call refused, a `Bash` call to `node jobs/confirmations.js 2026-12-24 --gift-boxes`.
 
    Two things disagree. The summary says the emails are sent, and the denial says the run was refused the gift-box command.
-3. **Find who it left without an email.** Start a session in the `juniper-bakery` folder. Claude Code asks whether you trust this folder: it's your practice copy of the bakery's project, so read the dialog and accept it.
+3. **Find who it left without an email.** Start a session in the `juniper-bakery` folder. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
 
    ```bash
    claude

@@ -37,7 +37,7 @@ Hooks run with your own access, outside any sandbox. A hook script is code you r
    claude
    ```
 
-   Claude Code asks whether you trust this folder: it's your practice copy, so read the dialog and accept it. Trusting a folder lets its settings take effect, hooks included.
+   If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy, so accept it. Trusting a folder lets its settings take effect, hooks included.
 2. **Put the guard in place, read it, register it.** Ask Claude to write a guard, `.claude/hooks/protect-files.sh`, that blocks an Edit or a Write of `package-lock.json` or `.env` and lets every other file through. Read the guard before you register it: every Edit and Write call sends its JSON to this script first.
 
    ```bash

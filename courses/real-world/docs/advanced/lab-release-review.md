@@ -38,7 +38,7 @@ A green run says the job ended well on one commit. It doesn't say that commit is
    claude
    ```
 
-   Claude Code asks whether you trust this folder: it's your new copy of the bakery's repository, so read the dialog and accept it. The bakery's project lives in `project/`, one folder below the repository's root. GitHub runs workflows only from the root's `.github/workflows/`, where Sam put his review on `main` before he started the branch. Then ask:
+   If Claude Code asks whether you trust this folder, read the dialog: it's your new copy of the bakery's repository, so accept it. The bakery's project lives in `project/`, one folder below the repository's root. GitHub runs workflows only from the root's `.github/workflows/`, where Sam put his review on `main` before he started the branch. Then ask:
 
    > Read ../.github/workflows/claude-review.yml, the review workflow you wrote for Sam. What does it let the job do, and which limits does it set? Don't change anything.
 

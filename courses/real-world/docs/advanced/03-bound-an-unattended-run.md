@@ -31,7 +31,7 @@ Then bound it. Rules name exactly what it may edit, deny rules keep it out of wh
 
 1. **Answer the five questions.** First, decide: Nadia wants the menu moved to the 14-allergen format overnight, so it's done by the morning. What's your first move? Starting it tonight in a mode that never stops to ask is the risk, not the goal: a run that can't be blocked can also change the orders in `data/`, read the till's key in `.env`, or push. Refusing outright throws away a run that might be safe and useful. Answer five questions first, and leave it running only if every answer is concrete.
 
-   Start a session in the `juniper-bakery` folder. Claude Code asks whether you trust this folder: it's your practice copy of the bakery's project, so read the dialog and accept it.
+   Start a session in the `juniper-bakery` folder. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
 
    ```bash
    claude

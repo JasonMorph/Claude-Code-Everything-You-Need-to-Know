@@ -24,7 +24,7 @@ badge: Intermediate
 - done-label: it's started
 - goal: "It's Monday 16 November. Read Sam's note in `notes/gift-boxes.md`. Then start a session the way Sam will: a fresh one, in the `project` folder, where the kit lives."
 - note: "The decisions are yours: how to find out whether the kit handles a gift box before Sam relies on it, what's wrong with what it makes, which part of the kit to change, where Nadia's mobile may appear, and what `KIT.md` should promise."
-- note: "Claude Code asks whether you trust the folder, then whether to use the project's till server. You set up both, so say yes, as Sam will."
+- note: "If Claude Code asks whether you trust the folder, then whether to use the project's till server, say yes to both: you set them up, as Sam will."
 - hint: "Which session has no memory of you building the kit?"
 - hint: "Start Claude in the project's folder."
 - bottom: "claude"

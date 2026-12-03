@@ -35,7 +35,7 @@ Splitting always costs something. Subagents give you "parallelism or a fresh pai
 
 ## Worked example
 
-1. **Map what each job reads.** First, decide: the audit reads each of the five endpoints in `api/` for missing validation, and changes nothing. What can run at the same time? The five reads don't depend on each other and change nothing, so they can all run at once. A fix waits for the finding it fixes. Then start Claude in the `juniper-bakery` folder. The kit's own settings, guard and reviewer load from the project folder, so that is where Claude starts. Claude Code asks whether you trust this folder. It's your practice copy of the bakery's project, so read the dialog and accept it.
+1. **Map what each job reads.** First, decide: the audit reads each of the five endpoints in `api/` for missing validation, and changes nothing. What can run at the same time? The five reads don't depend on each other and change nothing, so they can all run at once. A fix waits for the finding it fixes. Then start Claude in the `juniper-bakery` folder. The kit's own settings, guard and reviewer load from the project folder, so that is where Claude starts. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
 
    ```bash
    claude

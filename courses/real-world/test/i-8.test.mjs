@@ -1,16 +1,16 @@
 // The i-8 lab's check against the work a Learner may leave in the bakery's
-// repository and in Claude Code's records: the solution's route (the
-// language server's trial and the recommender's from their panels, priceOf's
-// quantity passed from every caller, the recommender shared), the second
-// valid route (the recommender kept to the Learner, with the reason in
-// KIT.md, from the shell), another valid way to write the change, the near
-// miss (the trial installed for every project), the untouched start, CRLF
-// line ends, and one mistake per way each item goes wrong. Each is played
-// with real git and the real `npm test` in a copy laid out as a practice
-// copy is (project/ below the git root), with a home folder of its own.
+// repository: the solution's route (the language server's trial and the
+// recommender's from their panels, priceOf's quantity passed from every
+// caller, the recommender shared), the second valid route (the recommender
+// kept to the Learner, with the reason in KIT.md, from the shell), another
+// valid way to write the change, the untouched start, CRLF line ends, and
+// one mistake per way each item goes wrong. Each is played with real git and
+// the real `npm test` in a copy laid out as a practice copy is (project/
+// below the git root), with a home folder of its own, which the check never
+// reads.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -95,17 +95,6 @@ function install({ dir, home }, id, scope, { from = 'panel', files = true, recor
   const list = [...(r.plugins?.[id] ?? []), { scope, ...projectPath, installPath: join(recorded, cache), version: VERSIONS[name] }];
   put(records, { version: 2, plugins: { ...r.plugins, [id]: list } });
   if (files) put(join(home, cache, '.claude-plugin/plugin.json'), { name, version: VERSIONS[name] });
-}
-
-/** What `claude plugin uninstall <id> --scope user` leaves: no user record, no user enabledPlugins key. */
-function uninstallUser({ home }, id) {
-  const settings = join(home, '.claude/settings.json');
-  const s = read(settings);
-  delete s.enabledPlugins[id];
-  put(settings, s);
-  const records = join(home, '.claude/plugins/installed_plugins.json');
-  const r = read(records);
-  put(records, { ...r, plugins: { ...r.plugins, [id]: r.plugins[id].filter((x) => x.scope !== 'user') } });
 }
 
 /** Claude's change: `files` over the start, committed, as Your turn step 1 asks. */
@@ -202,32 +191,6 @@ test('another way to write the change passes: an arrow priceOf, the box multipli
   passes(copy);
 });
 
-test('a record Claude Code wrote at the git root, above project/, counts as this repository', () => {
-  const copy = start();
-  install(copy, LSP, 'local', { ran: dirname(copy.dir) });
-  install(copy, SETUP, 'project', { ran: dirname(copy.dir) });
-  change(copy);
-  share(copy);
-  passes(copy);
-});
-
-test('the same records copied with their home folder to another place still name this repository, as in the real-tools gate', () => {
-  const at = start();
-  const root = join(at.home, 'juniper-bakery');
-  cpSync(dirname(at.dir), root, { recursive: true });
-  const copy = { dir: join(root, 'project'), home: at.home };
-  for (const [id, scope] of [
-    [LSP, 'local'],
-    [SETUP, 'project'],
-  ])
-    install(copy, id, scope, { recorded: '/home/learner' });
-  change(copy);
-  share(copy);
-  const records = read(join(copy.home, '.claude/plugins/installed_plugins.json'));
-  assert.match(records.plugins[SETUP][0].projectPath, /^\/home\/learner\//);
-  passes(copy);
-});
-
 test('the untouched start fails every item, each with its own pointer', () => {
   const copy = start();
   says(callers, copy, /^`lib\/menu\.js` hasn't changed yet: `priceOf` on line 26 still prices one item/);
@@ -246,39 +209,6 @@ test('CRLF line ends pass, in the code and in KIT.md', () => {
   const crlf = start();
   write(crlf.dir, { 'lib/menu.js': START['lib/menu.js'].replace(/\n/g, '\r\n') });
   says(callers, crlf, /hasn't changed yet/);
-});
-
-test('the near miss: every caller changed, but the code intelligence plugin installed for every project, fails the trial item until the user install goes', () => {
-  // Installed for every project alone.
-  const everywhere = start();
-  install(everywhere, LSP, 'user');
-  install(everywhere, SETUP, 'local');
-  change(everywhere);
-  install(everywhere, SETUP, 'project');
-  share(everywhere);
-  assert.equal(run(callers, everywhere), true);
-  assert.equal(run(shared, everywhere), true);
-  says(trial, everywhere, /^`typescript-lsp@claude-plugins-official` is on for every project, not for this repository alone: your user settings, `~\/\.claude\/settings\.json`, turn it on\. In the shell tab, take that install back with `claude plugin uninstall typescript-lsp@claude-plugins-official --scope user`\. Then install it from its panel with local scope/);
-  // The user row first, then the local one, as a Learner sent back at Worked example step 2 does.
-  const both = start();
-  install(both, LSP, 'user');
-  install(both, LSP, 'local');
-  install(both, SETUP, 'local');
-  change(both);
-  install(both, SETUP, 'project');
-  share(both);
-  says(trial, both, /^`typescript-lsp@claude-plugins-official` is on here, and also for you in every project: .*`claude plugin uninstall typescript-lsp@claude-plugins-official --scope user`/);
-  uninstallUser(both, LSP);
-  passes(both);
-  // Disabled for the user instead, as `claude plugin disable --scope user` leaves it.
-  const disabled = start();
-  install(disabled, LSP, 'user');
-  install(disabled, LSP, 'local');
-  change(disabled);
-  install(disabled, SETUP, 'project');
-  share(disabled);
-  put(join(disabled.home, '.claude/settings.json'), { enabledPlugins: { [LSP]: false } });
-  passes(disabled);
 });
 
 test('a caller still multiplying, or calling with no quantity, fails the caller item at its file and line', () => {
@@ -353,28 +283,6 @@ test('the share installed but not committed fails the share item, naming the fil
   says(shared, copy, /turns on `claude-code-setup@claude-plugins-official`, but the commit doesn't yet\. Commit `\.claude\/settings\.json`/);
 });
 
-test('the recommender installed for every project fails the share item, shared or kept', () => {
-  const copy = solved();
-  install(copy, SETUP, 'user');
-  says(shared, copy, /^`claude-code-setup@claude-plugins-official` is on for you in every project on this machine: .*`claude plugin uninstall claude-code-setup@claude-plugins-official --scope user`/);
-});
-
-test('the recommender turned on by hand in the shared settings, with no project install, fails the share item', () => {
-  const copy = start();
-  install(copy, LSP, 'local');
-  install(copy, SETUP, 'local');
-  change(copy);
-  const s = JSON.parse(readFileSync(join(copy.dir, '.claude/settings.json'), 'utf8'));
-  write(copy.dir, { '.claude/settings.json': json({ ...s, enabledPlugins: { [SETUP]: true } }) });
-  share(copy);
-  says(shared, copy, /installed at local scope, but not at project scope for this repository/);
-  const none = start();
-  install(none, LSP, 'local');
-  write(none.dir, { '.claude/settings.json': json({ ...s, enabledPlugins: { [SETUP]: true } }) });
-  share(none);
-  says(shared, none, /don't list `claude-code-setup@claude-plugins-official`: turning it on in a settings file doesn't install it/);
-});
-
 test('the earlier settings dropped, or the shared settings broken, fail the share item', () => {
   const dropped = solved();
   write(dropped.dir, { '.claude/settings.json': json({ enabledPlugins: { [SETUP]: true } }) });
@@ -426,14 +334,19 @@ test('the local settings file committed fails the trial item', () => {
   says(trial, copy, /`\.claude\/settings\.local\.json` is committed, so your trial reaches the team/);
 });
 
-test("hand-written local settings, with no install record or no plugin files, fail the trial item", () => {
+test("the check reads nothing outside the folder: the home folder's settings and install records change no result", () => {
+  const copy = solved();
+  const everywhere = { dir: copy.dir, home: mkdtempSync(join(tmpdir(), 'home-')) };
+  install(everywhere, LSP, 'user');
+  install(everywhere, SETUP, 'user');
+  const empty = { dir: copy.dir, home: mkdtempSync(join(tmpdir(), 'home-')) };
+  for (const item of i8.items) assert.equal(run(item, everywhere), run(item, empty), item.text);
+  passes(everywhere);
+});
+
+test('hand-written local settings pass the trial item: whether the plugin is installed is the panel\'s to show, not the folder\'s', () => {
   const copy = start();
-  rootWrite(copy.dir, { '.claude/settings.local.json': json({ enabledPlugins: { [LSP]: true } }) });
-  says(trial, copy, /don't list `typescript-lsp@claude-plugins-official`/);
-  const nofiles = start();
-  install(nofiles, LSP, 'local', { files: false });
-  says(trial, nofiles, /names plugin files that aren't in the plugin cache/);
-  const elsewhere = start();
-  install(elsewhere, LSP, 'local', { ran: '/nowhere/else/project' });
-  says(trial, elsewhere, /installed at local scope for another folder, `\/nowhere\/else\/project`/);
+  change(copy);
+  write(copy.dir, { '.claude/settings.local.json': json({ enabledPlugins: { [LSP]: true } }) });
+  assert.equal(run(i8.items[2], copy), true);
 });

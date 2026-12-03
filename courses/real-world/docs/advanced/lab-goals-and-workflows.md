@@ -37,7 +37,7 @@ A workflow is a script Claude writes for a task too big for one conversation: it
    claude
    ```
 
-   Claude Code asks whether you trust this folder: it's your practice copy of the bakery's project, so read the dialog and accept it. A goal works only in a folder you trust, as hooks do.
+   If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it. A goal works only in a folder you trust, as hooks do.
 2. **Set a goal you can check.** Set the goal for Sam's suite:
 
    ```text

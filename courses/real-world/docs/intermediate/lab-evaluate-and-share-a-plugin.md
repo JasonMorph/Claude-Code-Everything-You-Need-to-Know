@@ -16,8 +16,8 @@ The bakery's repository is the one Sam extends: the website, the back office The
 
 ## You need
 
-- In Questerm, nothing to install: the bakery's repository, Git, Node.js and npm are in the practice workspace.
-- On your own computer: Claude Code, Git, Node.js and npm. See [On your own computer](#on-your-own-computer).
+- Claude Code, Git, Node.js and npm on this computer. The course's terminals are real shells, and the Claude Code you start in them is your own.
+- The plugins come from Anthropic's official marketplace as it is today, so read what each panel lists: it may differ from this page.
 
 ## The idea
 
@@ -34,8 +34,6 @@ Where you install it decides who gets it. Each place is a scope:
 A trial belongs at local scope. Share a plugin at project scope only once the team has chosen it, and share the smallest thing that does the job. Project scope commits the setting that turns the plugin on; each teammate still installs it. A plugin the team doesn't share yet stays with you, and the team should know why.
 
 A code intelligence plugin gives Claude a language server, a program that knows your code's structure. The language server finds where a function is defined and every place that calls it. A text search finds the word, not the callers: a search for `priceOf(` also finds the line that defines it.
-
-In Questerm, Claude's words are written in advance, and the plugins come from a pinned copy of Anthropic's official marketplace. The language server's answers are computed from your own copy of the code.
 
 ## Worked example
 
@@ -58,20 +56,20 @@ In Questerm, Claude's words are written in advance, and the plugins come from a 
    claude
    ```
 
-   Claude Code asks whether you trust this folder: it's your practice copy, so read the dialog and accept it. Open the code intelligence plugin's install panel, and don't choose a row yet:
+   If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy, so accept it. Open the code intelligence plugin's install panel, and don't choose a row yet:
 
    ```text
    /plugin install typescript-lsp@claude-plugins-official
    ```
 
-   Read **Will install** before you choose: it lists what the plugin adds to your sessions. A plugin you install can run code with your permissions, so read what it installs first. Decide what this one adds. In the panel, choose the row that installs it for you, in this repository only: local scope. Its label ends in (local scope). A local trial lets you judge the plugin before anyone else loads it. If you chose the row for every project, choose local scope now, then take the other install back in the shell tab with `claude plugin uninstall typescript-lsp@claude-plugins-official --scope user`. Then turn it on in this session:
+   Read **Will install** before you choose: it lists what the plugin adds to your sessions. A plugin you install can run code with your permissions, so read what it installs first. Decide what this one adds. In the panel, choose the row that installs it for you, in this repository only: local scope. Its label ends in (local scope). A local trial lets you judge the plugin before anyone else loads it. If you chose the row for every project, choose local scope now, then take the other install back in Terminal 2 with `claude plugin uninstall typescript-lsp@claude-plugins-official --scope user`. Then turn it on in this session:
 
    ```text
    /reload-plugins --force
    ```
 
-   Claude Code waits for `--force` here, because adding the `LSP` tool makes the next request cost more.
-3. **See where the trial lives.** In the shell tab, run `git status --short`: it lists nothing, because Git ignores your local settings. Claude Code keeps `.claude/settings.local.json` in this repository's `.claude/` folder, beside the shared `settings.json`, and keeps it out of Git. A trial in your local settings never reaches a teammate's machine.
+   If the panel's reload would invalidate the prompt cache, Claude Code warns and leaves the plugin pending: `--force` activates it anyway, at the cost of one uncached request ([Discover plugins](https://code.claude.com/docs/en/discover-plugins)).
+3. **See where the trial lives.** In Terminal 2 (open it with **+** beside Terminal 1), run `git status --short`: it lists nothing, because Git ignores your local settings. Claude Code keeps `.claude/settings.local.json` in this repository's `.claude/` folder, beside the shared `settings.json`, and keeps it out of Git. A trial in your local settings never reaches a teammate's machine.
 
 ## Your turn
 
@@ -83,26 +81,26 @@ In Questerm, Claude's words are written in advance, and the plugins come from a 
    Recommend Claude Code automations for this repository, but don't set any up.
    ```
 
-   Claude says what the repository already covers and what it lacks, and whether the team could share its recommender.
-4. **Share only what you chose.** Decide what the team does with the recommender now. To share it, install it for everyone on this repository: project scope. You can do it from the shell tab too:
+   Read what it recommends: what the repository already covers, and what it lacks. If Claude answers without the plugin's recommender, ask for it by name.
+4. **Share only what you chose.** Decide what the team does with the recommender now. To share it, install it for everyone on this repository: project scope. You can do it from Terminal 2 too:
 
    ```bash
    claude plugin install claude-code-setup@claude-plugins-official --scope project
    ```
 
-   To keep it for you, leave it at local scope and add a line to `KIT.md` under **What it does not do**, in the files tab: the team doesn't share `claude-code-setup` yet, and why. In the shell tab, commit what the team gets: `.claude/settings.json` if you shared the plugin, or `KIT.md` if you kept it. Your two trials stay in your local settings.
+   To keep it for you, leave it at local scope and add a line to `KIT.md` under **What it does not do**, in your editor: the team doesn't share `claude-code-setup` yet, and why. In Terminal 2, commit what the team gets: `.claude/settings.json` if you shared the plugin, or `KIT.md` if you kept it. Your two trials stay in your local settings.
 
 ## Check
 
 The lab's check reads three things:
 
 - every call of `priceOf` outside the tests passes its quantity, and `npm test` passes
-- the committed `.claude/settings.json` shares only `claude-code-setup`, installed at project scope here, or no plugin, with the reason in `KIT.md`
-- the code intelligence plugin is on at local scope here, installed for this repository, and on for no other project or teammate
+- the committed `.claude/settings.json` shares only `claude-code-setup`, or no plugin, with the reason in `KIT.md`
+- the code intelligence plugin is on at local scope here, and on for no teammate
 
-The check reads each call of `priceOf` in the code outside `test/`, then runs your tests beside three of its own, which price three croissants, two gift boxes and one croissant given no quantity. For the plugins, it reads Claude Code's own records: the settings of each scope, and what it installed where. No list you write counts.
+The check reads each call of `priceOf` in the code outside `test/`, then runs your tests beside three of its own, which price three croissants, two gift boxes and one croissant given no quantity. For the plugins, it reads this repository's settings files and what Git holds, nothing outside the folder. No list you write counts.
 
-What the check can't see: whether Claude's list of callers came from the language server. Count them yourself: five outside the tests.
+What the check can't see: whether Claude's list of callers came from the language server (count them yourself: five outside the tests), and whether either plugin is also on for you in every project (`/plugin`'s **Installed** tab shows each plugin's scope).
 
 What only you can judge: could you tell Sam in one sentence why the team shares the recommender, or why it doesn't yet?
 
@@ -112,7 +110,8 @@ What only you can judge: could you tell Sam in one sentence why the team shares 
 - **Workplace:** your team wants a browser extension that does everything. List what it reads and changes before anyone installs it, and trial it on one browser profile first.
 - **Student:** a note-taking app's add-on wants access to all your notebooks. Which one notebook do you try it on first?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
 Install the language server for your language first; the plugin's page says which. Then open `/plugin` and install at local scope first. `claude plugin list` shows what is installed and where; add `--json` for a list a script can read. `claude plugin uninstall <plugin> --scope user` takes back an install you made for every project, and `claude plugin disable` turns a plugin off in one scope without uninstalling it. Project scope commits the setting that turns a plugin on; each teammate still installs it.
 
@@ -125,7 +124,7 @@ The official marketplace is registered when Claude Code starts. If `/plugin inst
 | `/plugin install <plugin>@<marketplace>` | shows what a plugin installs, then installs it at the scope you choose | `/plugin` lists it with its scope | a server the plugin starts that isn't on your PATH is listed under Errors | [Plugins](https://code.claude.com/docs/en/plugins/overview) |
 | `claude plugin install <plugin>@<marketplace> --scope project` | installs it and turns it on in `.claude/settings.json` | `claude plugin list` | turning it on doesn't download it: each teammate installs it | [Plugin reference](https://code.claude.com/docs/en/plugins/cli-reference) |
 | `claude plugin uninstall <plugin>@<marketplace> --scope user` | takes the install for every project back, and its setting in `~/.claude/settings.json` | `claude plugin list` no longer shows the user install | a plugin not installed at that scope fails with `Failed to uninstall plugin` | [Plugin reference](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) |
-| `/reload-plugins --force` | loads a new plugin's parts into the session | the `LSP` tool answers | without `--force`, a plugin that adds a tool stays pending | [Plugin reference](https://code.claude.com/docs/en/plugins/cli-reference) |
+| `/reload-plugins --force` | loads a new plugin's parts into the session | the `LSP` tool answers | without `--force`, a reload that would invalidate the prompt cache warns and leaves the plugin pending | [Plugin reference](https://code.claude.com/docs/en/plugins/cli-reference) |
 | The plugin's risk | "a plugin you install can run code with your user privileges" | read its parts first | community marketplaces aren't reviewed like the official one | [Plugins](https://code.claude.com/docs/en/plugins/overview) |
 
 ## Go further

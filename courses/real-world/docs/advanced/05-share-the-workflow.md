@@ -33,7 +33,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
 
 1. **Draft the limits, then correct them.** First, decide: Sam will run the release workflow tomorrow without you. What does he need most? The runner and its bounds file only partly help: he gets a working run, and no idea when to stop one. The bounds allow both jobs' commands, so they can't say which job a run is for. A call where you walk him through it helps once, but it's in nobody's files the next time someone runs it. A short file beside the runner: what it may do and spend, and when to stop it. The limits travel with the workflow, and the next person reads them before trusting a run.
 
-   Start a session in the `juniper-bakery` folder. Claude Code asks whether you trust this folder: it's your practice copy of the bakery's project, so read the dialog and accept it.
+   Start a session in the `juniper-bakery` folder. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
 
    ```bash
    claude

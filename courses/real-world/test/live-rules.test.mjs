@@ -60,8 +60,6 @@ const ALLOWED = new Set([
   'i-capstone:page-words',
   'i-3:page-words',
   'i-5:page-words',
-  'i-8:home',
-  'i-8:page-words',
   'a-2:page-words',
   'a-2:premise',
   'a-8:page-words',
