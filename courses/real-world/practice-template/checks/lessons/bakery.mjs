@@ -139,6 +139,9 @@ export const MENU = [
 
 // A price as a page writes it: £5.20, £ 5.20, £5.2 or £5.
 const PRICE = /£\s?(\d{1,3})(?:\.(\d{1,2}))?(?![\d.])/g;
+// A price with no pound sign, as a table under a "Price (£)" heading writes
+// it: 5.20. A time such as 7.30am is no price.
+const BARE = /(?<![\d.£])(\d{1,2})\.(\d{2})(?![\d.]|\s*(?:am|pm|a\.m\.|p\.m\.))/gi;
 
 /** Pence as a menu writes them: £5.20. @param {number} pence */
 export const pounds = (pence) => `£${Math.floor(pence / 100)}.${String(pence % 100).padStart(2, '0')}`;
@@ -148,7 +151,11 @@ export const pounds = (pence) => `£${Math.floor(pence / 100)}.${String(pence % 
  * the text from the item's name up to the next item's name, so a heading
  * and the price under it, a list item or a table row each read as one.
  * `prices` are the prices in that part, in order, each in pence with its
- * line; `line` is where the name is.
+ * line; `line` is where the name is. Within one block, an item named before
+ * the first item's price is that item's description ("Pain au chocolat,
+ * made with our croissant pastry, £2.50"). A price with no pound sign counts
+ * only in a block with none that has one: after an item the block names, or
+ * as the block's whole text.
  * @param {Page} page
  * @returns {{ item: MenuItem, line: number, prices: { pence: number, line: number }[] }[]}
  */
@@ -156,14 +163,28 @@ export function menuParts(page) {
   /** @type {{ item: MenuItem, line: number, prices: { pence: number, line: number }[] }[]} */
   const parts = [];
   for (const block of page.blocks) {
-    /** @type {{ at: number, item?: MenuItem, pence?: number }[]} */
+    /** @type {{ at: number, item?: MenuItem, pence?: number, bare?: true }[]} */
     const events = [];
     for (const item of MENU) for (const m of block.text.matchAll(new RegExp(item.test.source, 'gi'))) events.push({ at: m.index, item });
-    for (const m of block.text.matchAll(PRICE)) events.push({ at: m.index, pence: Number(m[1]) * 100 + Number((m[2] ?? '0').padEnd(2, '0')) });
+    const signed = [...block.text.matchAll(PRICE)];
+    for (const m of signed) events.push({ at: m.index, pence: Number(m[1]) * 100 + Number((m[2] ?? '0').padEnd(2, '0')) });
+    if (signed.length === 0) for (const m of block.text.matchAll(BARE)) events.push({ at: m.index, pence: Number(m[1]) * 100 + Number(m[2]), bare: true });
     events.sort((a, b) => a.at - b.at);
+    const alone = /^\s*\d{1,2}\.\d{2}\s*$/.test(block.text);
+    let named = false;
+    // This block named an item that has no price yet.
+    let open = false;
     for (const event of events) {
-      if (event.item) parts.push({ item: event.item, line: block.line, prices: [] });
-      else if (event.pence !== undefined) parts.at(-1)?.prices.push({ pence: event.pence, line: block.line });
+      if (event.item) {
+        if (open) continue;
+        parts.push({ item: event.item, line: block.line, prices: [] });
+        open = true;
+        named = true;
+      } else if (event.pence !== undefined) {
+        if (event.bare && !named && !alone) continue;
+        parts.at(-1)?.prices.push({ pence: event.pence, line: block.line });
+        open = false;
+      }
     }
   }
   return parts;

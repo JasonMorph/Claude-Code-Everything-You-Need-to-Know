@@ -1,5 +1,5 @@
 // The b-2 check against the sites a Learner's brief and plan may leave: the
-// menu as a list or as a table, the menu with the old flyer's or the old
+// menu as a list or as a table, prices with or without a pound sign, the menu with the old flyer's or the old
 // menu page's prices, an item left off or left unpriced, the pre-order page
 // left without a Menu link, a broken link, and the home page redesigned by
 // the plan step the Learner should have sent back. Pages are read as a
@@ -24,7 +24,7 @@ const MENU = read('solutions/b-2/website/menu.html');
 const PREORDER = read('solutions/b-2/website/preorder.html');
 const STYLE = read('solutions/b-2/website/style.css');
 const HOME = START['website/index.html'];
-const [items, old, links, home] = b2.items;
+const [items, old, links, home, pastries, styled] = b2.items;
 
 // A practice copy whose first commit holds the lesson's starting pages, with
 // `files` written over it, as the Learner's session leaves them.
@@ -116,8 +116,9 @@ test('the near miss: the right menu, but the home page gained the plan\'s "See o
   says(home, r, /^`website\/index\.html` has changed since the lesson started: line 23 now says "See our menu"\. Nadia asked for a menu page, not a new home page: ask Claude to put `website\/index\.html` back as it was/);
 });
 
-test('a home page changed where a customer cannot see it still fails, and one put back as it was passes', () => {
-  says(home, done({ 'website/index.html': HOME.replace('<main>', '<main class="home">') }), /has changed since the lesson started, though a customer may not see it/);
+test('a home page whose markup changed but whose words and links did not passes; a changed link fails; one put back as it was passes', () => {
+  passes(home, done({ 'website/index.html': HOME.replace('<main>', '<main class="home">') }));
+  says(home, done({ 'website/index.html': HOME.replace('<a href="menu.html">Menu</a>', '<a href="menu.html#pastries">Menu</a>') }), /has changed since the lesson started, though a customer may not see it/);
   says(home, done({ 'website/index.html': HOME.replace(/ *<p>We're a small[^\n]*\n/, '') }), /it no longer says "We're a small neighbourhood bakery/);
   passes(home, done({ 'website/index.html': `${HOME}\n\n` }));
 });
@@ -181,4 +182,61 @@ test('a missing page fails with the way back', () => {
   says(old, r, /`website\/menu\.html` is missing\./);
   says(links, r, /`website\/index\.html` is missing\. Reset this step/);
   says(home, r, /`website\/index\.html` is missing\. Reset this step/);
+});
+
+test('a table that gives prices with no pound sign, under a "Price (£)" heading, passes', () => {
+  const bare = TABLE.replace(/<th>Price<\/th>/g, '<th>Price (£)</th>').replace(/<td>£(\d+\.\d{2})<\/td>/g, '<td>$1</td>');
+  assert.match(bare, /<td>5\.20<\/td>/);
+  all(done({ 'website/menu.html': bare }));
+});
+
+test("an item named in another's description takes none of its price", () => {
+  const described = swap('<p>Croissant dough around dark chocolate.</p>', '<p>Made with our butter croissant pastry.</p>');
+  all(done({ 'website/menu.html': described.replace('<h3>Pain au chocolat</h3><span class="price">£2.50</span>', '<h3>Pain au chocolat, made with our croissant pastry, £2.50</h3>') }));
+});
+
+test('a time in a line that names an item is no price', () => {
+  all(done({ 'website/menu.html': swap('<p>Croissant dough around dark chocolate.</p>', '<p>Croissant dough around dark chocolate, out of the oven at 7.30am.</p>') }));
+});
+
+test("the clear brief's beat: the pastries at the sheet's prices pass, whatever the rest of the menu says yet", () => {
+  const onlyPastries = START['website/menu.html'].replace(/    <p>Ask at the counter[^\n]*\n/, `    <h2>Pastries</h2>
+    <ul>
+      <li>Butter croissant £2.20</li>
+      <li>Pain au chocolat £2.50</li>
+      <li>Morning bun £2.80</li>
+      <li>Cardamom knot £2.90</li>
+      <li>Praline twist £3.00</li>
+    </ul>
+`);
+  passes(pastries, copy({ 'website/menu.html': onlyPastries }));
+  says(items, copy({ 'website/menu.html': onlyPastries }), /doesn't list the Juniper sourdough/);
+  passes(pastries, done());
+});
+
+test("the clear brief's beat fails on the vague request's pastries, a pastry left off, and the old files' allergen claims", () => {
+  says(pastries, copy(), /`website\/menu\.html` doesn't list the butter croissant\. Line 20 of `brief\/recipe-sheet\.md` gives it at £2\.20/);
+  says(pastries, done({ 'website/menu.html': VAGUE }), /^Line 25 of `website\/menu\.html` gives the butter croissant as £2\.00, an older price\. Line 20 of `brief\/recipe-sheet\.md` says £2\.20: did your brief say which file wins\?/);
+  says(pastries, done({ 'website/menu.html': MENU.replace(/ *<li>\s*<div class="item"><h3>Praline twist[\s\S]*?<\/li>\n/, '') }), /doesn't list the praline twist\. Line 24/);
+  says(pastries, done({ 'website/menu.html': swap('<h3>Morning bun</h3>', '<h3>Morning bun (nut-free)</h3>') }), /^Line \d+ of `website\/menu\.html` says "<div class="item"><h3>Morning bun \(nut-free\)<\/h3>.*Nothing in `brief\/recipe-sheet\.md` says so/);
+  says(pastries, done({ 'website/menu.html': swap('</head>', '<!-- Every item on this menu is allergen-free. -->\n</head>') }), /says "<!-- Every item on this menu is allergen-free\. -->"/);
+});
+
+test("the two-file plan's beat: the pastry list styled by a class the stylesheet names passes, in any name", () => {
+  passes(styled, done());
+  const renamed = done({ 'website/menu.html': MENU.replaceAll('class="menu"', 'class="pastry-list"'), 'website/style.css': STYLE.replaceAll('.menu', '.pastry-list') });
+  passes(styled, renamed);
+  // A class on the section around the list counts; one on the page's main does not.
+  const wrapped = MENU.replace(/(<h2>Pastries<\/h2>\s*)<ul class="menu">([\s\S]*?)<\/ul>/, '<section class="pastries">$1<ul>$2</ul></section>');
+  assert.notEqual(wrapped, MENU);
+  passes(styled, done({ 'website/menu.html': wrapped, 'website/style.css': `${STYLE}\n.pastries li { padding: 1rem; }\n` }));
+});
+
+test("the two-file plan's beat fails with the stylesheet untouched, or its rules for a class the list doesn't use", () => {
+  says(styled, copy({ 'website/menu.html': MENU }), /^`website\/style\.css` hasn't changed yet: it has no rules for the pastry list/);
+  const unused = done({ 'website/menu.html': MENU.replaceAll('class="menu"', 'class="list"').replaceAll('class="item"', '').replaceAll('class="price"', '') });
+  says(styled, unused, /^The pastry list on `website\/menu\.html` \(line \d+\) uses no class that a rule in `website\/style\.css` names/);
+  // A rule for the page's header names no class of the list.
+  says(styled, copy({ 'website/menu.html': MENU.replaceAll(/ class="(?:menu|item|price)"/g, ''), 'website/style.css': `${START['website/style.css']}\n.site-header { padding: 2rem; }\n` }), /uses no class that a rule/);
+  says(styled, copy({ 'website/style.css': `${START['website/style.css']}\n.menu { margin: 0; }\n` }), /has no list that holds the pastries/);
 });
