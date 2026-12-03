@@ -6,8 +6,8 @@
 // folder, runs `node --test` there (what `npm test` runs in this project)
 // with no variable of the Learner's shell, and keeps the result as a note
 // on the commit, in `refs/notes/runs`, numbered as GitHub numbers runs.
-// Claude's review step needs GitHub and a key, so a run here stops after
-// the tests. Nothing here reaches the network.
+// A step that needs GitHub or a key, such as Claude's review, doesn't run
+// here: a run stops after the tests. Nothing here reaches the network.
 //
 //   node ci.mjs post-receive              git's hook: "<old> <new> <ref>" lines on stdin
 //   node ci.mjs run <commit> <event...>   one run, as the origin's seed does
@@ -116,9 +116,9 @@ export function runOnce(gitDir, commit, event) {
 
   const outcome = passed ? 'success' : 'failure';
   const lines = [`Run ${number} · ${event} · ${outcome}`];
-  if (passed) lines.push('Run the tests: passed. On GitHub, Claude\'s review runs next; this local run stops after the tests.');
+  if (passed) lines.push('Run the tests: passed.');
   else {
-    lines.push('Run the tests: failed, so no review ran on this commit.');
+    lines.push('Run the tests: failed.');
     if (trouble) lines.push(trouble);
     for (const name of failures.slice(0, 5)) lines.push(`  ✖ ${name}`);
     if (failures.length > 5) lines.push(`  and ${failures.length - 5} more`);

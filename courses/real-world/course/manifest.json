@@ -268,7 +268,9 @@
       "check": "a-capstone",
       "folder": "copy",
       "slow": [
-        3
+        0,
+        3,
+        4
       ]
     },
     {

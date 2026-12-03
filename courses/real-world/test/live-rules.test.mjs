@@ -70,9 +70,6 @@ const ALLOWED = new Set([
   'a-9:page-words',
   'a-9:premise',
   'a-6:page-words',
-  'a-capstone:network',
-  'a-capstone:page-words',
-  'a-capstone:raw-spawn',
   'a-1:page-words',
   'a-3:page-words',
   'a-4:page-words',
@@ -303,9 +300,8 @@ test('every allowance is still needed, so the list only shrinks', () => {
 });
 
 // Solutions this file can't replay: i-8's has the Learner install the
-// language server for good; a-capstone's pushes to GitHub until its rewrite
-// gives it a practice origin (ticket L10).
-const NOT_REPLAYED = new Set(['i-8', 'a-capstone']);
+// language server for good.
+const NOT_REPLAYED = new Set(['i-8']);
 
 test('every other lesson with a solution replays it, so its items run on a solved project too', () => {
   const unsolved = [...runs].filter(([id, run]) => !run.solved && !NOT_REPLAYED.has(id) && existsSync(join(COURSE, 'solutions', id, 'steps.sh'))).map(([id]) => `${id}: ${replayErrors.get(id)}`);

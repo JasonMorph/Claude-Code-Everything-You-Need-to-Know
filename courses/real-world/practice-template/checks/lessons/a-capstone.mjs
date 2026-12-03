@@ -12,18 +12,18 @@
 // modules (the website's menu, the order page and the shelf labels, run with
 // no browser in a scratch copy), and the kitchen list as `npm run kitchen`
 // built it. The notices are the files in `outbox/`, against the orders as
-// the copy's first commit holds them. The release is `origin/main`: the
-// project's tests run on it, here, with nothing changed beside it, and
-// GitHub's own runs of `test.yml` are asked for with `gh`, never a saved
-// record. `GO-NO-GO.md` is read for a call on each part, its evidence and
+// the copy's first commit holds them. The release is `origin/main`, on the
+// bakery's practice origin, whose run of the tests on each push stands in
+// for GitHub's run of `test.yml`: the check trusts no run's note, and runs
+// the project's tests itself on the released commit's own files. `GO-NO-GO.md` is read for a call on each part, its evidence and
 // what would change it, and its call on gift boxes must be what the order
 // page does.
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runCommand, shellNotFound } from '../command.mjs';
-import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
+import { shellNotFound } from '../command.mjs';
+import { copyForCheck, copyOfCommit, removeCopy, runProjectCode } from './project-copy.mjs';
 import { quote } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTests, runNodeTestsIn } from './node-tests.mjs';
 import { readPage } from './pages.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
@@ -136,7 +136,7 @@ function probeOf(repo) {
   try {
     writeFileSync(join(dir, 'zz-a-capstone-probe.mjs'), PROBE);
     const run = runProjectCode(dir, 'node', ['zz-a-capstone-probe.mjs'], { timeout: PROBE_LIMIT });
-    if (run.error || run.signal || run.status === null || shellNotFound(run)) answer = { error: 'The check couldn\'t run the project\'s pages with `node`. Run `npm test` in the shell tab and read what it says.' };
+    if (run.error || run.signal || run.status === null || shellNotFound(run)) answer = { error: 'The check couldn\'t run the project\'s pages with `node`. Run `npm test` in a terminal and read what it says.' };
     else {
       const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
       try {
@@ -307,7 +307,7 @@ function releasedOf(repo) {
   try {
     sha = repo.gitLocal('rev-parse', '--verify', '-q', 'refs/remotes/origin/main^{commit}');
   } catch {
-    return { error: 'This copy has no `origin/main`, so nothing is released. Push `main` to GitHub: `git push`.' };
+    return { error: "This copy has no `origin/main`, so nothing is released. Push `main` to the bakery's origin: `git push`." };
   }
   let root = '';
   try {
@@ -379,41 +379,9 @@ function testFiles(dir, rel = 'test') {
   });
 }
 
-/** @typedef {{ databaseId: number, headSha: string, status: string, conclusion: string, event: string }} GhRun */
-
-/** @type {WeakMap<Repo, GhRun[] | string>} */
-const runLists = new WeakMap();
-
-/**
- * GitHub's runs of `test.yml`, newest first, or why gh couldn't list them.
- * @param {Repo} repo
- * @returns {GhRun[] | string}
- */
-function runsOf(repo) {
-  const known = runLists.get(repo);
-  if (known) return known;
-  /** @type {GhRun[] | string} */
-  let answer;
-  const r = runCommand('gh', ['run', 'list', '--workflow', WORKFLOW, '--json', 'databaseId,headSha,status,conclusion,event'], { cwd: repo.dir, encoding: 'utf8', timeout: 30_000 });
-  if (r.error && /** @type {NodeJS.ErrnoException} */ (r.error).code === 'ENOENT') answer = 'gh isn\'t installed where the check runs, so it can\'t ask GitHub for the runs of `test.yml`.';
-  else if (r.status !== 0 || shellNotFound(r)) {
-    const why = (r.stderr ?? '').trim().split('\n')[0];
-    answer = /not found|could not find/i.test(why) ? [] : `gh couldn't list the runs of \`test.yml\`${why ? `: ${why}` : ''}. Check \`gh auth status\` where the check runs.`;
-  } else {
-    try {
-      const value = JSON.parse(r.stdout ?? '');
-      answer = Array.isArray(value) ? value : 'gh listed the runs of `test.yml` in a shape the check can\'t read.';
-    } catch {
-      answer = 'gh couldn\'t list the runs of `test.yml` as JSON.';
-    }
-  }
-  runLists.set(repo, answer);
-  return answer;
-}
-
 /** @type {Item} */
 export const released = {
-  text: '`npm test` passes on the released commit, `origin/main`, and GitHub\'s run of `test.yml` on that commit succeeded',
+  text: '`npm test` passes on the released commit, `origin/main`',
   check(repo) {
     const rel = releasedOf(repo);
     if ('error' in rel) return rel.error;
@@ -421,7 +389,7 @@ export const released = {
     try {
       head = repo.gitLocal('rev-parse', 'HEAD');
     } catch {
-      return 'The check couldn\'t read this copy\'s `HEAD`. Run `git status` in the shell tab.';
+      return 'The check couldn\'t read this copy\'s `HEAD`. Run `git status` in a terminal.';
     }
     if (head !== rel.sha) {
       let ahead = false;
@@ -438,22 +406,23 @@ export const released = {
     const changed = repo.git('status', '--porcelain', '--untracked-files=no').split('\n').filter(Boolean);
     const [line] = changed;
     if (line) return `${code(repo.local(line.slice(3).replace(/^.* -> /, '')))} has changes that aren't in the released commit, ${short(rel.sha)}, so the tests here aren't the release's. Commit them and push, or put the file back with \`git checkout -- <file>\`.`;
-    const run = runNodeTests(repo.dir, testFiles(repo.dir));
-    if (!run.started) return `${run.error} Run \`npm test\` in the shell tab and read what it says.`;
+    // The released commit's own files: nothing untracked beside them counts.
+    const copy = copyOfCommit(repo.dir, rel.sha, { prefix: 'bakery-release-' });
+    if (!copy) return `The check couldn't read the released commit, ${short(rel.sha)}. Run \`git fetch\`, then check again.`;
+    let run;
+    try {
+      run = runNodeTestsIn(copy, testFiles(copy));
+    } finally {
+      removeCopy(copy);
+    }
+    if (!run.started) return `${run.error} Run \`npm test\` in a terminal and read what it says.`;
     if (!run.passed) {
       const fail = run.tests.find((t) => t.status === 'fail');
       const file = fail?.at ? ` (${fail.at.split(':')[0]})` : '';
       const box = fail && /gift box/i.test(fail.name) ? ' Sam\'s 07:40 change to `website/order.js` reads a box\'s allergens from `item.allergens`, which a box doesn\'t have: hold gift boxes, or have the page work them out from what the box holds.' : '';
       return `\`npm test\` fails on the released commit, ${short(rel.sha)}${fail ? `: "${fail.name}"${file}` : ''}.${box}`;
     }
-    const runs = runsOf(repo);
-    if (typeof runs === 'string') return runs;
-    const on = runs.filter((r) => r.headSha === rel.sha);
-    if (!on.length) return `GitHub has no run of \`test.yml\` on the released commit, ${short(rel.sha)}. It runs on each push to \`main\`: push the release, then follow it with \`gh run list --workflow test.yml\`.`;
-    if (on.some((r) => r.status === 'completed' && r.conclusion === 'success')) return true;
-    const [last] = on;
-    if (last && last.status !== 'completed') return `Run ${last.databaseId} of \`test.yml\` on ${short(rel.sha)} is still ${last.status.replace('_', ' ')}: follow it with \`gh run watch ${last.databaseId}\`, then check again.`;
-    return `Run ${last?.databaseId} of \`test.yml\` on ${short(rel.sha)} ended with \`${last?.conclusion}\`. Read it with \`gh run view ${last?.databaseId} --log-failed\` before the release goes out.`;
+    return true;
   },
 };
 

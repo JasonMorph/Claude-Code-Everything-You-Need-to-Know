@@ -7,9 +7,9 @@
 # gift boxes are held: the order page and its test go back to phone-only
 # boxes. Sam's notice job tells the 9 customers whose order holds a praline
 # twist, and a second run sends none. GO-NO-GO.md makes each call with its
-# evidence, and the release is committed and pushed, where GitHub's
-# test.yml runs on it. Runs in the practice copy, the project at its root;
-# $SOLUTION holds this lesson's files.
+# evidence, and the release is committed and pushed to the bakery's
+# practice origin, which runs the tests on it, as GitHub's test.yml would.
+# Runs in the lesson's folder; $SOLUTION holds this lesson's files.
 set -eu
 cp "$SOLUTION/menu.json" menu.json
 cp "$SOLUTION/brief/recipe-sheet.md" brief/recipe-sheet.md

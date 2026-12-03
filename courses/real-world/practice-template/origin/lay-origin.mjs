@@ -96,7 +96,9 @@ export function layOrigin(project, lesson, base = process.env) {
     chmodSync(join(hooks, 'post-receive'), 0o755);
     // Its own hooks, whatever core.hooksPath the Learner's settings name.
     git(bare, ['config', 'core.hooksPath', 'hooks']);
-    git(project, ['config', '--add', 'remote.origin.fetch', '+refs/notes/runs:refs/notes/runs']);
+    // A glob: a fetch before the first run, when the origin has no notes
+    // yet, still works.
+    git(project, ['config', '--add', 'remote.origin.fetch', '+refs/notes/*:refs/notes/*']);
     git(project, ['config', 'notes.displayRef', 'refs/notes/runs']);
     git(project, ['fetch', '-q', 'origin']);
   }

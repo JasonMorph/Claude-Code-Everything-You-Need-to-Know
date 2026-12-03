@@ -184,10 +184,10 @@ badge: Advanced
 - beat: do
 - where: shell
 - verify: check 3 4
-- watching: the commit on GitHub's main and its run of test.yml
-- goal: "Push it, then follow GitHub's run of `test.yml` on that commit until it's green."
-- hint: "GitHub runs `test.yml` on each push to `main`."
-- hint: "Type `git push`, then `gh run list --workflow test.yml` for the run's number, and `gh run watch <number>`."
+- watching: the commit on the origin's main
+- goal: "Push it to the bakery's origin, then read the run of the tests the push starts, in the push's output."
+- hint: "The origin runs the tests on each push, as GitHub runs `test.yml` on each push to `main`."
+- hint: "Type `git push`, then read the lines that start `remote:`."
 
 ### C | Check | Check
 - tier: challenge
@@ -196,7 +196,7 @@ badge: Advanced
 - beat: do
 - verify: check all
 - goal: "Run the Lesson's check"
-- note: "The check reads your files, runs the project's tests on the released commit and asks GitHub for its runs of `test.yml`. In this practice workspace GitHub is simulated, and its run's result is written in advance, so the tests the check runs here are what show the release passes."
+- note: "The check reads your files, and runs the project's tests itself on the released commit's own files, in a temporary folder: no run's note stands in for them."
 - beat: self
 - self: "Self-check (not tested): you told Nadia not to order from the prep report before she did."
 - beat: self
@@ -252,10 +252,10 @@ badge: Advanced
 - narrow "fails": Does `createOrder` still save one order at a time?
 - back: T6 Reread what your call on online ordering rests on.
 
-### `npm test` passes on the released commit, `origin/main`, and GitHub's run of `test.yml` on that commit succeeded
+### `npm test` passes on the released commit, `origin/main`
 - narrow "no `origin/main`": Where does the copy push?
 - narrow "Nothing is released": Did you push the release?
-- narrow "isn't pushed": Is your last commit on GitHub?
+- narrow "isn't pushed": Is your last commit on the origin?
 - narrow "isn't this copy's": What does `git status` say about `origin/main`?
 - narrow "couldn't read this copy": What does `git status` say?
 - narrow "has changes that aren't": Is every change in the released commit?
@@ -264,12 +264,7 @@ badge: Advanced
 - narrow "could not": Does `npm test` run in the shell tab?
 - narrow "did not finish": Does `npm test` finish in the shell tab?
 - narrow "printed no test results": What does `npm test` print in the shell tab?
-- narrow "no run of": Did a push to `main` start GitHub's run?
-- narrow "is still": Has GitHub's run finished?
-- narrow "ended with": What did GitHub's run report?
-- narrow "gh couldn't": Can gh reach GitHub where the check runs?
-- narrow "gh isn't": Is gh installed where the check runs?
-- narrow "gh listed": What did gh print?
+- narrow "couldn't read the released commit": Does `git log origin/main` show the release?
 - back: T4 Reread what you decided about gift boxes: the order page's test is in the suite you release.
 
 ### `GO-NO-GO.md` makes a call on online ordering, the praline twist, gift boxes and the overnight prep report, each with its evidence and what would change it

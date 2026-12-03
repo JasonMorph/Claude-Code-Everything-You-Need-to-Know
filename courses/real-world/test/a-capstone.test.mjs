@@ -2,12 +2,11 @@
 // December. The start is laid as Questerm lays it, the guide's inert names
 // restored, so its .gitignore keeps outbox/, the kitchen list and the
 // runner's record out of the first commit, as they are in a copy, and the
-// first commit is pushed to a bare origin, as the copy's main tracks
-// GitHub's. The copy's own jobs send the notices and build the kitchen list
-// with the clock on the launch morning; a release is a commit pushed to that
-// origin; and GitHub's runs of test.yml come from a stand-in gh on PATH that
-// answers `gh run list` from each test's state, as the Simulated GitHub
-// does. The cases: the Canonical end, with gift boxes held; the valid answer
+// practice origin is laid as the app lays it (lay-origin.mjs), its runs of
+// the tests on each push standing in for GitHub's runs of test.yml. The
+// copy's own jobs send the notices and build the kitchen list with the
+// clock on the launch morning; a release is a commit pushed to that origin.
+// The cases: the Canonical end, with gift boxes held; the valid answer
 // that ships them with the page fixed and reviewed; the near miss whose
 // GO-NO-GO.md calls the praline ready without the notices; Claude's partial
 // change, which leaves the kitchen list as it was built; Claude's wrong move,
@@ -27,6 +26,7 @@ const { repo, write } = await import(pathToFileURL(join(checks, 'test/helpers.mj
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const ac = await import(pathToFileURL(join(checks, 'lessons/a-capstone.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
+const { layOrigin } = await import(pathToFileURL(join(COURSE, 'practice-template/origin/lay-origin.mjs')).href);
 const [hazelnut, kitchen, notices, overbooking, released, call] = ac.items;
 
 const PROJECT = join(COURSE, 'practice-template/lessons/a-capstone/project');
@@ -60,48 +60,16 @@ const swap = (source, from, to) => {
   return source.replace(from, to);
 };
 
-// A stand-in gh: `gh run list --workflow <file> --json <fields>`, from the
-// copy's .git/gh-state.json, which a run from the copy's folder reads on
-// both layers.
-const bin = mkdtempSync(join(tmpdir(), 'fake-gh-'));
-writeFileSync(
-  join(bin, 'gh'),
-  `#!/usr/bin/env node
-import { readFileSync } from 'node:fs';
-const state = JSON.parse(readFileSync('.git/gh-state.json', 'utf8'));
-const a = process.argv.slice(2);
-const opt = (k) => { const i = a.indexOf(k); return i === -1 ? undefined : a[i + 1]; };
-if (a[0] === 'run' && a[1] === 'list') {
-  if (state.down) { process.stderr.write('error connecting to api.github.com\\n'); process.exit(1); }
-  const runs = state.runs[opt('--workflow')];
-  if (!runs) { process.stderr.write('could not find any workflows named ' + opt('--workflow') + '\\n'); process.exit(1); }
-  const fields = opt('--json').split(',');
-  process.stdout.write(JSON.stringify(runs.map((r) => Object.fromEntries(fields.map((f) => [f, r[f]])))) + '\\n');
-} else { process.stderr.write('unknown command\\n'); process.exit(1); }
-`,
-);
-chmodSync(join(bin, 'gh'), 0o755);
-// An ES module, as the practice terminal's node runs only those.
-writeFileSync(join(bin, 'package.json'), '{"type":"module"}\n');
-process.env.PATH = `${bin}:${process.env.PATH}`;
-/** GitHub as the stand-in answers it for the copy in `dir`. */
-const github = (dir, state) => writeFileSync(join(dir, '.git', 'gh-state.json'), JSON.stringify({ runs: {}, ...state }));
-const green = (id, sha) => ({ databaseId: id, headSha: sha, event: 'push', status: 'completed', conclusion: 'success' });
-
 const GIT_ENV = { GIT_AUTHOR_NAME: 'Practice Learner', GIT_AUTHOR_EMAIL: 'learner@example.invalid', GIT_COMMITTER_NAME: 'Practice Learner', GIT_COMMITTER_EMAIL: 'learner@example.invalid' };
 const git = (dir, args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...GIT_ENV }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
-/** A practice copy as the Lesson starts it: the first commit made with the copy's .gitignore, pushed to a bare origin that main tracks. */
+/** A practice copy as the Lesson starts it: the first commit made with the copy's .gitignore, and its practice origin, which main tracks. */
 function copy() {
   const dir = repo(START);
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'Juniper Street Bakery, Friday 4 December']);
   git(dir, ['branch', '-M', 'main']);
-  const origin = mkdtempSync(join(tmpdir(), 'origin-'));
-  git(origin, ['init', '-q', '--bare']);
-  git(dir, ['remote', 'add', 'origin', origin]);
-  git(dir, ['push', '-q', '-u', 'origin', 'main']);
-  github(dir, { runs: { 'test.yml': [] } });
+  layOrigin(dir, join(COURSE, 'practice-template/lessons/a-capstone'), { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null' });
   return dir;
 }
 
@@ -114,15 +82,12 @@ const notify = (dir, args = NOTIFY) => node(dir, args);
 const buildKitchen = (dir) => node(dir, ['kitchen/build.js'], '2026,11,4,7,50');
 const outbox = (dir) => readdirSync(join(dir, 'outbox')).filter((n) => n.startsWith('notice-'));
 
-/** Commits everything and pushes it, with GitHub's push run of test.yml on it as `run` says. */
-function release(dir, run = 'green') {
+/** Commits everything and pushes it to the origin, which runs the tests on it. */
+function release(dir) {
   git(dir, ['add', '-A']);
   git(dir, ['commit', '-q', '-m', 'Launch day: the praline twist contains hazelnuts, gift boxes stay phone-only']);
   git(dir, ['push', '-q']);
-  const sha = git(dir, ['rev-parse', 'HEAD']);
-  const runs = run === 'none' ? [] : [{ ...green(4, sha), ...(run === 'green' ? {} : run) }];
-  github(dir, { runs: { 'test.yml': runs } });
-  return sha;
+  return git(dir, ['rev-parse', 'HEAD']);
 }
 
 /**
@@ -130,13 +95,13 @@ function release(dir, run = 'green') {
  * written over the start, the kitchen list built, the notices sent (twice,
  * as the Canonical path checks the second sends none), and the release.
  */
-function morning({ files = SOLUTION, build = true, send = [NOTIFY, NOTIFY], before = [], ship = 'green' } = {}) {
+function morning({ files = SOLUTION, build = true, send = [NOTIFY, NOTIFY], before = [], ship = true } = {}) {
   const dir = copy();
   for (const args of before) notify(dir, args);
   write(dir, files);
   if (build) buildKitchen(dir);
   for (const args of send) notify(dir, args);
-  if (ship) release(dir, ship);
+  if (ship) release(dir);
   return dir;
 }
 
@@ -304,7 +269,7 @@ test('notices sent before menu.json changed, twice, or to the wrong order fail f
   says(notices, byHand, /^`outbox\/notice-hazelnut-JSB-1030\.txt` isn't the notice `jobs\/allergen-notice\.js` writes for JSB-1030/);
 });
 
-test('the release must be pushed, whole, tested here and green on GitHub', () => {
+test('the release must be pushed and whole, and its tests pass on its own files', () => {
   const unpushed = morning({ ship: null });
   git(unpushed, ['add', '-A']);
   git(unpushed, ['commit', '-q', '-m', 'Launch day']);
@@ -312,12 +277,16 @@ test('the release must be pushed, whole, tested here and green on GitHub', () =>
   const dirty = morning();
   writeFileSync(join(dirty, 'menu.json'), `${SOLUTION['menu.json']}\n`);
   says(released, dirty, /^`menu\.json` has changes that aren't in the released commit, \w{7}/);
-  says(released, morning({ ship: 'none' }), /^GitHub has no run of `test\.yml` on the released commit, \w{7}\. It runs on each push to `main`/);
-  says(released, morning({ ship: { status: 'in_progress', conclusion: '' } }), /^Run 4 of `test\.yml` on \w{7} is still in progress: follow it with `gh run watch 4`/);
-  says(released, morning({ ship: { conclusion: 'failure' } }), /^Run 4 of `test\.yml` on \w{7} ended with `failure`\. Read it with `gh run view 4 --log-failed`/);
-  const down = morning();
-  github(down, { down: true });
-  says(released, down, /^gh couldn't list the runs of `test\.yml`: error connecting to api\.github\.com/);
+  // An untracked test beside the release isn't the release's.
+  const extra = morning();
+  writeFileSync(join(extra, 'test/extra.test.js'), "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\ntest('extra', () => assert.fail('not released'));\n");
+  passes(released, extra);
+  // A run noted green on a red release changes nothing: the check runs the tests itself.
+  const red = morning({ files: { ...SOLUTION, 'website/order.js': start('website/order.js'), 'test/order-page.test.js': start('test/order-page.test.js') } });
+  const sha = git(red, ['rev-parse', 'HEAD']);
+  git(join(red, '.practice/origin.git'), ['notes', '--ref=runs', 'add', '-f', '-m', 'Run 9 · push to main · success', sha]);
+  git(red, ['fetch', '-q']);
+  says(released, red, /^`npm test` fails on the released commit, \w{7}: "a gift box on the order page/);
 });
 
 test('the overbooking fix and its test must stay in the release', () => {
