@@ -58,6 +58,8 @@ export function layOrigin(project, lesson, base = process.env) {
   git(bare, ['init', '-q', '--bare']);
   git(project, ['remote', 'add', 'origin', ORIGIN]);
   git(project, ['push', '-q', '-u', 'origin', 'main']);
+  // Cached, as a clone has it: `claude --worktree` branches from origin/HEAD.
+  git(project, ['remote', 'set-head', 'origin', 'main']);
 
   /** @type {Record<string, string[]>} each branch's commits, oldest first */
   const made = {};

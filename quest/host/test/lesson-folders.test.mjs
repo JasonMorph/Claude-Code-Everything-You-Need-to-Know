@@ -253,6 +253,10 @@ test("a Lesson with an origin.json gets its practice origin: Sam's branches push
   expect(git(p, "branch", "--show-current")).toBe("main");
   expect(git(p, "remote", "get-url", "origin")).toBe(".practice/origin.git");
   expect(git(p, "rev-parse", "main")).toBe(git(p, "rev-parse", "origin/main"));
+  // Cached as a clone has it: `claude --worktree` starts from origin/HEAD.
+  expect(git(p, "rev-parse", "--abbrev-ref", "origin/HEAD")).toBe(
+    "origin/main",
+  );
   expect(git(p, "rev-parse", "gift-boxes-online@{upstream}")).toBe(
     git(p, "rev-parse", "origin/gift-boxes-online"),
   );
