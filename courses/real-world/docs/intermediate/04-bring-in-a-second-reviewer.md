@@ -18,8 +18,8 @@ This lesson starts on Friday 13 November, from the kit as it stands after Lesson
 
 ## You need
 
-- In Questerm: nothing. Claude's replies, and the reviewer's reports, are written in advance, so the model and effort you choose don't change them, and nothing leaves your browser. The agent file is real: its tools decide what the reviewer can do. The tests are real too: `npm test` runs them.
-- On your own computer: Claude Code, and a folder of your own to try it in. An agent is a plain text file, so any editor opens it.
+- Claude Code, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md). Claude's replies, and the reviewer's reports, are its own: they depend on your words and the model, so yours may differ from the examples here.
+- An editor for the lesson's files. An agent is a plain text file, so any editor opens it.
 
 ## The idea
 
@@ -31,34 +31,36 @@ A finding is a lead. The one to act on is the one a test proves: a test that fai
 
 ## Worked example
 
-1. **Start Claude where the kit lives.** Start a session in the `juniper-bakery` folder, as you did in the last three lessons:
+1. **Start Claude where the kit lives.** Start a session in the `project` folder, as you did in the last three lessons:
 
    ```bash
    claude
    ```
 
-   Trust the folder: it's your own practice copy of the bakery's project.
+   If Claude Code asks whether you trust this folder, trust it: it's your own practice copy of the bakery's project.
 2. **Define a reviewer that can only read.** Ask Claude for a subagent: `Create a project subagent called back-office-reviewer that checks a change to back-office/ or api/ for accessibility problems and for behaviour no test covers, and reports each problem with its file and line.`
 
-   A subagent is a file in `.claude/agents/`: a description of what it does and when to use it, the tools it may use, then its instructions. Open `.claude/agents/back-office-reviewer.md` in the files tab. Its line is `tools: Read, Grep, Glob, Edit`: Claude gave it Edit so it can fix what it finds. A reviewer that changes what it reviews has nobody checking its changes. Leave the `tools:` line out and it gets every tool the main session has, Edit included.
+   A subagent is a file in `.claude/agents/`: a description of what it does and when to use it, the tools it may use, then its instructions. Open `.claude/agents/back-office-reviewer.md` in your editor and read its `tools:` line. If it lists Edit, Write or Bash, or there's no `tools:` line, the reviewer could change what it reviews, and nobody would check its changes: leave the line out and it gets every tool the main session has, Edit included. If it lists only Read, Grep and Glob, Claude already kept it to reading. Pin that either way.
 
-   Ask Claude to keep it to reading: `Make back-office-reviewer read-only: give it Read, Grep and Glob, nothing else. It reports, and the main session makes any change.` Now `tools: Read, Grep, Glob` is all it gets. It can read and search files, and it can't edit them or run commands, so it can't fix anything it finds.
+   Ask Claude to keep it to reading: `Make back-office-reviewer read-only: give it Read, Grep and Glob, nothing else. It reports, and the main session makes any change.` Its `tools:` line now lists only reading tools, such as `tools: Read, Grep, Glob`. It can read and search files, and it can't edit them or run commands, so it can't fix anything it finds.
 3. **Delegate, and read what comes back.** Hand it Theo's form, naming the agent so Claude hands the job to it: `Have the back-office-reviewer check the phone-order form: back-office/index.html, back-office/app.js, the handler it posts to in api/orders.js, and test/orders.test.js.`
 
-   The reviewer works in its own context. Its reads show under its name: the form, its handler and its tests. It reports two findings:
+   The reviewer works in its own context. Claude starts it in the background and tells you when its report is back; the hand-off shows as a row with the agent's name and a short task. If no such row appears, Claude did the review itself: ask again and name the agent. If Claude can't find the agent, restart Claude Code and try again.
+
+   What it reports varies from run to run and model to model. Note each finding and the file and line it cites, and don't act on any yet. Sam ran a reviewer on the same form last week and kept its report in `notes/last-review.md`, with two findings:
 
    1. **Labels.** The quantity boxes have no labels, at line 21 of `back-office/app.js`, so a screen reader can't name them.
-   2. **Pickup time.** `createOrder` in `api/orders.js` checks that the slot exists and has room, and never that its time has passed, so the form accepts a pickup time that has already passed. No test in `test/orders.test.js` covers it.
+   2. **Pickup time.** `createOrder` in `api/orders.js` checks that the slot exists and has room, and never compares it with `now`. No test in `test/orders.test.js` sends a pickup time that has passed.
+4. **Check each finding before you act on it.** Open the lines each finding in `notes/last-review.md` cites.
 
-   Don't act on either yet.
-4. **Check each finding before you act on it.** Open the lines it cites.
+   - **Finding 1.** Line 19 of `back-office/app.js` opens `<label class="qty">`, and the box on line 21 sits inside it, after the item's name. A box inside its own label is named by it. **That reviewer was wrong**: it read the box and not the label around it.
+   - **Finding 2.** `createOrder` refuses a slot that doesn't exist (line 45) and a full one (line 50), and never compares the slot with `now`. No test sends a slot that has passed. **The finding may be right**, and a test can prove it.
 
-   - **Finding 1.** Line 19 of `back-office/app.js` opens `<label class="qty">`, and the box on line 21 sits inside it, after the item's name. A box inside its own label is named by it. **The reviewer is wrong**: it read the box and not the label around it.
-   - **Finding 2.** `createOrder` refuses a slot that doesn't exist (line 45) and a full one (line 50), and never compares the slot with `now`. No test sends a slot that has passed. **The reviewer may be right**, and a test can prove it.
+   Open the lines your own reviewer cited the same way, and give each of its findings the same treatment.
 
    Act on the finding a test can prove, and prove it first: `Add a test to test/orders.test.js that a pickup time that has passed is refused, and run npm test so we see it fail. Then make createOrder in api/orders.js refuse it, and run npm test again.`
 
-   The first run fails: the order for 08:00 on Saturday, sent at 10:30 that morning, is saved instead of refused. That failure is the proof finding 2 needed. The second run passes. A test written after the fix may pass for another reason, and you'd never know.
+   The first run should fail on the new test: an order for a slot that has passed is saved instead of refused. That failure is the proof finding 2 needed. If it passes, the test doesn't show the finding: ask Claude why. If Claude asks whether a pickup at exactly the current time counts as passed, answer it. `createOrder` is given `now`: the fix should compare with it, not with the computer's clock. The second run passes. A test written after the fix may pass for another reason, and you'd never know.
 
    What you just did: opened the line each finding cites, left the wrong one alone, and proved the right one with a test before changing the code.
 
@@ -66,13 +68,13 @@ A finding is a lead. The one to act on is the one a test proves: a test that fai
 
 The evidence changes: your own change, and you choose how the reviewer runs.
 
-1. **Give the reviewer what it needs.** In your own words, have the back-office-reviewer check your change. It can only read, so it can't run `git diff` itself: have the main session hand it the diff, and say it must not change anything.
+1. **Give the reviewer what it needs.** In your own words, have the back-office-reviewer check your change. It can only read, so it can't run `git diff` itself: have the main session hand it the diff, and say it must not change anything. What it reports varies: treat each finding as a lead. If `git diff` prints nothing, the fix is already committed: hand it `git show` of that commit instead.
 2. **Choose the reviewer's model and effort.** The reviewer reads a diff, the handler and its tests, and reports each problem with a file and line, which you open anyway. The main session does the harder part, deciding what to change. Effort is how long the model thinks before it answers. So what should the reviewer run on? The most capable model at maximum effort only gets slower and uses more of your plan: reading a short diff against its tests doesn't get better with more thinking. Whatever the main session uses works, and it's the default, but it's more than this job needs. A smaller, faster model at normal effort fits: the job is narrow and checkable, and you check its findings anyway. Ask Claude to set it, for example to `haiku`.
 
    Normal effort means no `effort:` line. The session's level reaches a reviewer only on the session's model, so on haiku the reviewer runs at haiku's own level. Type `/effort status` to print the session's level; plain `/effort` opens a slider to change it. Then type `/model`: the picker marks the model this session runs, and that is the session's setting, not the reviewer's. Press `Esc` to leave it alone, because the main session decides what to change. `/model haiku` here would move this session to haiku, and make it the default for new sessions.
 
-   **Honest note:** in Questerm the replies are written in advance, so the reviewer's answers don't change when you change its model. On your own computer they would: a smaller model is faster and uses less of your plan. What you practise here is the choice.
-3. **Decide on each finding, and record why.** For each of the reviewer's two findings on the form, write one line in `notes/review-log.md`, in the files tab: the finding, **acted on** or **not acted on**, and the line or the test that decided it. If you chose sonnet for the reviewer, say why in the log too.
+   If the reviewer's file already names the smaller model you chose, it's set. The next review runs on that model: a smaller one answers faster and uses less of your plan.
+3. **Decide on each finding, and record why.** For each finding in `notes/last-review.md`, and any other your reviewer reported, write one line in `notes/review-log.md`, in your editor: the finding, **acted on** or **not acted on**, and the line or the test that decided it. If you chose sonnet for the reviewer, say why in the log too.
 4. **Put the reviewer in the procedure.** Make the review part of the skill, so Sam gets it without remembering to ask: the `add-menu-item` skill's last step hands the diff to `back-office-reviewer`, and treats what it reports as leads.
 
 ## Check
@@ -85,15 +87,16 @@ The Lesson's check reads three things:
 
 The check runs the tests you added or changed twice: on the project with every other file as this lesson started, where a test of the finding must fail, and on the project as it is now, where it must pass. A test that passes both times never showed the finding. It reads your files and runs your tests, not a record of the reviewer's runs.
 
-What only you can judge: whether each decision in the log is right. Put each line beside the line or the test it cites: does it say what you claimed?
+What only you can judge: whether each decision in the log is right. Put each line beside its finding in `notes/last-review.md` and the line or the test it cites: does it say what you claimed?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
-1. `/agents` lists, creates and edits subagents. Project agents live in `.claude/agents/`, personal ones in `~/.claude/agents/`. Claude Code picks up an agent file you add or edit within a few seconds, with no restart.
+1. Ask Claude to create or change a subagent, or edit its file yourself: project agents live in `.claude/agents/`, personal ones in `~/.claude/agents/`. Claude Code picks up an agent file you add or edit within a few seconds, with no restart. `/agents` prints a reminder of the same.
 2. Ask for it by name ("have back-office-reviewer check ...") for a predictable run. Claude also hands a job to an agent on its own when the request matches the agent's description.
 3. A reviewer with `tools: Read, Grep, Glob` can't run `git diff`, so the main session runs it and passes on what it prints. Give the reviewer the diff, not the whole project: it reads the files around each change itself.
 4. `model:` accepts aliases such as `haiku`, `sonnet` and `opus`, or `inherit` for the main conversation's model. `effort:` sets how long it thinks, from `low` to `max`, where the model supports it.
-5. `/usage` shows what the session used; on Pro, Max, Ultra, Team and Enterprise plans it breaks usage down by subagent.
+5. `/usage` shows what the session used; on Pro, Max, Ultra, Team and Enterprise plans it includes a breakdown of what counts against your plan limits.
 
 See [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [Model configuration](https://code.claude.com/docs/en/model-config) and [Manage costs](https://code.claude.com/docs/en/costs).
 
@@ -101,7 +104,7 @@ See [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [Mode
 
 | Item | What it does | How to verify | Failure case |
 |---|---|---|---|
-| `.claude/agents/<name>.md` | a subagent with its own context, instructions, tools and model | `/agents` lists it | a vague description makes Claude's own choice to delegate unpredictable; name the agent for a reliable run ([Subagents](https://code.claude.com/docs/en/sub-agents)) |
+| `.claude/agents/<name>.md` | a subagent with its own context, instructions, tools and model | its hand-off shows as a row with its name | a vague description makes Claude's own choice to delegate unpredictable; name the agent for a reliable run ([Subagents](https://code.claude.com/docs/en/sub-agents)) |
 | `tools: Read, Grep, Glob` | limits it to reading and searching | ask it to edit: it can't | leave `tools` out and it gets the main session's tools; give it Edit "to fix what it finds" and nobody checks its fixes |
 | `model: haiku` | a cheaper, faster model for a narrow job | the `/usage` breakdown | a subagent gives you a fresh pair of eyes, not a smarter answer ([Best practices](https://code.claude.com/docs/en/best-practices)) |
 | Effort (`effort:` in the agent file) | how long Claude thinks, from `low` to `max` per model; with no line, a subagent on another model doesn't take the session's level | `/effort status` prints the session's level, not a subagent's | `max` can overthink a simple job; "think hard" in a prompt is ordinary text ([Model configuration](https://code.claude.com/docs/en/model-config)) |
@@ -110,6 +113,6 @@ See [Create custom subagents](https://code.claude.com/docs/en/sub-agents), [Mode
 | Background subagents | most subagents Claude starts run in the background | `/tasks` | edits most subagents make aren't restored by `/rewind`; this reviewer can't edit ([Checkpointing](https://code.claude.com/docs/en/checkpointing)) |
 | `/code-review` | Claude Code's own review of a code change | its report | it knows nothing of the bakery's rules; this lesson's reviewer reads `CLAUDE.md` and the tests first ([Code review](https://code.claude.com/docs/en/code-review-local)) |
 
-In Questerm, the agent file is read as Claude Code reads it: its name and description load it, and its `tools:` line decides which of the reviewer's reads and edits it may make. The reviewer's reports are written in advance, and it runs in the foreground here, so you read its report before you go on.
+The Lesson's check reads the agent file as Claude Code reads it: its name and description, and a `tools:` line with reading tools only. It runs your tests itself, and never reads a record of the reviewer's runs.
 
 The Desktop app's Code tab and the VS Code extension use the same agent files. In claude.ai there are no subagents: the same move there is a new chat given only the diff, the files it touches and your checklist, so it reviews without the conversation that wrote the change.
