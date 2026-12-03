@@ -65,6 +65,8 @@ interface Props {
    * room himself.
    */
   feet: boolean;
+  /** The room draws the support cup, so the page is told where it falls. */
+  support: boolean;
 }
 
 /**
@@ -83,7 +85,13 @@ interface Props {
  * feet on the stage when asked, and it answers the page's pick while it is
  * mounted.
  */
-export function CameraRig({ screen, stations, sway, feet }: Props): null {
+export function CameraRig({
+  screen,
+  stations,
+  sway,
+  feet,
+  support,
+}: Props): null {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
@@ -282,6 +290,7 @@ export function CameraRig({ screen, stations, sway, feet }: Props): null {
       placeIds,
       cards,
       feet ? shot.pose.pip : null,
+      support,
     );
     // The 3D Pip publishes his own anchor; the room's leave it be.
     const pip = workshop.anchors().pip;

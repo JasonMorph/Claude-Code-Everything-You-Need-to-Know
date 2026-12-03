@@ -17,6 +17,7 @@ import { useContext, useEffect, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { CourseView } from "@quest/contract";
 import {
+  course,
   fullCourse,
   overview,
   overviewAt,
@@ -24,7 +25,7 @@ import {
 } from "../../../e2e/snapshots";
 import { renderMounted } from "../../../test/mounted";
 import { drawingTier, LOOK } from "../../../test/scene";
-import type { SceneMount, SceneProps } from "../../mount/types";
+import type { SceneMount, SceneProps, SceneSupport } from "../../mount/types";
 import { SceneContext, useScenePip } from "../context";
 import { journeyPathOf } from "../path";
 import { resetTierProbes } from "../tier";
@@ -35,6 +36,8 @@ interface Drawn {
   commands: PipCommand[];
   pick: WorkshopPick;
   loads: number;
+  /** The workshop's support hover flag, which lights the cup's glow and steam, once drawn. */
+  lit?: () => boolean;
 }
 
 /** The 3D Pip standing in the room: he holds Pip, as WorkshopPip does once drawn. */
@@ -44,17 +47,20 @@ function HeldPip(): null {
 }
 
 /** A renderer that draws the workshop's anchors and one card, picks what the test says, and hears Pip's commands; with the mount's `pip`, its Pip holds Pip. */
-function sceneWith(drawn: Drawn): SceneMount {
-  function StandIn({ pip = false, stations }: SceneProps): ReactNode {
+function sceneWith(drawn: Drawn, support?: SceneSupport): SceneMount {
+  function StandIn({ pip = false, stations, support }: SceneProps): ReactNode {
     const hub = useContext(SceneContext);
     useEffect(() => {
       const workshop = workshopOf(hub);
+      drawn.lit = workshop.supportHover;
       const offCommands = workshop.onCommand((c) => drawn.commands.push(c));
       const offPick = workshop.setPick(() => drawn.pick);
       workshop.setAnchors({
         noticeboard: { x: 300, y: 300, visible: true, ahead: true },
         organizer: { x: 700, y: 300, visible: true, ahead: true },
         pip: { x: 500, y: 500, visible: true, ahead: true },
+        support: { x: 800, y: 200, visible: true, ahead: true },
+        cup: { x: 800, y: 260, visible: true, ahead: true },
       });
       journeyPathOf(hub).setView({
         points: [{ lesson: "b-2", x: 300, y: 200, r: 30, lit: true }],
@@ -70,7 +76,11 @@ function sceneWith(drawn: Drawn): SceneMount {
     return (
       <>
         {pip && <HeldPip />}
-        <DeckPortal pip={pip} stations={stations} />
+        <DeckPortal
+          pip={pip}
+          stations={stations}
+          {...(support === undefined ? {} : { support })}
+        />
       </>
     );
   }
@@ -81,16 +91,20 @@ function sceneWith(drawn: Drawn): SceneMount {
     },
     look: LOOK,
     pip: true,
+    ...(support === undefined ? {} : { support }),
   };
 }
 
-/** Welcome over the room, with the deck drawn: a returning Learner (b-1 to b-3 done) unless `course` says. */
-async function onWelcome(course: CourseView = fullCourse) {
+/** Welcome over the room, with the deck drawn: a returning Learner (b-1 to b-3 done) unless `course` says; with `support`, the room's cup asks for it. */
+async function onWelcome(
+  course: CourseView = fullCourse,
+  support?: SceneSupport,
+) {
   const drawn: Drawn = { commands: [], pick: null, loads: 0 };
   const mounted = renderMounted(
     "/",
     snapshotOf(overviewAt("b-4"), { course }),
-    { scene: sceneWith(drawn) },
+    { scene: sceneWith(drawn, support) },
   );
   await screen.findByRole("toolbar", { name: "Pip" });
   return Object.assign(drawn, { posts: mounted.posts });
@@ -276,6 +290,195 @@ describe("the place tags", () => {
     const board = document.querySelector("a[data-place-tag=noticeboard]");
     expect(board?.hasAttribute("data-done")).toBe(true);
     expect(board?.getAttribute("href")).toBe("/lesson/b-capstone/");
+  });
+});
+
+describe("the support cup's link", () => {
+  const SUPPORT: SceneSupport = {
+    href: "https://support.example/pip",
+    label: "Buy Pip a coffee",
+    thanks: "Thanks for thinking of me!",
+    colour: "#ffdd00",
+  };
+  const link = () =>
+    screen.queryByRole("link", {
+      name: "Buy Pip a coffee (opens in a new tab)",
+    });
+  const bubble = () =>
+    document.querySelector("[data-pip-bubble] [role=status]")?.textContent;
+  let visibility: DocumentVisibilityState = "visible";
+  const show = (state: DocumentVisibilityState) => {
+    visibility = state;
+    fireEvent(document, new Event("visibilitychange"));
+  };
+  beforeEach(() => {
+    visibility = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(
+      () => visibility,
+    );
+  });
+
+  /** The link's label, and its reach over the steam and the cup. */
+  const label = () =>
+    link()?.querySelector<HTMLElement>("[data-support-label]") ?? null;
+  const reach = () => link()?.lastElementChild ?? null;
+  const shown = () => link()?.hasAttribute("data-shown") === true;
+
+  test("for every Learner, a fresh one too, it opens the mount's page in a new tab, its label hidden at rest", async () => {
+    const drawn = await onWelcome(course, SUPPORT);
+    const a = link();
+    expect(a).toHaveAttribute("href", SUPPORT.href);
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer");
+    expect(label()).toHaveTextContent("Buy Pip a coffee");
+    expect(shown()).toBe(false);
+    expect(drawn.lit?.()).toBe(false);
+  });
+
+  test("none shows without the mount's support", async () => {
+    await onWelcome(fullCourse);
+    expect(link()).toBeNull();
+  });
+
+  test("the pointer over the cup shows the label and lights the steam; crossing to the label keeps it, and it hides a moment after the pointer leaves both", async () => {
+    const drawn = await onWelcome(fullCourse, SUPPORT);
+    const cup = reach() as Element;
+    fireEvent.pointerEnter(cup, { pointerType: "mouse" });
+    expect(shown()).toBe(true);
+    expect(drawn.lit?.()).toBe(true);
+    // From the cup up to the label: out of the one, into the other.
+    fireEvent.pointerLeave(cup, { pointerType: "mouse" });
+    expect(shown()).toBe(true);
+    fireEvent.pointerEnter(label() as Element, { pointerType: "mouse" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(shown()).toBe(true);
+    fireEvent.pointerLeave(label() as Element, { pointerType: "mouse" });
+    expect(shown()).toBe(true);
+    await waitFor(() => {
+      expect(shown()).toBe(false);
+    });
+    expect(drawn.lit?.()).toBe(false);
+  });
+
+  test("a touch's first tap on the cup shows the label and keeps the page; a tap on the label opens it, and a tap elsewhere hides the label", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    const press = (el: Element) => {
+      fireEvent.pointerEnter(el, { pointerType: "touch" });
+      fireEvent.pointerDown(el, { pointerType: "touch" });
+      // A tap's click counts one press.
+      return fireEvent.click(el, { detail: 1 });
+    };
+    // fireEvent.click is false once the click's default was prevented.
+    expect(press(reach() as Element)).toBe(false);
+    expect(shown()).toBe(true);
+    expect(press(label() as Element)).toBe(true);
+    expect(shown()).toBe(true);
+    fireEvent.pointerDown(document.body, { pointerType: "touch" });
+    expect(shown()).toBe(false);
+  });
+
+  test("a touch on the cup that never becomes a click, as a drag, leaves Enter on the link to open the page", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    // A drag the page took: the press is dropped, so a later click of no press is no first tap.
+    fireEvent.pointerDown(reach() as Element, { pointerType: "touch" });
+    fireEvent.pointerCancel(reach() as Element, { pointerType: "touch" });
+    expect(fireEvent.click(link() as Element, { detail: 1 })).toBe(true);
+    // A press left with neither a click nor a cancel: Enter's click, its detail 0, still opens the page.
+    fireEvent.pointerDown(reach() as Element, { pointerType: "touch" });
+    expect(fireEvent.click(link() as Element, { detail: 0 })).toBe(true);
+    expect(shown()).toBe(false);
+  });
+
+  test("followed, Pip thanks the Learner only once the page has been hidden and shown again", async () => {
+    await onWelcome(fullCourse, SUPPORT);
+    fireEvent.pointerEnter(reach() as Element, { pointerType: "mouse" });
+    fireEvent.pointerDown(reach() as Element, { pointerType: "mouse" });
+    expect(fireEvent.click(reach() as Element)).toBe(true);
+    expect(label()).toHaveTextContent("Buy Pip a coffee");
+    show("visible");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    expect(bubble()).not.toContain(SUPPORT.thanks);
+    show("hidden");
+    show("visible");
+    await waitFor(() => {
+      expect(bubble()).toContain(SUPPORT.thanks);
+    });
+  });
+
+  test("keyboard focus shows the label and lights the steam, which stay while the link keeps focus, the pointer gone", async () => {
+    const drawn = await onWelcome(fullCourse, SUPPORT);
+    const a = link() as HTMLElement;
+    // Tabbed to, so its focus is the keyboard's.
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    act(() => {
+      a.focus();
+    });
+    expect(shown()).toBe(true);
+    expect(drawn.lit?.()).toBe(true);
+    fireEvent.pointerEnter(a, { pointerType: "mouse" });
+    fireEvent.pointerLeave(a, { pointerType: "mouse" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    });
+    expect(shown()).toBe(true);
+    expect(drawn.lit?.()).toBe(true);
+    act(() => {
+      a.blur();
+    });
+    expect(shown()).toBe(false);
+    expect(drawn.lit?.()).toBe(false);
+  });
+
+  test("where Welcome's card covers the spot over the steam it hangs under the cup; where the card hides the cup it hides, its reach still over the cup", async () => {
+    // The stand-in draws the top of the steam at (800, 200) and the cup's foot at (800, 260).
+    let cardFoot = 230;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return this.matches("[data-welcome-card]")
+          ? new DOMRect(0, 0, 1024, cardFoot)
+          : new DOMRect();
+      },
+    );
+    await onWelcome(fullCourse, SUPPORT);
+    const a = link() as HTMLElement;
+    const placed = a.closest<HTMLElement>("[data-anchored]");
+    expect(a.dataset.hang).toBe("below");
+    cardFoot = 300;
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(a.dataset.hang).toBe("none");
+    // Still placed over the cup, so the place tags keep clear of it.
+    expect(placed?.dataset.anchored).toBe("shown");
+    expect(placed?.style.transform).toBe("translate(800px, 200px)");
+  });
+
+  test("the place tags keep clear of the cup and its steam, never of the room its hidden label keeps", async () => {
+    // The kit organizer's tag stands at (700, 300). The link's box runs over it, as its hidden label's room does on a short phone; its reach, over the steam and the cup, stands beside it, then over it.
+    let reachBox = new DOMRect(780, 200, 40, 60);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        if (this.matches("a[data-support-tag]"))
+          return new DOMRect(650, 200, 170, 120);
+        if (this.matches("a[data-support-tag] > :last-child")) return reachBox;
+        return new DOMRect();
+      },
+    );
+    await onWelcome(fullCourse, SUPPORT);
+    const tag = document
+      .querySelector("a[data-place-tag=organizer]")
+      ?.closest<HTMLElement>("[data-anchored]");
+    expect(tag?.style.transform).toBe("translate(700px, 300px)");
+    reachBox = new DOMRect(680, 260, 40, 60);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    // Below the reach, its gap kept.
+    expect(tag?.style.transform).toBe("translate(700px, 328px)");
   });
 });
 

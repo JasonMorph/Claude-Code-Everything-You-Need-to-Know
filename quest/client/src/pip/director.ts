@@ -188,6 +188,11 @@ export type DirectorInput =
    */
   | { type: "greet" }
   /**
+   * The Learner came back to the page after following its support link:
+   * activity that plays a Celebration where Pip stands, his thanks.
+   */
+  | { type: "thank" }
+  /**
    * Pip set off across the Scene, or arrived: activity, and while he travels
    * he neither rests nor sleeps. Only an arrival ends a travel, so the
    * renderer tells it through usePipTravel, which sends the arrival when the
@@ -284,6 +289,8 @@ export interface DirectorState {
   hidden: boolean;
   offScreen: boolean;
   reducedMotion: boolean;
+  /** Under reduced motion a Reaction plays as its Still version; false, none plays (DirectorStart.stillReactions). */
+  stillReactions: boolean;
   connectionLost: boolean;
   /** A Check is running: from check.started to its result. */
   checking: boolean;
@@ -316,6 +323,13 @@ export interface DirectorState {
 export interface DirectorStart {
   screen?: PipScreen;
   reducedMotion?: boolean;
+  /**
+   * Under reduced motion, whether a Reaction plays as its Still version, an
+   * expression with no travel (true, the default), or not at all, so Pip
+   * holds still: a mount whose Motion is Full motion or Static, where Static
+   * stops all animation (Questerm ticket 76).
+   */
+  stillReactions?: boolean;
   hidden?: boolean;
   /** A returning Learner's page: Pip starts asleep, and the first activity wakes him. */
   asleep?: boolean;
@@ -333,6 +347,7 @@ export function initialDirectorState(
     hidden: start.hidden ?? false,
     offScreen: false,
     reducedMotion: start.reducedMotion ?? false,
+    stillReactions: start.stillReactions ?? true,
     connectionLost: false,
     checking: false,
     lastActivityAt: now,
@@ -369,6 +384,9 @@ const active = (s: DirectorState, now: number): DirectorState => ({
  * still show, come through the snapshot (useMilestone in live/LiveProvider).
  */
 const unseen = (s: DirectorState) => s.hidden || s.offScreen;
+
+/** Pip holds still with no Reaction at all: reduced motion on a stage that plays no Still Reactions. */
+const noReactions = (s: DirectorState) => s.reducedMotion && !s.stillReactions;
 
 /**
  * Pip is out of view but on his way into it: the Scene's Pip walking in
@@ -431,13 +449,16 @@ function start(
  * plays at least 1 s before anything but another Celebration replaces it.
  * What arrives during that second waits, newest only, and plays when the
  * second is up. A Reaction Pip can't be seen playing is dropped, unless
- * he is walking into view, when it waits for him there.
+ * he is walking into view, when it waits for him there. Under reduced
+ * motion with no Still Reactions (stillReactions false), every one is
+ * dropped.
  */
 function offer(
   s: DirectorState,
   reaction: Reaction | BrowserReaction,
   now: number,
 ): DirectorState {
+  if (noReactions(s)) return s;
   if (comingIntoView(s)) return { ...s, waiting: { reaction } };
   if (unseen(s)) return s;
   if (reaction.kind !== "celebration" && floorHolds(s, now)) {
@@ -524,6 +545,15 @@ const greeting: BrowserReaction = {
   // Faces the Learner, as every Greeting does (FACES_LEARNER).
   gaze: null,
   eventId: "greeting",
+  eventType: null,
+};
+
+/** The thanks for following the support link: a Celebration, facing the Learner. */
+const thanks: BrowserReaction = {
+  kind: "celebration",
+  intensity: FULL,
+  gaze: null,
+  eventId: "thanks",
   eventType: null,
 };
 
@@ -666,6 +696,13 @@ export function directorReduce(
       next = offered === awake ? awake : { ...offered, greeted: true };
       break;
     }
+    case "thank":
+      next = offer(
+        active(s, now),
+        { ...thanks, eventId: `thanks.${String(now)}` },
+        now,
+      );
+      break;
     case "travel":
       next = { ...active(s, now), travelling: input.moving };
       break;
@@ -845,7 +882,7 @@ export function pipModel(s: DirectorState, now: number): PipModel {
   return {
     mode: modeAt(s, now),
     reaction:
-      s.playing === null
+      s.playing === null || noReactions(s)
         ? null
         : {
             id: s.playing.id,

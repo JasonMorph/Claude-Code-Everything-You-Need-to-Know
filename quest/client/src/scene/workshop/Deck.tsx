@@ -3,7 +3,8 @@
 // shipped with the renderer, so a page that never draws the room never
 // loads them: Pip's bubble over his head and the live line that says what
 // he does, a tag over each Level's place, Pip's toolbar, Explore with its
-// stick, and taps on the room itself. Every part is HTML on a surface over
+// stick, taps on the room itself and, with the mount's support, the link
+// over the steaming cup on the workbench. Every part is HTML on a surface over
 // the canvas, which stays aria-hidden and inert; each 3D move has a button
 // or a link. No key is caught but Explore's, and only while it is on; Tab
 // never is.
@@ -16,9 +17,13 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import type { LessonId } from "@quest/contract";
@@ -28,7 +33,7 @@ import { InlineText } from "../../components/InlineText";
 import { LEVEL_NAMES } from "../../course/labels";
 import { cx } from "../../lib/cx";
 import { tokenSeconds } from "../../lib/motion";
-import type { SceneStation } from "../../mount/types";
+import type { SceneStation, SceneSupport } from "../../mount/types";
 import { Link, useQuestNavigate } from "../../mount/links";
 import { summaryOf, useCourseSnapshot } from "../../screens/lesson";
 import { EYEBROW } from "../../screens/layout";
@@ -78,6 +83,8 @@ export interface WorkshopDeckProps {
   /** The 3D Pip stands in the room, so his bubble, his buttons and Explore come too. */
   pip: boolean;
   stations: readonly SceneStation[];
+  /** The mount's support page, which the room's cup links. */
+  support?: SceneSupport;
 }
 
 /**
@@ -88,6 +95,7 @@ export interface WorkshopDeckProps {
 export function DeckPortal({
   pip,
   stations,
+  support,
 }: Omit<WorkshopDeckProps, "kind">): ReactNode {
   const workshop = useWorkshop();
   const host = useSyncExternalStore(
@@ -102,6 +110,7 @@ export function DeckPortal({
       line={host.kind === "pip" ? host.line : null}
       pip={pip}
       stations={stations}
+      {...(support === undefined ? {} : { support })}
     />,
     host.element,
   );
@@ -119,6 +128,7 @@ export function WorkshopDeck({
   line = null,
   pip,
   stations,
+  support,
 }: WorkshopDeckProps): ReactNode {
   const workshop = useWorkshop();
   const ready = useSyncExternalStore(
@@ -218,6 +228,7 @@ export function WorkshopDeck({
   );
   // Pip's bubble alone takes no taps: the screen it rides on keeps them.
   useRoomTaps(onTap, ready && kind !== "pip");
+  const thanked = useSupportThanks(support, say);
 
   if (!ready) return null;
   return (
@@ -226,6 +237,9 @@ export function WorkshopDeck({
       {pip && <LiveLine />}
       {kind === "room" && snapshot !== null && (
         <PlaceTags places={places} next={next} quiet={exploring} />
+      )}
+      {kind === "room" && support !== undefined && (
+        <SupportTag support={support} quiet={exploring} onOpened={thanked} />
       )}
       {pip &&
         kind !== "pip" &&
@@ -377,7 +391,9 @@ function onScreen(anchor: Anchor, el: HTMLElement): { x: number; y: number } {
 /**
  * onScreen's point, moved off any part of the screen the tag keeps clear
  * of (clearOf), to its side nearer the anchor: below Welcome's card at a
- * phone's top, above it at a desktop's foot.
+ * phone's top, above it at a desktop's foot. A side that lands on another
+ * part (the support cup's column right under the card) gives way to one
+ * that does not; a part hidden with its anchor is nowhere on the page.
  */
 function clearOnScreen(
   anchor: Anchor,
@@ -388,18 +404,25 @@ function clearOnScreen(
   const half = (card?.offsetWidth ?? 0) / 2;
   const tall = card?.offsetHeight ?? 0;
   const gap = EDGE_PX / 2;
-  for (const part of clearOf(el)) {
-    const r = part.getBoundingClientRect();
-    const overlaps =
-      at.x + half > r.left - gap &&
-      at.x - half < r.right + gap &&
-      at.y > r.top - gap &&
-      at.y - tall < r.bottom + gap;
-    if (!overlaps) continue;
+  const parts = clearOf(el)
+    .filter((part) => part.closest("[data-anchored=hidden]") === null)
+    .map((part) => part.getBoundingClientRect());
+  const on = (r: DOMRect, y: number) =>
+    at.x + half > r.left - gap &&
+    at.x - half < r.right + gap &&
+    y > r.top - gap &&
+    y - tall < r.bottom + gap;
+  const inside = (y: number) =>
+    y - tall >= EDGE_PX && y <= window.innerHeight - EDGE_PX;
+  const free = (y: number) => inside(y) && !parts.some((r) => on(r, y));
+  for (const r of parts) {
+    if (!on(r, at.y)) continue;
     const below = r.bottom + gap + tall;
     const above = r.top - gap;
-    const fitsBelow = below <= window.innerHeight - EDGE_PX;
-    const fitsAbove = above - tall >= EDGE_PX;
+    const freeBelow = free(below);
+    const freeAbove = free(above);
+    const fitsBelow = freeBelow || (!freeAbove && inside(below));
+    const fitsAbove = freeAbove || (!freeBelow && inside(above));
     const goBelow =
       fitsBelow && (!fitsAbove || anchor.y >= (r.top + r.bottom) / 2);
     if (goBelow || fitsAbove) at.y = goBelow ? below : above;
@@ -560,7 +583,7 @@ function PlaceTag({
         className={cx(
           PANEL,
           // Never wider than the window inside its gutters, so onScreen can keep all of it there with large text.
-          "pointer-events-auto absolute bottom-0 left-0 grid min-h-11 w-max max-w-[min(--spacing(56),calc(100vw_-_--spacing(8)))] -translate-x-1/2 content-center gap-0.5 px-3.5 py-2 text-left no-underline",
+          "pointer-events-auto absolute bottom-0 left-0 grid min-h-11 w-max max-w-[min(--spacing(56),var(--container-window))] -translate-x-1/2 content-center gap-0.5 px-3.5 py-2 text-left no-underline",
           "transition-[border-color,box-shadow] duration-(--duration-fast) ease-out hover:border-accent-mark",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
           // Stepping back drops the tag's lift, never its words' contrast: it is still a link.
@@ -592,6 +615,365 @@ function PlaceTag({
         </span>
       </Link>
     </div>
+  );
+}
+
+/**
+ * The support link's after: the first time the page shows again after the
+ * link was followed and the page hidden, as the new tab gives way, Pip
+ * celebrates where he stands and says the mount's thanks, whether or not
+ * anything was given. Nothing moves him before the tab opens. Gives what
+ * the link calls as it is followed.
+ */
+function useSupportThanks(
+  support: SceneSupport | undefined,
+  say: (words: ReactNode) => void,
+): () => void {
+  const sendPip = usePipInput();
+  /** Followed, then hidden: the page's next show thanks. */
+  const after = useRef<"none" | "opened" | "hidden">("none");
+  const opened = useCallback(() => {
+    after.current = "opened";
+  }, []);
+  const thanks = support?.thanks;
+  useEffect(() => {
+    if (thanks === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const changed = () => {
+      if (document.visibilityState === "hidden") {
+        if (after.current === "opened") after.current = "hidden";
+        return;
+      }
+      if (after.current !== "hidden") return;
+      after.current = "none";
+      // After the director hears the page shown, so Pip is seen to play it.
+      timer = setTimeout(() => {
+        timer = null;
+        sendPip({ type: "thank" });
+        say(thanks);
+      }, 0);
+    };
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      document.removeEventListener("visibilitychange", changed);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [thanks, sendPip, say]);
+  return opened;
+}
+
+/** Black or white (their tokens), whichever reads on `hex` (a CSS hex colour), by its relative luminance. */
+function inkOn(hex: string): string {
+  const full =
+    hex.length === 4
+      ? hex.replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3")
+      : hex.slice(0, 7);
+  const channels = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(full.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const [r = 0, g = 0, b = 0] = channels;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Where black's contrast on it beats white's.
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    ? "var(--color-pure-black)"
+    : "var(--color-pure-white)";
+}
+
+/** How long the support link's label stays once the pointer has left the cup and the label, in ms: long enough to cross from one to the other. */
+const SUPPORT_LINGER_MS = 400;
+
+/**
+ * The support link over the steaming cup on Welcome's room: a real link
+ * that opens the mount's page in a new tab on the click itself. Its
+ * transparent reach runs over the steam and the cup, so the cup is the
+ * link's: a hand over it, and a click on it opens the page. Its label, the
+ * cup icon and the support's words on the page's surface, is hidden at
+ * rest and fades in over the steam while the pointer is over the cup or
+ * the label, or the link has keyboard focus, and out a moment after the
+ * pointer has left both; the label turns the support's colour under the
+ * pointer and on keyboard focus. A touch has no hover, so its first tap on
+ * the cup shows the label and keeps the page where it is, a tap on the
+ * label opens the page, and a tap anywhere else hides it. While the label
+ * shows, the cup's glow brightens and its steam thickens. Only the reach,
+ * and the label while it shows, take a pointer, never the rest of its box.
+ * Where Welcome's card covers the spot over the steam, as on a short
+ * phone, it hangs under the cup instead, its reach running up
+ * (reachOverCup). With Explore on, it steps back as the place tags do. The
+ * place tags keep clear of the reach, the cup and its steam, as a phone
+ * pins the kit organizer's tag at the page's edge, but not of the room the
+ * hidden label keeps: on a short phone that room would push every tag
+ * under the cup onto one row. The label shows only while asked for, over
+ * any tag under it.
+ */
+function SupportTag({
+  support,
+  quiet,
+  onOpened,
+}: {
+  support: SceneSupport;
+  quiet: boolean;
+  onOpened: () => void;
+}): ReactNode {
+  const workshop = useWorkshop();
+  const ref = useAnchored<HTMLDivElement>("support", reachOverCup(workshop));
+  const link = useRef<HTMLAnchorElement>(null);
+  const shown = useSupportShown(workshop, link);
+  const hung = cx(
+    "absolute bottom-[calc(var(--reach,--spacing(0))*-1)] left-0 flex w-max -translate-x-1/2 flex-col items-center",
+    "data-[hang=below]:top-0 data-[hang=below]:bottom-auto data-[hang=below]:flex-col-reverse",
+  );
+  return (
+    <div
+      ref={ref}
+      data-anchored="hidden"
+      className={ANCHORED}
+      style={
+        {
+          "--support": support.colour,
+          "--support-ink": inkOn(support.colour),
+        } as CSSProperties
+      }
+    >
+      <a
+        ref={link}
+        href={support.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${support.label} (opens in a new tab)`}
+        data-support-tag=""
+        {...(shown.on ? { "data-shown": "" } : {})}
+        onClick={(event) => {
+          if (shown.click(event)) onOpened();
+          else event.preventDefault();
+        }}
+        onPointerDown={shown.down}
+        onPointerCancel={shown.cancel}
+        onPointerEnter={shown.enter}
+        onPointerLeave={shown.leave}
+        onFocus={shown.focus}
+        onBlur={shown.blur}
+        className={cx(
+          hung,
+          "group no-underline outline-none data-[hang=none]:invisible",
+        )}
+      >
+        <span
+          data-support-label=""
+          className={cx(
+            PANEL,
+            "group/label flex min-h-11 min-w-11 translate-x-(--shift,--spacing(0)) items-center justify-center gap-1.5 px-2.5 pr-3.5 text-sm font-semibold text-muted",
+            "pointer-events-none opacity-gone group-data-[shown]:pointer-events-auto group-data-[shown]:opacity-100",
+            "transition-[opacity,background-color,border-color,color,box-shadow] duration-(--duration-base) ease-out",
+            "hover:border-(--support) hover:bg-(--support) hover:text-(--support-ink)",
+            "group-focus-visible:border-(--support) group-focus-visible:bg-(--support) group-focus-visible:text-(--support-ink)",
+            "group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus",
+            quiet ? "border-line shadow-none" : "border-line shadow-md",
+          )}
+        >
+          <CupIcon />
+          <span className="whitespace-nowrap">{support.label}</span>
+        </span>
+        {/* The reach over the steam and the cup: the link's, unseen, and what the place tags keep clear of. */}
+        <span
+          aria-hidden="true"
+          data-deck-clear=""
+          className="pointer-events-auto block h-[var(--reach,--spacing(0))] w-11"
+        />
+      </a>
+    </div>
+  );
+}
+
+/**
+ * Whether the support link's label shows, and the link's handlers that
+ * say so: a hovering pointer over the cup or the label (and for
+ * SUPPORT_LINGER_MS after it leaves both), keyboard focus, or a touch's
+ * first tap on the cup until a tap elsewhere. It lights the cup's glow and
+ * steam through the workshop's hover flag while it shows. `click` says
+ * whether a click opens the page: all but a touch's tap while the label
+ * was hidden. A click with no press of its own (`detail` 0, as Enter's)
+ * always opens it, and a press that never became a click (a drag, a
+ * scroll, a long press) is dropped, so neither leaves the next click taken
+ * for a first tap.
+ */
+function useSupportShown(
+  workshop: ReturnType<typeof useWorkshop>,
+  link: RefObject<HTMLAnchorElement | null>,
+) {
+  const [on, setOn] = useState(false);
+  /** Why it shows, the pointer's linger after it left, and the last press on the link: a touch's, and whether the label showed then. */
+  const state = useRef({
+    pointer: false,
+    focus: false,
+    tapped: false,
+    linger: null as ReturnType<typeof setTimeout> | null,
+    press: null as { touch: boolean; shown: boolean } | null,
+  });
+  const tell = useCallback(() => {
+    const { pointer, focus, tapped } = state.current;
+    const now = pointer || focus || tapped;
+    setOn(now);
+    workshop.setSupportHover(now);
+  }, [workshop]);
+  // A tap anywhere but the link hides a label a tap showed.
+  useEffect(() => {
+    if (!on) return;
+    const s = state.current;
+    const away = (event: PointerEvent) => {
+      if (!s.tapped) return;
+      if (event.target instanceof Node && link.current?.contains(event.target))
+        return;
+      s.tapped = false;
+      tell();
+    };
+    document.addEventListener("pointerdown", away);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+    };
+  }, [on, tell, link]);
+  useEffect(() => {
+    const s = state.current;
+    return () => {
+      if (s.linger !== null) clearTimeout(s.linger);
+      workshop.setSupportHover(false);
+    };
+  }, [workshop]);
+  const shows = () => {
+    const { pointer, focus, tapped } = state.current;
+    return pointer || focus || tapped;
+  };
+  const stopLinger = () => {
+    const s = state.current;
+    if (s.linger !== null) clearTimeout(s.linger);
+    s.linger = null;
+  };
+  return {
+    on,
+    enter: (event: ReactPointerEvent) => {
+      if (event.pointerType === "touch") return;
+      stopLinger();
+      state.current.pointer = true;
+      tell();
+    },
+    leave: (event: ReactPointerEvent) => {
+      if (event.pointerType === "touch") return;
+      stopLinger();
+      state.current.linger = setTimeout(() => {
+        state.current.linger = null;
+        state.current.pointer = false;
+        tell();
+      }, SUPPORT_LINGER_MS);
+    },
+    down: (event: ReactPointerEvent) => {
+      state.current.press = {
+        touch: event.pointerType === "touch",
+        shown: shows(),
+      };
+    },
+    cancel: () => {
+      state.current.press = null;
+    },
+    click: (event: ReactMouseEvent): boolean => {
+      const s = state.current;
+      const pressed = s.press;
+      s.press = null;
+      if (event.detail === 0 || pressed?.touch !== true || pressed.shown)
+        return true;
+      s.tapped = true;
+      tell();
+      return false;
+    },
+    focus: (event: ReactFocusEvent) => {
+      state.current.focus = event.currentTarget.matches(":focus-visible");
+      tell();
+    },
+    blur: () => {
+      state.current.focus = false;
+      tell();
+    },
+  };
+}
+
+/**
+ * The support link's fit: the top of the steam, with its reach set to run
+ * from there to the cup's foot and its label moved sideways (`--shift`) as
+ * far as keeps it inside the window's sides, the reach staying on the
+ * cup. The link hangs over the steam (`data-hang="above"`) or, where a part the tags
+ * keep clear of covers that spot (Welcome's card on a short phone), under
+ * the cup (`below`). Where such a part covers the cup's foot, so no cup is
+ * seen, or neither spot is clear, the link hides (`none`) and takes no
+ * focus out of sight. Its reach is placed all the same, so the place tags
+ * keep clear of the cup and its steam.
+ */
+function reachOverCup(
+  workshop: ReturnType<typeof useWorkshop>,
+): (anchor: Anchor, el: HTMLElement) => { x: number; y: number } {
+  return (anchor, el) => {
+    const cup = workshop.anchors().cup;
+    const foot = Math.max(anchor.y, cup?.y ?? anchor.y);
+    el.style.setProperty("--reach", `${String(Math.round(foot - anchor.y))}px`);
+    const hung = el.firstElementChild as HTMLElement | null;
+    const half = (hung?.offsetWidth ?? 0) / 2;
+    const x = anchor.x;
+    const label =
+      clamp(x, EDGE_PX + half, window.innerWidth - EDGE_PX - half) - half;
+    el.style.setProperty(
+      "--shift",
+      `${String(Math.round(label + half - x))}px`,
+    );
+    if (!(hung instanceof HTMLAnchorElement)) return { x, y: anchor.y };
+    const tall =
+      (hung.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+    const parts = clearOf(el)
+      .filter((part) => !el.contains(part))
+      .map((part) => part.getBoundingClientRect());
+    const clear = (left: number, top: number, right: number, bottom: number) =>
+      !parts.some(
+        (r) =>
+          left < r.right && right > r.left && top < r.bottom && bottom > r.top,
+      );
+    const cupX = cup?.x ?? anchor.x;
+    const seen = clear(cupX - 1, foot - 1, cupX + 1, foot);
+    const above =
+      anchor.y - tall >= EDGE_PX &&
+      clear(label, anchor.y - tall, label + 2 * half, anchor.y);
+    const below =
+      foot + tall <= window.innerHeight - EDGE_PX &&
+      clear(label, foot, label + 2 * half, foot + tall);
+    hung.dataset.hang = !seen
+      ? "none"
+      : above
+        ? "above"
+        : below
+          ? "below"
+          : "none";
+    return { x, y: anchor.y };
+  };
+}
+
+/** A takeaway cup: its outline in the link's colour, its coffee in the support's, or white where the label itself turns the support's colour (the pointer on the label, keyboard focus), never for a pointer over the cup alone. */
+function CupIcon(): ReactNode {
+  return (
+    <svg
+      viewBox="0 0 24 34"
+      aria-hidden="true"
+      focusable="false"
+      className="h-6 w-auto flex-none"
+    >
+      <path
+        className="fill-(--support) transition-[fill] duration-(--duration-fast) group-hover/label:fill-pure-white group-focus-visible:fill-pure-white"
+        d="M5.6 13.2 7.4 30a2 2 0 0 0 2 1.8h5.2a2 2 0 0 0 2-1.8l1.8-16.8z"
+      />
+      <path
+        d="M3.5 9.5h17M4.6 9.5l2.8 20.6a2 2 0 0 0 2 1.7h5.2a2 2 0 0 0 2-1.7l2.8-20.6M5 9.5V7.4a1.4 1.4 0 0 1 1.4-1.4h11.2A1.4 1.4 0 0 1 19 7.4v2.1M7.4 6l.9-3.2a1.2 1.2 0 0 1 1.1-.8h5.2a1.2 1.2 0 0 1 1.1.8l.9 3.2M5.5 13.2h13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -748,7 +1130,7 @@ function SendMenu({
           className={cx(
             SURFACE,
             // Never wider than the window inside its gutters, so with 200% text it stays on the page above its button, which a phone centres; a spot's name and its Level then wrap.
-            "absolute bottom-full left-1/2 z-10 mb-2 grid w-max max-w-[calc(100vw_-_--spacing(8))] min-w-[min(--spacing(48),calc(100vw_-_--spacing(8)))] -translate-x-1/2 gap-0.5 p-1.5",
+            "absolute bottom-full left-1/2 z-10 mb-2 grid w-max max-w-window min-w-[min(--spacing(48),var(--container-window))] -translate-x-1/2 gap-0.5 p-1.5",
           )}
         >
           {spots.map(({ spot, level }) => (

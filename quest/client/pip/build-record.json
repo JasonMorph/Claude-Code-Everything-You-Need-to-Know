@@ -1,6 +1,6 @@
 {
   "rive": "1.7.0",
-  "rig": "37a22bbbe2bfc906c49460f96a628fe4df670fc6ea1389499d7142efdcf5cd34",
+  "rig": "a853df3352ba8c277e8d6c881cc6871af76e30dac8979a6008c6a74afffcb433",
   "posters": {
     "poses": {
       "happy": {
@@ -43,7 +43,7 @@
     }
   },
   "outputs": {
-    "pip.riv": "de8eb1827f85ede9e955786ce3bb00cf8f0c4d616be1376b0e52b633ac7685cf",
+    "pip.riv": "1904a184ab70d3210d5429df558f9b8188ee6c7d98c2f2b633f26f5b78c7f1a2",
     "posters/happy-beside-content.png": "19ae2aafb011d93564eb64ac792a65fe3d66b7846af9017251ef105184ecf8af",
     "posters/happy-beside-front.png": "756cce274ec9e35c9502e4192dd584b8eff703bdbfa8a3b5cd8f47a913842b00",
     "posters/happy-hero-front.png": "0fec3e37bd5751ca53e3c5e2d60ecda4097e6c67aadd3b6be9e579c49464f685",

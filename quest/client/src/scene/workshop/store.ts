@@ -11,8 +11,13 @@ import type { Band } from "../path";
 import type { SpotId } from "./layout";
 import type { WorkshopPlaceId } from "./places";
 
-/** Something the renderer places on the page: a place, Pip, or a Lesson's card. */
-export type AnchorId = WorkshopPlaceId | "pip" | `card:${LessonId}`;
+/**
+ * Something the renderer places on the page: a place, Pip, a Lesson's
+ * card, or the support cup (SceneMount.support): `support` over its steam,
+ * where its link hangs, and `cup` at its foot.
+ */
+export type AnchorId =
+  WorkshopPlaceId | "pip" | `card:${LessonId}` | "support" | "cup";
 
 /**
  * Where an anchor falls on the page, in CSS pixels from the viewport's top
@@ -135,6 +140,10 @@ export interface Workshop {
   /** Sets the host until the returned release is called. */
   setHost: (host: DeckHost) => () => void;
   subscribeHost: (fn: () => void) => () => void;
+  /** The support cup's link is hovered or focused: its glow brightens and its steam thickens. */
+  supportHover: () => boolean;
+  setSupportHover: (on: boolean) => void;
+  subscribeSupportHover: (fn: () => void) => () => void;
   /** Welcome's card on the page, which the camera keeps Pip clear of, or null while none is measured. */
   card: () => Band | null;
   /** Sets the card, telling the listeners when it moved, came or went. */
@@ -203,12 +212,14 @@ export function createWorkshop(): Workshop {
   let probe: PipProbe | null = null;
   let host: DeckHost | null = null;
   let card: Band | null = null;
+  let supportHover = false;
   const drawn = listeners<[]>();
   const hosts = listeners<[]>();
   const commands = listeners<[PipCommand]>();
   const statuses = listeners<[]>();
   const readies = listeners<[]>();
   const cards = listeners<[]>();
+  const hovers = listeners<[]>();
   return {
     anchors: () => anchors,
     setAnchors: (next) => {
@@ -251,6 +262,13 @@ export function createWorkshop(): Workshop {
       };
     },
     subscribeHost: hosts.on,
+    supportHover: () => supportHover,
+    setSupportHover: (on) => {
+      if (on === supportHover) return;
+      supportHover = on;
+      hovers.emit();
+    },
+    subscribeSupportHover: hovers.on,
     card: () => card,
     setCard: (next) => {
       if (sameBand(card, next)) return;

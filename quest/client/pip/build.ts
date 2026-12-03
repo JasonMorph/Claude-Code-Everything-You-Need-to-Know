@@ -368,19 +368,34 @@ function withElementInBlack(
 // A copy of the marker project whose Blink timeline blinks once at frame 30
 // (500 ms) instead of first at 3 s, so a blink lands inside a Reaction and
 // shows whether the Blink layer still closes the eyes over its expression.
+// It closes top-down as the rig's own blinks do: y moves by EYE_HALF times
+// the closed share, so each eye's bottom stays put.
+const EYE_HALF = 78;
 function withEarlyBlink(marked: string, work: string): string {
   const dir = join(work, "rig-early-blink");
   cpSync(marked, dir, { recursive: true });
   const path = join(dir, "pip.rml");
   const text = readFileSync(path, "utf8");
   const blink =
-    /(<LinearAnimation\b[^>]*name="Blink"[^>]*>\s*<KeyedObject objectId="0:121">[^\n]*\n\s*<KeyedProperty property="scaleY">)[\s\S]*?(<\/KeyedProperty>)/;
-  if (!blink.test(text)) fail("the early-blink copy found no Blink timeline");
+    /(<LinearAnimation\b[^>]*name="Blink"[^>]*>\s*<KeyedObject objectId="0:121">[^\n]*\n\s*<KeyedProperty property="scaleY">)[\s\S]*?(<\/KeyedProperty>\s*<KeyedProperty property="y">)[\s\S]*?(<\/KeyedProperty>)/;
+  if (!blink.test(text))
+    fail("the early-blink copy found no Blink timeline keying scaleY and y");
+  const keys = (at: (scale: number) => number) =>
+    [
+      [26, 1],
+      [30, 0.08],
+      [36, 1],
+    ]
+      .map(
+        ([frame, scale], i, all) =>
+          `<KeyFrameDouble value="${String(at(scale ?? 1))}" frame="${String(frame)}"${i < all.length - 1 ? ' interpolationType="linear"' : ""}/>`,
+      )
+      .join("");
   writeFileSync(
     path,
     text.replace(
       blink,
-      '$1<KeyFrameDouble value="1" frame="26" interpolationType="linear"/><KeyFrameDouble value="0.08" frame="30" interpolationType="linear"/><KeyFrameDouble value="1" frame="36"/>$2',
+      `$1${keys((scale) => scale)}$2${keys((scale) => EYE_HALF * (1 - scale))}$3`,
     ),
   );
   return dir;
@@ -1381,17 +1396,46 @@ function checkBehaviour(white: string, work: string): string[] {
     { intensity: "1", success: "1" },
     "350ms",
   ).tallest;
-  const closed = colourBounds(
-    capture(blinking, work, px, { intensity: "1", success: "1" }, "500ms"),
-    EYE_MARKER,
+  // The Blink layer enters a frame after the start, so its closed frame
+  // shows from 517 ms: the fewest rows round it.
+  const shut = Math.min(
+    ...["500ms", "517ms", "533ms"].map((t) => {
+      const closed = colourBounds(
+        capture(blinking, work, px, { intensity: "1", success: "1" }, t),
+        EYE_MARKER,
+      );
+      return closed ? closed.bottom - closed.top + 1 : 0;
+    }),
   );
-  const shut = closed ? closed.bottom - closed.top + 1 : 0;
   if (!(shut < squint * 0.3))
     fail(
       `a blink over Success's squint must close the eyes (${String(shut)} rows at the blink, ${String(squint)} in the squint)`,
     );
+  // A blink over Greeting's smile closes the smiling eyes where they are:
+  // the lids and the arches that carve the smile stay put while the eyes
+  // close top-down under them, so the smile never slides down the face.
+  // At 480 px, every frame from the blink's first to its reopening.
+  const big = 480;
+  const smileAt = (t: string) =>
+    colourBounds(
+      capture(blinking, work, big, { greeting: "1" }, t),
+      EYE_MARKER,
+    );
+  const smile =
+    smileAt("417ms") ?? fail("no smiling eyes in Greeting just before a blink");
+  let lowest = smile.bottom;
+  for (let frame = 26; frame <= 36; frame++) {
+    const t = `${String(Math.round((frame * 1000) / 60))}ms`;
+    const eyes = smileAt(t);
+    if (eyes === null) continue;
+    lowest = Math.max(lowest, eyes.bottom);
+    if (eyes.bottom > smile.bottom + 2 || eyes.top < smile.top - 2)
+      fail(
+        `a blink over Greeting's smile must close the eyes in place (eye bars ${box(eyes)} at ${t}; ${box(smile)} just before it)`,
+      );
+  }
   lines.push(
-    `eyes: each emotion's bars against Idle's height, ${measured.join(", ")}; thinking looks up and aside, explaining toward the hint (with the head held straight too, ${String(looking400.left - idle400.left)} px at 400), and a blink still closes them over an expression`,
+    `eyes: each emotion's bars against Idle's height, ${measured.join(", ")}; thinking looks up and aside, explaining toward the hint (with the head held straight too, ${String(looking400.left - idle400.left)} px at 400), and a blink still closes them over an expression; over Greeting's smile it closes them in place (their lowest row ${String(lowest - smile.bottom)} px below the smile's at ${String(big)} px)`,
   );
 
   // Each Reaction's still version: an expression of its own, in place.

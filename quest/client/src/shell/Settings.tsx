@@ -1,14 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "../components/Button";
 import { Segmented } from "../components/Segmented";
-import {
-  applyMotion,
-  applyTheme,
-  type MotionChoice,
-  readMotion,
-  readTheme,
-  type ThemeChoice,
-} from "../lib/settings";
+import { applyMotion, applyTheme } from "../lib/settings";
+import { useMotionChoice, useThemeChoice } from "../lib/page";
 import { useSlots } from "../mount/context";
 import { pageIndex } from "../pages/fetch";
 import { useSoundSwitch } from "../scene/sound/context";
@@ -24,6 +18,12 @@ const MOTIONS = [
   { value: "system", label: "System" },
   { value: "reduce", label: "Reduced" },
   { value: "full", label: "Full" },
+] as const;
+
+// A mount's motionModes "full-static": Static is stored as "reduce".
+const FULL_OR_STATIC = [
+  { value: "full", label: "Full motion" },
+  { value: "reduce", label: "Static" },
 ] as const;
 
 const SOUNDS = [
@@ -51,8 +51,8 @@ function releaseText(release: Release): string {
  * browser; the Work folders slot; Help, which shows How it works again and
  * opens the reference pages in the page panel; and the release the pages came from,
  * read from the page index when the panel opens. A mount adds its own
- * sections after Work folders and may hide Work folders, the release and the
- * Codespace line.
+ * sections after Work folders and may hide Work folders, the release, the
+ * Codespace line and Motion, or offer Motion as Full motion or Static.
  */
 export function SettingsBody({
   onOpenPage,
@@ -64,15 +64,17 @@ export function SettingsBody({
   /** On a step's screen: the tour of it. */
   onShowMeAround?: (() => void) | undefined;
 }) {
-  const [theme, setTheme] = useState<ThemeChoice>(readTheme);
-  const [motion, setMotion] = useState<MotionChoice>(readMotion);
+  // Read from <html>, so the top bar's theme switch and this control agree,
+  // and each shows what this page runs, not what another tab last stored.
+  const theme = useThemeChoice();
+  const motion = useMotionChoice();
   const [release, setRelease] = useState<Release>({ state: "loading" });
   // Only a page with the Scene has sound to turn off.
   const sound = useSoundSwitch();
   const foldersId = useId();
   const helpId = useId();
-  const { settingsSections = [], settingsHide = [] } = useSlots();
-  const shows = (part: "work-folders" | "release" | "codespace") =>
+  const { settingsSections = [], settingsHide = [], motionModes } = useSlots();
+  const shows = (part: (typeof settingsHide)[number]) =>
     !settingsHide.includes(part);
 
   useEffect(() => {
@@ -97,19 +99,29 @@ export function SettingsBody({
         options={THEMES}
         value={theme}
         onChange={(choice) => {
-          setTheme(choice);
           applyTheme(choice);
         }}
       />
-      <Segmented
-        legend="Motion"
-        options={MOTIONS}
-        value={motion}
-        onChange={(choice) => {
-          setMotion(choice);
-          applyMotion(choice);
-        }}
-      />
+      {shows("motion") && motionModes === "full-static" && (
+        <Segmented
+          legend="Motion"
+          options={FULL_OR_STATIC}
+          value={motion === "reduce" ? "reduce" : "full"}
+          onChange={(choice) => {
+            applyMotion(choice);
+          }}
+        />
+      )}
+      {shows("motion") && motionModes !== "full-static" && (
+        <Segmented
+          legend="Motion"
+          options={MOTIONS}
+          value={motion}
+          onChange={(choice) => {
+            applyMotion(choice);
+          }}
+        />
+      )}
       {sound !== null && (
         <Segmented
           legend="Sound"

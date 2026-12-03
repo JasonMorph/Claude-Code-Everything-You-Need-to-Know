@@ -1,30 +1,28 @@
-// The icons' names, in a module of their own: the mount's types name an
-// icon, and a page that imports those types builds no JSX (mount-types.test).
-// Icon.tsx draws exactly these, which its PATHS type holds it to.
-export const ICON_NAMES = [
-  "arrow",
-  "back",
-  "book",
-  "browser",
-  "bulb",
-  "check",
-  "chevron",
-  "circle",
-  "claude",
-  "close",
-  "copy",
-  "editor",
-  "gear",
-  "map",
-  "pause",
-  "progress",
-  "refresh",
-  "shell",
-  "sound",
-  "sound-off",
-  "sparkle",
-  "steps",
-  "terminal",
-] as const;
-
-export type IconName = (typeof ICON_NAMES)[number];
+// The icons Icon draws, by name. Kept out of Icon.tsx so the mount's types
+// (mount/types.ts) need no JSX to read it; Icon.tsx draws exactly these.
+export type IconName =
+  | "arrow"
+  | "back"
+  | "book"
+  | "browser"
+  | "bulb"
+  | "check"
+  | "chevron"
+  | "circle"
+  | "claude"
+  | "close"
+  | "cog"
+  | "copy"
+  | "editor"
+  | "map"
+  | "moon"
+  | "pause"
+  | "progress"
+  | "refresh"
+  | "shell"
+  | "sound"
+  | "sound-off"
+  | "sparkle"
+  | "steps"
+  | "sun"
+  | "terminal";

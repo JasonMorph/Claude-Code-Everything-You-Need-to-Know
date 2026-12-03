@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { PipModel } from "../../pip/contract";
 import { useConnection, useLiveFeed } from "../live/LiveProvider";
-import { useRouteHandle, useScreenPath } from "../mount/context";
+import { useRouteHandle, useScreenPath, useSlots } from "../mount/context";
 import { useCourseSnapshot } from "../screens/lesson";
 import { motionReduced, pageHidden, useReducedMotion } from "../lib/page";
 import type { DirectorInput, LookTarget } from "./director";
@@ -154,10 +154,14 @@ export function PipStageProvider({ children }: { children: ReactNode }) {
   const handleScreen = useRouteHandle().screen;
   // A Step-down shares the step's route: the phase tells them apart.
   const phase = useCourseSnapshot()?.lesson.phase;
+  // A mount's Static (Full motion or Static) stops all animation, so there
+  // reduced motion plays no Reaction, not even a Still one.
+  const fullOrStatic = useSlots().motionModes === "full-static";
   const [stage] = useState(() =>
     createPipStage(pageClock, {
       screen: screenFor(pathname, phase, handleScreen),
       reducedMotion: motionReduced(),
+      stillReactions: !fullOrStatic,
       hidden: pageHidden(),
     }),
   );

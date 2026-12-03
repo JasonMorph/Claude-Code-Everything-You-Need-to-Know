@@ -33,7 +33,7 @@ import {
 } from "./bake";
 import { layoutCards, onSurface, SURFACES, type CardSlot } from "./cards";
 
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
 
 /** The walls' height, tall enough to fill the view over the room, and how far the planked floor runs out past the room's open front. */
 const WALL_HEIGHT = 5.6;
@@ -50,7 +50,7 @@ const GLOW_STEP = 0.6;
 const cuts = (length: number) => Math.max(1, Math.ceil(length / GLOW_STEP));
 
 /** What the room is drawn with: its look's colours, mixed into the shades the room uses, and its light. */
-interface Paint {
+export interface Paint {
   light: Lighting;
   floor: Color;
   wall: Color;
@@ -68,7 +68,7 @@ interface Paint {
   look: SceneLook["workshop"];
 }
 
-function paintOf(look: SceneLook): Paint {
+export function paintOf(look: SceneLook): Paint {
   const w = look.workshop;
   return {
     light: lightingOf(look),
@@ -97,7 +97,7 @@ function placed(g: BufferGeometry, p: V3, r?: V3): BufferGeometry {
 }
 
 /** A box `s` wide, tall and deep at `p`, turned by `r`; a large one cut for the lamps' glow. */
-function box(
+export function box(
   paint: Paint,
   colour: Color,
   p: V3,
@@ -115,7 +115,7 @@ function box(
 }
 
 /** A cylinder, or a cone, standing at `p` with `sides` facets. */
-function cylinder(
+export function cylinder(
   paint: Paint,
   colour: Color,
   p: V3,
@@ -289,6 +289,138 @@ export function lampGeometry(look: SceneLook, lamp: number): BufferGeometry {
   ]);
 }
 
+/**
+ * The support cup (SceneMount.support), on the workbench's empty front
+ * right corner, right of and in front of the toaster and clear of the
+ * tools, so its steam rises in the open over the bench: where its foot
+ * stands, how tall it is to the top of its lid, and how far the steam
+ * rises over the lid.
+ */
+export const CUP = {
+  x: 1.15,
+  y: 0.92,
+  z: 0.35,
+  height: 0.36,
+  steam: 0.62,
+} as const;
+
+/**
+ * A takeaway cup, on its own so the room's merged geometry never changes
+ * with it: a cream, slightly tapered eight-sided cup, a sleeve in the
+ * support's `colour`, and a dark lid with its sip spout, each baked under
+ * the room's light, a third of Pip's height.
+ */
+export function cupGeometry(look: SceneLook, colour: string): BufferGeometry {
+  const { x, y, z } = CUP;
+  return merged(
+    takeawayCup(
+      paintOf(look),
+      new Color(colour),
+      new Matrix4().makeTranslation(x, y, z),
+    ),
+  );
+}
+
+/** The takeaway cup's body: its height, its foot's and lip's radii, and where the sleeve runs up it. */
+export const TAKEAWAY = {
+  body: 0.28,
+  foot: 0.082,
+  lip: 0.108,
+  sleeve: { from: 0.075, to: 0.2 },
+  /** The lid's top, over the cup's foot. */
+  top: 0.36,
+  /** The sip spout's top, over the foot and toward the room. */
+  spout: [0, 0.363, 0.05] as V3,
+} as const;
+
+/**
+ * The takeaway cup's parts, its foot at the origin and a face, not an
+ * edge, toward the room, set in the world by `place` and each baked there:
+ * the cream cup, the sleeve in `colour`, and the lid with its sip spout.
+ * The workbench cup and the big one in Pip's portrait are this build.
+ */
+export function takeawayCup(
+  paint: Paint,
+  colour: Color,
+  place: Matrix4,
+): BufferGeometry[] {
+  const w = paint.look;
+  const turn = new Matrix4().makeRotationY(Math.PI / 8);
+  const cream = mix(w.paper, w.wood, 0.1);
+  const lid = mix(w.ink, paint.frame, 0.3);
+  const { body, foot, lip, sleeve } = TAKEAWAY;
+  const at = (h: number) => foot + ((lip - foot) * h) / body;
+  const part = (
+    g: BufferGeometry,
+    y: number,
+    c: Color,
+    turned = true,
+  ): BufferGeometry => {
+    if (turned) g.applyMatrix4(turn);
+    g.translate(0, y, 0);
+    return baked(g.applyMatrix4(place), paint.light, c);
+  };
+  return [
+    part(new CylinderGeometry(lip, foot, body, 8), body / 2, cream),
+    part(
+      new CylinderGeometry(
+        at(sleeve.to) + 0.007,
+        at(sleeve.from) + 0.007,
+        sleeve.to - sleeve.from,
+        8,
+      ),
+      (sleeve.from + sleeve.to) / 2,
+      colour,
+    ),
+    // The lid: its rim over the cup's lip, its raised top, and the spout.
+    part(new CylinderGeometry(0.117, 0.117, 0.034, 8), body + 0.017, lid),
+    part(
+      new CylinderGeometry(0.084, 0.112, 0.04, 8),
+      body + 0.054,
+      shade(lid, 0.85),
+    ),
+    part(
+      new BoxGeometry(0.05, 0.012, 0.03).translate(0, 0, 0.05),
+      body + 0.077,
+      shade(lid, 0.7),
+      false,
+    ),
+  ];
+}
+
+/**
+ * The faint warm glow under the cup: the lamps' glow colour, unlit, laid
+ * on the bench and fading out from the cup, its opacity in its colours.
+ */
+export function cupGlowGeometry(look: SceneLook): BufferGeometry {
+  const glow = new Color(look.workshop.glow);
+  const { x, y, z } = CUP;
+  const rings = 14;
+  const across = 0.24;
+  const deep = 0.09;
+  const positions: number[] = [];
+  const colours: number[] = [];
+  const centre = () => {
+    positions.push(x, y + 0.003, z);
+    colours.push(glow.r, glow.g, glow.b, 1);
+  };
+  const edge = (k: number) => {
+    const a = (k / rings) * Math.PI * 2;
+    positions.push(x + Math.cos(a) * across, y + 0.003, z + Math.sin(a) * deep);
+    colours.push(glow.r, glow.g, glow.b, 0);
+  };
+  // A fan from the cup out to the glow's edge, drawn from either side.
+  for (let k = 0; k < rings; k++) {
+    centre();
+    edge(k + 1);
+    edge(k);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute("position", new Float32BufferAttribute(positions, 3));
+  g.setAttribute("color", new Float32BufferAttribute(colours, 4));
+  return g;
+}
+
 /** A plant in a pot, `s` its size. */
 function plant(paint: Paint, [x, , z]: V3, s: number): BufferGeometry[] {
   return [
@@ -445,6 +577,16 @@ export const PLACE_ANCHORS: Readonly<Record<WorkshopPlaceId, V3>> = {
   organizer: [6.3, 2.2, -2.2],
   "release-desk": [4.5, 1.25, 1.85],
 };
+
+/** Where the support cup's link hangs from: over its steam, where the steam thins out. */
+export const SUPPORT_ANCHOR: V3 = [
+  CUP.x,
+  CUP.y + CUP.height + CUP.steam * 0.75,
+  CUP.z,
+];
+
+/** The front of the support cup's foot, where the link's reach over the cup ends. */
+export const CUP_ANCHOR: V3 = [CUP.x, CUP.y, CUP.z + 0.08];
 
 /** How a card shows: complete (pinned), optional, and whether it is its place's next. */
 export interface CardLook {

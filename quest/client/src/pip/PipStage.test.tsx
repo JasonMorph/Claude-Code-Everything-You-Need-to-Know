@@ -10,6 +10,7 @@ import { FakeEventSource } from "../../test/live";
 import { Command } from "../components/Command";
 import { LiveProvider } from "../live/LiveProvider";
 import { BATCH_MS } from "../live/store";
+import { MountContext } from "../mount/context";
 import { NOTICE_MS } from "../live/stream";
 import { Pip } from "./Pip";
 import { HINT_UNUSED_MS } from "./help";
@@ -44,29 +45,43 @@ function Go({ to }: { to: string }) {
   );
 }
 
-function stageAt(path: string, extra: ReactNode = null) {
+function stageAt(
+  path: string,
+  extra: ReactNode = null,
+  motionModes?: "full-static",
+) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <LiveProvider>
-        <PipStageProvider>
-          <Probe />
-          {extra}
-          <Routes>
-            <Route path="/" element={<Go to="/lesson/b-1/step" />} />
-            <Route
-              path="/lesson/:id/step"
-              element={
-                <>
-                  <Pip size="beside" />
-                  <Go to="/journey" />
-                </>
-              }
-            />
-            <Route path="/journey" element={<Go to="/" />} />
-          </Routes>
-        </PipStageProvider>
-      </LiveProvider>
-    </MemoryRouter>,
+    <MountContext
+      value={{
+        router: "hash",
+        live: null,
+        slots: motionModes === undefined ? {} : { motionModes },
+        transitions: null,
+        scene: null,
+      }}
+    >
+      <MemoryRouter initialEntries={[path]}>
+        <LiveProvider>
+          <PipStageProvider>
+            <Probe />
+            {extra}
+            <Routes>
+              <Route path="/" element={<Go to="/lesson/b-1/step" />} />
+              <Route
+                path="/lesson/:id/step"
+                element={
+                  <>
+                    <Pip size="beside" />
+                    <Go to="/journey" />
+                  </>
+                }
+              />
+              <Route path="/journey" element={<Go to="/" />} />
+            </Routes>
+          </PipStageProvider>
+        </LiveProvider>
+      </MemoryRouter>
+    </MountContext>,
   );
 }
 
@@ -206,6 +221,26 @@ describe("Pip's stage in the app", () => {
       reducedMotion: true,
       gaze: { x: 0.4, y: 0 },
     });
+  });
+
+  test("a mount's Static plays no Reaction, not even Welcome's Greeting; full motion there greets", async () => {
+    document.documentElement.dataset.motion = "reduce";
+    const still = stageAt("/", null, "full-static");
+    expect(current()).toMatchObject({
+      mode: "rest",
+      reducedMotion: true,
+      reaction: null,
+    });
+    still.unmount();
+    document.documentElement.dataset.motion = "full";
+    stageAt("/", null, "full-static");
+    expect(current()).toMatchObject({ reaction: { kind: "greeting" } });
+    // Static picked while he greets: the Greeting stops.
+    await act(async () => {
+      document.documentElement.dataset.motion = "reduce";
+      await Promise.resolve();
+    });
+    expect(current()).toMatchObject({ mode: "rest", reaction: null });
   });
 
   test("rests while the page is hidden", () => {

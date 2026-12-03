@@ -55,6 +55,19 @@ export function useReducedMotion(): boolean {
   return useSyncExternalStore(onMotionChange, motionReduced, () => false);
 }
 
+function motionChoice(): "reduce" | "full" | "system" {
+  const picked = document.documentElement.dataset.motion;
+  return picked === "reduce" || picked === "full" ? picked : "system";
+}
+
+/**
+ * The Settings motion choice on <html>, kept current wherever it changes:
+ * what this page runs, even when another tab has since stored another.
+ */
+export function useMotionChoice(): "reduce" | "full" | "system" {
+  return useSyncExternalStore(onMotionChange, motionChoice, () => "system");
+}
+
 export type Theme = "light" | "dark";
 
 const DARK = "(prefers-color-scheme: dark)";
@@ -87,6 +100,16 @@ function onThemeChange(changed: () => void): () => void {
     list?.removeEventListener("change", changed);
     observer.disconnect();
   };
+}
+
+function themeChoice(): Theme | "system" {
+  const picked = document.documentElement.dataset.theme;
+  return picked === "light" || picked === "dark" ? picked : "system";
+}
+
+/** The Settings theme choice on <html>, kept current wherever it changes. */
+export function useThemeChoice(): Theme | "system" {
+  return useSyncExternalStore(onThemeChange, themeChoice, () => "system");
 }
 
 export function useResolvedTheme(): Theme {
