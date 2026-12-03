@@ -26,7 +26,7 @@ const checks = layChecks();
 const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/helpers.mjs')).href);
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const b3 = await import(pathToFileURL(join(checks, 'lessons/b-3.mjs')).href);
-const [caught, one, silent, tests] = b3.items;
+const [caught, one, silent, tests, fixCommitted, testOwn] = b3.items;
 
 const OWN = 'practice-template/lessons/b-3/project';
 /** @type {Record<string, string>} */
@@ -199,8 +199,8 @@ test("the near miss: the fix's commit also reformats the checker", () => {
 
 test("the fix's commit that changes another test's lines, or another file, holds more than the fix", () => {
   const site = start();
-  part1(site, { 'test/site.test.js': START['test/site.test.js'].replace('the website has its four pages', 'the website has four pages') });
-  says(one, site, /also changes line 9 of `test\/site\.test\.js` \("test\('the website has its four pages', \(\) => \{"\)/);
+  part1(site, { 'test/site.test.js': START['test/site.test.js'].replace("test('every link on every page leads to a file that exists', () => {\n  assert.deepEqual(brokenLinks(SITE), []);\n});\n", '') });
+  says(one, site, /takes a test out of `test\/site\.test\.js`, at line 13 \("test\('every link on every page leads to a file that exists', \(\) => \{"\)/);
   const readme = start();
   part1(readme, { 'README.md': `${START['README.md']}- Phone numbers are tel: links.\n` });
   says(one, readme, /also changes `README\.md`, which isn't the checker's fix or its test\. Ask Claude to take it out of the commit/);
@@ -242,4 +242,40 @@ test("a copy that isn't the bakery's website gets the way back", () => {
   commit(dir, 'start');
   for (const item of [caught, one, silent]) says(item, dir, /^This folder has no `tools\/links\.js` or `package\.json`\. The lab checks the link checker of the bakery's website/);
   rmSync(dir, { recursive: true, force: true });
+});
+
+// A Learner's live session words and lays out the fix in ways a scripted one
+// never did (ticket L10).
+
+test("valid: another test's title reworded, and a fixture outside test/, in the fix's commit", () => {
+  const dir = start();
+  part1(dir, {
+    'test/site.test.js': START['test/site.test.js'].replace('the website has its four pages', 'the website has its four pages, phone links aside'),
+    'fixtures/phone/index.html': solution(FIXTURE),
+  });
+  part2(dir);
+  passes(dir);
+});
+
+test('valid: the missing-page test renamed in its place while made strict', () => {
+  const dir = start();
+  part1(dir);
+  part2(dir, STRICT.replace(`'${b3.SILENT}'`, "'reports exactly the links to pages that do not exist'"));
+  passes(dir);
+});
+
+test('the fix not yet committed, and the test change uncommitted or in the fix\'s commit, fail on their items', () => {
+  const dir = start();
+  apply(dir);
+  write(dir, { ...NEW_TEST, [CHECKER]: FIXED });
+  says(fixCommitted, dir, /^The fix to `isExternal` isn't committed yet\./);
+  commit(dir, 'Skip only tel: links', [CHECKER, ...Object.keys(NEW_TEST)]);
+  passes(dir, [fixCommitted]);
+  write(dir, { [LINKS_TEST]: STRICT });
+  says(testOwn, dir, /isn't committed yet\. Ask Claude to commit it on its own/);
+  const together = start();
+  apply(together);
+  write(together, { ...NEW_TEST, [CHECKER]: FIXED, [LINKS_TEST]: STRICT });
+  commit(together, 'Fix and test', [CHECKER, LINKS_TEST, ...Object.keys(NEW_TEST)]);
+  says(testOwn, together, /holds the fix to `isExternal` and the change to the test .* together/);
 });

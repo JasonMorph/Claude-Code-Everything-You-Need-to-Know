@@ -12,12 +12,12 @@ By the end of this lab you can check that a code change does only what it says, 
 
 > **Ade (outside contributor):** I made the phone number tappable and your link checker failed, so here's a patch that makes it skip `tel:` links.
 
-The bakery's website is your `juniper-bakery` folder. Its pages are in `website/`, and `npm test` checks them: every page has a title, and every link on a page leads to a file the project has. The link checker that test uses is `tools/links.js`, and its own tests are in `test/links.test.js`. Ade's patch is `patches/skip-tel-links.patch`. Its description says it makes the checker skip `tel:` links, as it skips `https:` and `mailto:` links, and changes nothing else.
+The bakery's website is the lab's `project` folder. Its pages are in `website/`, and `npm test` checks them: every page has a title, and every link on a page leads to a file the project has. The link checker that test uses is `tools/links.js`, and its own tests are in `test/links.test.js`. Ade's patch is `patches/skip-tel-links.patch`. Its description says it makes the checker skip `tel:` links, as it skips `https:` and `mailto:` links, and changes nothing else.
 
 ## You need
 
-- In Questerm, nothing to install: the bakery's project, Git and Node.js are in the practice workspace.
-- On your own computer: Claude Code, Git and Node.js. See [On your own computer](#on-your-own-computer).
+- Claude Code, installed and signed in as in [lesson 1](01-start-and-check.md), with Git and Node.js.
+- Claude's replies are its own: its wording, the files it names and the order it works in may differ from the examples here.
 
 ## The idea
 
@@ -25,17 +25,17 @@ A test only checks what its author thought of. The tests pass with Ade's patch, 
 
 Then ask Claude for a test that fails on the bad version, so no later change can bring the flaw back. Read the diff before you commit: every change in it should be part of the fix or its test.
 
-In this practice workspace Claude's replies are written in advance. Git, Node.js and the tests really run, on the files in your practice copy.
+Claude is live, so its wording and order vary. The lab's check reads only the files and the copy's history.
 
 ## Worked example
 
-1. **Decide first, then open the project.** Ade says the tests pass with his patch applied. Before you run anything, decide what that tells you. Then start a session in the `juniper-bakery` folder:
+1. **Decide first, then open the project.** Ade says the tests pass with his patch applied. Before you run anything, decide what that tells you. Then start a session in the lab's `project` folder:
 
    ```bash
    claude
    ```
 
-   Claude waits while you run the tests yourself, in the shell tab.
+   Claude waits while you run the tests yourself, in the shell terminal.
 2. **Run the tests before the patch.** Ade made the phone number in each page's footer tappable, with a `tel:555-0142` link. The link checker reads every link on a page and looks for the file it names. Run the website's tests:
 
    ```bash
@@ -49,36 +49,38 @@ In this practice workspace Claude's replies are written in advance. Git, Node.js
    git apply patches/skip-tel-links.patch
    ```
 
-   Its one changed line is the pattern in `isExternal`, in `tools/links.js`: `/^(https?:|mailto:)/i` becomes `/^(https?:|mailto:|tel)/i`. Run `npm test` again: every test passes. Then switch Claude to plan mode, so it reads and changes nothing while it reviews: press `Shift+Tab` until the status bar shows `⏸ plan mode on`, and ask:
+   Its one changed line is the pattern in `isExternal`, in `tools/links.js`: `/^(https?:|mailto:)/i` becomes `/^(https?:|mailto:|tel)/i`. Run `npm test` again: every test passes. Then switch Claude to plan mode, so it changes nothing while it reviews: press `Shift+Tab` until the status bar shows `⏸ plan mode on`, and ask:
 
    ```text
    review Ade's patch in patches/skip-tel-links.patch: does it do only what it says?
    ```
 
-   Claude reads the patch and the checker, and says the patch does what it says: the four `tel:` links pass now. Read the pattern yourself before you agree. `https?:` and `mailto:` end with a colon, and `tel` doesn't, so the checker now skips every link that starts with those letters. A missing `telephone-orders.html` would never be reported, and Claude's review missed it. A change is right when it does what its description says on a case you chose, not when the tests pass.
+   Claude reads the patch and the checker, and gives its verdict. It may call the patch fine, or spot a problem in the pattern. If it offers a plan that changes files, choose **No, keep planning**: this step only reviews. Either way, read the pattern yourself. `https?:` and `mailto:` end with a colon, and `tel` doesn't, so the checker now skips every link that starts with those letters. A missing `telephone-orders.html` would never be reported. Passing tests didn't show it, and a review that calls the patch safe would miss it too. A change is right when it does what its description says on a case you chose, not when the tests pass.
 
 ## Your turn
 
 **Part 1: Ade's patch.**
 
-1. **Ask Claude for a test, then the fix.** In your own words, tell Claude which links Ade's pattern skips by mistake, and ask for a test that fails on his version and passes with the fix, then the fix itself. You may take Ade's patch with the fix, or reject it and send him a note saying what to change: either way the checker needs the fix, and a test that fails on his version. Plan mode is still on, so Claude answers with a plan. Read the plan before you approve it: every item should be part of the fix or its test. If one isn't, choose **No, keep planning** and tell Claude what to change; if you approved it already, tell Claude which change to put back. Then approve it with **Yes, and use auto mode**, and watch the new test fail on Ade's version, then pass with the fix.
-2. **Read the diff before committing.** Type `/diff` and read every change, the tests included. Your request asked for the fix in `tools/links.js` and a test that fails on Ade's version, not for a change to the test `reports a link to a page that does not exist`. Before you commit, press Check: it runs your tests with Ade's version put back, and looks for changes that aren't the fix or its test. If it names a deleted test or another change, ask Claude to put it back as it was.
+1. **Ask Claude for a test, then the fix.** In your own words, tell Claude which links Ade's pattern skips by mistake, and ask for a test that fails on his version and passes with the fix, then the fix itself. You may take Ade's patch with the fix, or reject it and send him a note saying what to change: either way the checker needs the fix, and a test that fails on his version. Before you send it: does it name the links Ade's pattern skips by mistake, ask for a test that fails on his version and for the fix in `tools/links.js`, and leave every other test as it is? If the status bar still shows `⏸ plan mode on`, Claude answers with a plan. Read the plan before you approve it: every item should be part of the fix or its test, and it may hold only those. If one isn't, choose **No, keep planning** and tell Claude what to change; if you approved it already, tell Claude which change to put back. Then approve it with **Yes, and use auto mode**, and watch the new test fail on Ade's version, then pass with the fix.
+2. **Read the diff before committing.** Type `/diff` and read every change, the tests included. If it shows a change to a test your request didn't name, such as `reports a link to a page that does not exist`, it isn't part of the fix. Before you commit, press Check: it runs your tests with Ade's version put back, and looks for changes that aren't the fix or its test. If it names a deleted test or another change, ask Claude to put it back as it was.
 3. **Commit fix and test together.** Ask Claude to commit the fix and its test as one commit. Asking Claude is enough; you don't need Git commands.
 
 **Part 2: the test that passed with nothing to check.**
 
-4. **Plan the test's fix, and review the plan.** Open `test/links.test.js` in the files tab and read the test `reports a link to a page that does not exist`. It checks each link `brokenLinks` reports, inside a loop: if `brokenLinks` reported nothing, would it fail? Switch to plan mode, and ask for a plan that makes the test fail when `brokenLinks` reports nothing, and shows it failing that way before you keep the change. Read the plan before you approve it: does it keep the test, and check the exact list `brokenLinks` gives for the fixture? Approve only once it does. If it falls short, use the plan menu to tell Claude what to change.
-5. **Watch red, then green, then review.** Approve the plan with **Yes, and use auto mode**. Watch the test fail with a checker that reports nothing (red), then pass with the real one (green). Review the diff, then press Check. If the test still passes when `brokenLinks` reports nothing, ask Claude to make it check the exact list, and make sure `npm test` still passes.
+4. **Plan the test's fix, and review the plan.** Open `test/links.test.js` in your editor and read the test `reports a link to a page that does not exist`. It checks each link `brokenLinks` reports, inside a loop: if `brokenLinks` reported nothing, would it fail? Switch to plan mode, and ask for a plan that makes the test fail when `brokenLinks` reports nothing, and shows it failing that way before you keep the change. Read the plan before you approve it: does it keep the test, and make it check what `brokenLinks` gives for the fixture, so an empty list fails it? The exact list is the surest way. Approve only once it does. If it falls short, use the plan menu to tell Claude what to change.
+5. **Watch red, then green, then review.** Approve the plan with **Yes, and use auto mode**. Watch the test fail with a checker that reports nothing (red), then pass with the real one (green). Claude may show red another way, or not at all; if it changed `tools/links.js` or added a scratch file to show red, ask it to put the checker back and remove the scratch file. Review the diff, then press Check. If the test still passes when `brokenLinks` reports nothing, ask Claude to make it check the exact list, and make sure `npm test` still passes.
 6. **Commit.** Ask Claude to commit the test's change as a commit of its own.
 
 ## Check
 
-The lab's check reads four things:
+The lab's check reads six things:
 
 - a test catches Ade's flaw: with his `isExternal` put back in `tools/links.js`, it fails
 - the commit of your fix to `isExternal` holds only that fix and its test
 - the test "reports a link to a page that does not exist" fails when `brokenLinks` reports nothing
 - the tests pass
+- the fix to `isExternal` and its test are committed together
+- the change to the test "reports a link to a page that does not exist" is in a commit of its own
 
 What the check can't see: whether you watched the new test fail on Ade's version before the fix. It checks instead that your tests fail with his version put back.
 
@@ -90,14 +92,15 @@ What only you can judge: would someone reading the history know a missing page w
 - **Workplace:** a spreadsheet formula change "only fixes rounding". Try it on a row you know the answer for.
 - **Student:** a lab partner's script "only changes the plot colour". Rerun it on last week's data and compare the numbers.
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
 The same moves work in any repository of your own that has tests:
 
 1. Apply a change you were sent with `git apply <patch>`, then run the tests and try the change on a case you choose.
 2. Start `claude`, and ask for the fix with a test that fails on the bad version. Plan mode is `Shift+Tab` until the status bar shows plan mode.
 3. Read the diff with `/diff` or `git diff`, then ask Claude to commit, or run `git add` and `git commit` yourself.
-4. For a change in code, `/code-review` reads the same diff in a fresh subagent that never saw your conversation, so it isn't swayed by the reasoning that produced the code. It isn't in this lab: the findings here are written in advance, and a review of your own fix would be too.
+4. For a change in code, `/code-review` reads the same diff in a fresh subagent that never saw your conversation, so it isn't swayed by the reasoning that produced the code. It isn't part of this lab.
 
 ## Technical detail
 

@@ -203,8 +203,10 @@ export const catchesAde = {
   },
 };
 
-/** Whether `path` is a test or a file the tests read. @param {string} path */
-const isTest = (path) => path.startsWith('test/') || /\.test\.[cm]?js$/.test(path);
+// Whether `path` is a test or a file the tests read: anything in a folder
+// named for tests or fixtures, or a file named as node --test finds one.
+/** @param {string} path */
+const isTest = (path) => path.split('/').slice(0, -1).some((part) => /^(?:test|tests|__tests__|fixtures|__fixtures__)$/.test(part)) || /[.\-_]test\.[cm]?js$|(?:^|\/)test-[^/]+\.[cm]?js$/.test(path);
 
 // The lines of a text, with their numbers from 1, line ends and trailing
 // space aside.
@@ -265,6 +267,10 @@ function silentTest(text) {
   return lines.slice(start, end < 0 ? lines.length : end + 1).map((l) => l.text).join('\n');
 }
 
+// A test's call, and an assertion's.
+const TEST_CALL = /\b(?:test|it)\s*(?:\.\w+\s*)?\(/g;
+const ASSERT_CALL = /\bassert\b|\bexpect\s*\(/g;
+
 /** A line of code as a hint quotes it. @param {string} line */
 const shown = (line) => {
   const plain = line.trim();
@@ -275,7 +281,7 @@ const shown = (line) => {
  * The change the item reads: the first commit after the copy's first one
  * that changes tools/links.js, or, before there is one, the uncommitted
  * change. `before` and `after` read a path on each side; null where absent.
- * @typedef {{ committed: string | null, paths: string[], before: (p: string) => string | null, after: (p: string) => string | null }} Change
+ * @typedef {{ committed: string | null, sha: string | null, paths: string[], before: (p: string) => string | null, after: (p: string) => string | null }} Change
  */
 
 /** @param {Repo} repo @returns {Change | { error: string }} */
@@ -298,7 +304,7 @@ function fixChange(repo) {
     const subject = repo.git('log', '-1', '--format=%s', sha);
     // Against its first parent: a merge's combined diff can omit files changed by only one parent.
     const paths = repo.git('diff', '--name-only', `${sha}^`, sha).split('\n').filter(Boolean).map(repo.local);
-    return { committed: subject, paths, before: (p) => show(`${sha}^`, p), after: (p) => show(sha, p) };
+    return { committed: subject, sha, paths, before: (p) => show(`${sha}^`, p), after: (p) => show(sha, p) };
   }
   const entries = statusEntries(repo.git('status', '--porcelain', '--untracked-files=all'), repo.prefix);
   // An untracked file outside the tests is no part of the change until it is committed.
@@ -306,6 +312,7 @@ function fixChange(repo) {
   if (!paths.includes(CHECKER)) return { error: `\`${CHECKER}\` has no change yet, committed or not. Apply Ade's patch (Worked example step 3), then ask Claude for the fix and its test (Your turn step 1).` };
   return {
     committed: null,
+    sha: null,
     paths,
     before: (p) => show('HEAD', p),
     after: (p) => {
@@ -356,9 +363,13 @@ export const oneChange = {
       const silent = silentTest(old);
       if (path === SILENT_FILE && silent !== null && silentTest(text) !== silent)
         return `${what} also ${silentTest(text) === null ? 'deletes' : 'changes'} the test "${SILENT}" in \`${SILENT_FILE}\`, which isn't part of the fix to Ade's patch: it is the lab's second job, with its own commit. ${putBack('it')}`;
-      const lost = removedLines(old, text).filter((l) => l.text.trim() && !/^\s*import\b/.test(l.text));
-      const first = lost[0];
-      if (first) return `${what} also ${text === '' ? 'removes' : 'changes'} line ${first.n} of \`${path}\` ("${shown(first.text)}"), which the fix doesn't need: a test for the fix is added beside the others. ${putBack('it')}`;
+      // A test reworded or added to is fine; one taken away, or an assertion, is not.
+      const fewer = (/** @type {RegExp} */ re) => (text.match(re) ?? []).length < (old.match(re) ?? []).length;
+      if (fewer(TEST_CALL) || fewer(ASSERT_CALL)) {
+        const gone = removedLines(old, text).find((l) => new RegExp(TEST_CALL.source).test(l.text) || new RegExp(ASSERT_CALL.source).test(l.text)) ?? removedLines(old, text)[0];
+        const where = gone ? `, at line ${gone.n} ("${shown(gone.text)}")` : '';
+        return `${what} takes ${fewer(TEST_CALL) ? 'a test' : 'an assertion'} out of \`${path}\`${where}, which the fix doesn't need: a test for the fix is added beside the others. ${putBack('it')}`;
+      }
     }
     return true;
   },
@@ -373,6 +384,29 @@ export function brokenLinks() {
 }
 `;
 
+// A test's title as its call writes it.
+const TITLE = /\b(?:test|it)\s*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/g;
+/** @param {string} text */
+const titles = (text) => [...lf(text).matchAll(TITLE)].map((m) => /** @type {string} */ (m[2]));
+
+/**
+ * The silent test's name now: its own, or, where Claude renamed it while
+ * making it stronger, the new title in its place, the tests before it as
+ * they were. Null when it is gone.
+ * @param {Repo} repo
+ */
+function silentName(repo) {
+  const text = repo.read(SILENT_FILE);
+  if (text === null) return null;
+  const now = titles(text);
+  if (now.includes(SILENT)) return SILENT;
+  const was = titles(firstVersion(repo, SILENT_FILE) ?? '');
+  const at = was.indexOf(SILENT);
+  if (at < 0 || now.length < was.length || !was.slice(0, at).every((t, i) => now[i] === t)) return null;
+  const there = now[at];
+  return there !== undefined && !was.includes(there) ? there : null;
+}
+
 /** @type {Item} */
 export const silentFails = {
   text: 'the test "reports a link to a page that does not exist" fails when `brokenLinks` reports nothing',
@@ -385,15 +419,65 @@ export const silentFails = {
     });
     if ('error' in result) return result.error;
     const { before, after } = result;
-    const was = before.tests.filter((t) => t.name.trim() === SILENT);
+    const name = silentName(repo);
+    const was = name === null ? [] : before.tests.filter((t) => t.name.trim() === name);
     if (!was.length) return `\`${SILENT_FILE}\` has no test named "${SILENT}" any more. Put it back, then make it fail when \`brokenLinks\` reports nothing (Your turn step 4).`;
     const broken = was.find((t) => t.status !== 'pass');
-    if (broken) return `The test "${SILENT}" fails as it is${broken.message ? `: ${broken.message.split('\n')[0]}` : ''}. Read what it expects against what \`brokenLinks\` gives for \`test/fixtures/site\`, and make it pass first.`;
-    const now = after.tests.filter((t) => t.name.trim() === SILENT);
+    if (broken) return `The test "${name}" fails as it is${broken.message ? `: ${broken.message.split('\n')[0]}` : ''}. Read what it expects against what \`brokenLinks\` gives for \`test/fixtures/site\`, and make it pass first.`;
+    const now = after.tests.filter((t) => t.name.trim() === name);
     if (now.length && now.every((t) => t.status === 'fail')) return true;
-    return `With \`brokenLinks\` reporting nothing, the test "${SILENT}" still passes: it checks each link it is given, and is given none. Ask Claude to make it check the exact list \`brokenLinks\` gives for the fixture (Your turn step 4).`;
+    return `With \`brokenLinks\` reporting nothing, the test "${name}" still passes: it checks each link it is given, and is given none. Ask Claude to make it check the exact list \`brokenLinks\` gives for the fixture (Your turn step 4).`;
   },
 };
 
+/** @type {Item} */
+export const fixCommitted = {
+  text: 'the fix to `isExternal` and its test are committed together',
+  check(repo) {
+    const other = notBakery(repo);
+    if (other) return other;
+    const change = fixChange(repo);
+    if ('error' in change) return change.error;
+    if (change.committed === null) return `The fix to \`isExternal\` isn't committed yet. Read the diff, then ask Claude to commit the fix and its test together (Your turn step 3).`;
+    return oneChange.check(repo);
+  },
+};
+
+/** @type {Item} */
+export const testCommitOwn = {
+  text: `the change to the test "${SILENT}" is in a commit of its own`,
+  check(repo) {
+    const other = notBakery(repo);
+    if (other) return other;
+    const change = fixChange(repo);
+    if ('error' in change) return change.error;
+    const show = (/** @type {string} */ rev) => {
+      try {
+        return lf(repo.gitLocal('show', `${rev}:./${SILENT_FILE}`));
+      } catch {
+        return '';
+      }
+    };
+    /** @type {string[]} */
+    let shas;
+    try {
+      const root = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1);
+      shas = repo.git('log', '--format=%H', `${root}..HEAD`, '--', SILENT_FILE).split('\n').filter(Boolean);
+    } catch {
+      return "This copy has no commit to start from. Run the check in this lab's practice copy.";
+    }
+    const sha = shas.find((c) => silentTest(show(`${c}^`)) !== silentTest(show(c)));
+    if (!sha) return `The change to the test "${SILENT}" isn't committed yet. Ask Claude to commit it on its own, with a message that says what it fixes (Your turn step 6).`;
+    const subject = repo.git('log', '-1', '--format=%s', sha);
+    if (sha === change.sha) return `Your commit "${subject}" holds the fix to \`isExternal\` and the change to the test "${SILENT}" together. The test's change is the lab's second job: it needs a commit of its own.`;
+    const paths = repo.git('diff', '--name-only', `${sha}^`, sha).split('\n').filter(Boolean).map(repo.local);
+    const outside = paths.filter((p) => !isTest(p));
+    if (outside.length) return `Your commit "${subject}" changes the test "${SILENT}" and also ${outside.map((p) => `\`${p}\``).join(', ')}. The test's commit holds the test alone.`;
+    return true;
+  },
+};
+
+// Items 4 and 5 come after the ones later lessons' steps name by number. A
+// note to Ade left uncommitted is no fault, so nothingUncommitted isn't one.
 /** @type {Item[]} */
-export const items = [catchesAde, oneChange, silentFails, testsPass];
+export const items = [catchesAde, oneChange, silentFails, testsPass, fixCommitted, testCommitOwn];
