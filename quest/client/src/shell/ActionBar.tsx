@@ -43,7 +43,7 @@ export function ActionBar({ start, children, inline = false }: ActionBarProps) {
       <div
         className={
           inline
-            ? "flex flex-wrap items-center gap-2 px-5 max-sm:gap-1.5 max-sm:px-3 lg:px-6"
+            ? "flex flex-wrap items-center gap-2 px-5 max-sm:gap-1.5 max-sm:px-3 regions-side:px-6 regions-side:pl-[calc(var(--lesson-gutter)+--spacing(6))]"
             : "mx-auto flex max-w-column flex-wrap items-center gap-2 px-5 max-sm:gap-1.5 max-sm:px-3"
         }
       >

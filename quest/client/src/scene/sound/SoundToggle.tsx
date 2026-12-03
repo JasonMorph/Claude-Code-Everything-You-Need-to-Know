@@ -9,7 +9,9 @@ import { useSoundSwitch } from "./context";
  * one, and Welcome, which has none, holds it at the same corner
  * (`SoundCorner`).
  */
-export function SoundToggle(): ReactNode {
+export function SoundToggle({
+  className,
+}: { className?: string } = {}): ReactNode {
   const sound = useSoundSwitch();
   if (sound === null) return null;
   const { muted, setMuted } = sound;
@@ -19,6 +21,7 @@ export function SoundToggle(): ReactNode {
       label="Sound"
       aria-pressed={!muted}
       data-sound-toggle=""
+      {...(className === undefined ? {} : { className })}
       onClick={() => {
         setMuted(!muted);
       }}

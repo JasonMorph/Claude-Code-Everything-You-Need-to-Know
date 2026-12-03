@@ -540,7 +540,7 @@ function Play({
           onClick={() => {
             setMore(!more);
           }}
-          className="mx-auto cursor-pointer rounded-sm px-2 py-1 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus lg:hidden"
+          className="mx-auto cursor-pointer rounded-sm px-2 py-1 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus regions-side:hidden"
         >
           {more ? "Less" : "More"}
         </button>

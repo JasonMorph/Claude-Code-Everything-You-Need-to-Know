@@ -55,10 +55,21 @@
   /* The window inside its gutters: a floating panel never runs past it. */
   --container-window: calc(100vw - var(--spacing) * 8);
   /* A Lesson screen with a practice pane (app.css): the gap around the pane,
-     the least the pane keeps on a narrow screen, and how far More lets the
-     Lesson strip grow there. */
+     the least the pane keeps on a narrow screen (55dvh, less where the strip
+     would lose Pip, never under 12rem), and how far More lets the Lesson
+     strip grow there. */
   --practice-gutter: calc(var(--spacing) * 4);
-  --terminal-min-height: 55dvh;
+  --terminal-min-height: max(
+    12rem,
+    min(
+      55dvh,
+      100dvh - var(--top-height) - var(--action-bar-height) -
+        var(--strip-reserve)
+    )
+  );
+  /* What the strip keeps above the pane: the step dots, Pip beside his
+     words in full, and More. */
+  --strip-reserve: 11rem;
   --strip-more-height: 70dvh;
 
   /* Colour, dark theme. */

@@ -1,8 +1,9 @@
 // @vitest-environment node
 // The Pip Playground is development-only: the release build holds neither its
 // route nor its code, its stylesheet or the approved board, and no crop of the
-// board is committed. The Scene (seam S12) is off in the Local app: its
-// release build holds no Three.js, React Three Fiber or Scene renderer. This builds the client as `npm run build` does, in
+// board is committed. The Scene (seam S12) is on in the Local app: Three.js,
+// React Three Fiber and the Scene renderer sit in the Scene's own lazy
+// chunk, which the page does not preload. This builds the client as `npm run build` does, in
 // memory, so `npm run test:quest` checks it with no browser and no dist.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -112,11 +113,17 @@ describe("the release build", () => {
 
   test("holds no file of the Playground's and no image of the board", () => {
     // Its route module would be a chunk of its own; the board and its crops
-    // would be images the app never ships.
+    // would be images the app never ships. The only WebPs are the Scene's
+    // two stills (local/stills).
     expect(
       files
         .map((file) => file.name)
-        .filter((name) => /playground|route-|board|\.webp$/i.test(name)),
+        .filter(
+          (name) =>
+            /playground|route-|board/i.test(name) ||
+            (/\.webp$/.test(name) &&
+              !/^assets\/ground-(light|dark)-[\w-]+\.webp$/.test(name)),
+        ),
     ).toEqual([]);
     expect(
       files
@@ -158,8 +165,8 @@ describe("the release build", () => {
   });
 });
 
-describe("the Local app's release build, with the Scene off", () => {
-  test("holds no Three.js, React Three Fiber or the Scene's renderer", () => {
+describe("the Local app's release build, with the Scene on", () => {
+  test("holds Three.js, React Three Fiber and the Scene's renderer in the Scene's own chunk only, which the page does not preload", () => {
     const traces = [
       // Three.js marks the page it runs in; React Three Fiber's own messages.
       /__THREE__/,
@@ -168,14 +175,40 @@ describe("the Local app's release build, with the Scene off", () => {
       // The renderer's own marks.
       /data-scene-canvas/,
     ];
-    const found = files.flatMap((file) => {
-      if (!/\.(js|css|html)$/.test(file.name)) return [];
+    const holding = files.filter((file) => {
+      if (!/\.(js|css|html)$/.test(file.name)) return false;
       const text = file.bytes.toString("utf8");
-      return traces
-        .filter((trace) => trace.test(text))
-        .map((trace) => `${file.name}: ${String(trace)}`);
+      return traces.some((trace) => trace.test(text));
     });
-    expect(found).toEqual([]);
+    expect(holding.map((file) => file.name)).toEqual([
+      expect.stringMatching(/^assets\/scene-[\w-]+\.js$/),
+    ]);
+    const page = files.find((file) => file.name === "index.html");
+    expect(page?.bytes.toString("utf8")).not.toMatch(/scene-[\w-]+\.js/);
+  });
+
+  test("names no address in the Scene's chunk but documentation and XML namespaces", () => {
+    // Strings in three's and React Three Fiber's messages and package data;
+    // nothing the Scene fetches. A new host here is a new outbound address
+    // to look at before it ships (no-outbound.spec.ts checks a real play).
+    const DOCUMENTATION = new Set([
+      "www.w3.org",
+      "react.dev",
+      "github.com",
+      "opencollective.com",
+      "docs.pmnd.rs",
+      "threejs.org",
+    ]);
+    const scene = files.filter((file) =>
+      /^assets\/scene-[\w-]+\.js$/.test(file.name),
+    );
+    expect(scene).toHaveLength(1);
+    const hosts = [
+      ...(scene[0]?.bytes.toString("utf8") ?? "").matchAll(
+        /\bhttps?:\/\/([a-z0-9.-]+)/gi,
+      ),
+    ].map((match) => match[1]?.toLowerCase() ?? "");
+    expect(hosts.filter((host) => !DOCUMENTATION.has(host))).toEqual([]);
   });
 });
 

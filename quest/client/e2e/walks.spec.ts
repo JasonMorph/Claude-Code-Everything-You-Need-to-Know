@@ -95,7 +95,7 @@ const says = (page: Page) => page.locator("[data-says-bubble]");
 /**
  * From Welcome to Lesson `id`'s overview, answering its folder question
  * with `folder` where it asks, and Start. Checks the overview on the way:
- * the payoff is Pip's one line, once (LR:1315).
+ * Pip's one line, once, and the payoff among the can lines (LR:1315).
  */
 async function arrive(
   page: Page,
@@ -111,11 +111,19 @@ async function arrive(
   const question = page.locator("[data-folder-question]");
   await expect(open.or(start).or(question).first()).toBeVisible();
   if (await open.isVisible()) await open.click();
-  await expect(says(page)).toHaveCount(1);
+  // Pip's one line: his bubble, or, once he stands in the room, the deck
+  // of his parts over it; never both, never two.
+  await expect(says(page).or(page.locator("[data-workshop-deck]"))).toHaveCount(
+    1,
+  );
   const payoff = courseLessons().find((l) => l.id === id)?.content.intro
     ?.payoff;
+  // Over the Scene Pip invites rather than quotes the payoff, which the
+  // panel lists with the Lesson's other can lines.
   if (payoff !== undefined)
-    await expect(says(page)).toContainText(payoff.replace(/`/g, ""));
+    await expect(
+      page.getByRole("region", { name: "What you will do" }),
+    ).toContainText(payoff.replace(/`/g, ""));
   if (folder !== undefined) {
     await page
       .getByRole("textbox", { name: "The folder's full path" })
@@ -192,7 +200,11 @@ for (const id of ORDER)
         const next = ORDER[ORDER.indexOf(id) + 1] ?? "";
         await page.getByRole("button", { name: /^Next: / }).click();
         await expect(page).toHaveURL(new RegExp(`#/lesson/${next}$`));
-        await expect(says(page)).toHaveCount(1);
+        // Pip's one line: his bubble, or, once he stands in the room, the deck
+        // of his parts over it; never both, never two.
+        await expect(
+          says(page).or(page.locator("[data-workshop-deck]")),
+        ).toHaveCount(1);
       } else {
         await page
           .getByRole("link", { name: `See the ${level} level complete` })
@@ -208,7 +220,9 @@ for (const id of ORDER)
           await page
             .getByRole("link", { name: "See the course complete" })
             .click();
-          await expect(page.getByText("Course complete")).toBeVisible();
+          await expect(
+            page.getByText("Course complete", { exact: true }),
+          ).toBeVisible();
           await expect.poll(() => shown().length).toBe(3);
         }
       }

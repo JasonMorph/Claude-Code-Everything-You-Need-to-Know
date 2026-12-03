@@ -6,8 +6,13 @@
 // back as the adapter writes it to the rig's view model.
 import type { Page } from "@playwright/test";
 import { expect, test } from "./live.ts";
-import { STEP, WASM, pip } from "./pip-page.ts";
+import { STEP, WASM, pip, saveData } from "./pip-page.ts";
 import { watch } from "./watch.ts";
+
+// The 2D Pip where the Scene shows its still (pip-page.ts: saveData).
+test.beforeEach(async ({ context }) => {
+  await saveData(context);
+});
 
 const FORWARD = "0.00 0.00";
 const REST = "0.40 0.00";
@@ -35,15 +40,16 @@ async function column(page: Page) {
 }
 
 /**
- * How far left of Pip's centre the step's gutter beside him is. The column
- * meets the window's left edge, so near him and off the content is only the
- * ring around him: here, between the window's edge and his box.
+ * How far left of Pip's centre the step's gutter beside him is: from lg the
+ * Lesson strip keeps 32 px clear left of the column, so Pip stands at least
+ * 56 px from the window's edge (app.css, --lesson-gutter), and near him and
+ * off the content is the window's edge to his box. Here, halfway.
  */
 async function gutter(page: Page): Promise<number> {
-  const main = await column(page);
   const box = await pip(page).boundingBox();
   if (box === null) throw new Error("Pip is not on the page");
-  return (main.x + box.x) / 2 - (box.x + box.width / 2);
+  expect(box.x).toBeGreaterThanOrEqual(56);
+  return box.x / 2 - (box.x + box.width / 2);
 }
 
 type Check = (x: number, y: number) => boolean;
@@ -118,9 +124,11 @@ async function synthetic(
   );
 }
 
-for (const [name, path] of [
-  ["Welcome", "/"],
-  ["Lesson complete", COMPLETE],
+// Over the workshop room Welcome's card holds Pip beside its words; Lesson
+// complete keeps him at the hero size.
+for (const [name, path, size] of [
+  ["Welcome", "/", "beside"],
+  ["Lesson complete", COMPLETE, "hero"],
 ] as const) {
   test.describe(name, () => {
     test("the gaze follows the mouse left, right, above, below and at the diagonals of Pip", async ({
@@ -128,20 +136,24 @@ for (const [name, path] of [
     }) => {
       const seen = watch(page);
       await page.goto(path);
-      await expect(pip(page)).toHaveAttribute("data-pip", "hero");
+      await expect(pip(page)).toHaveAttribute("data-pip", size);
       await expect(pip(page)).toHaveAttribute("data-pip-gaze", FORWARD);
-      await pointTo(page, -320, 0, LEFT);
-      await pointTo(page, 320, 0, RIGHT);
-      // Welcome's Pip sits near the window's top: above him, inside it.
-      const { y } = await centre(page);
+      // Welcome's Pip sits near the window's top, and over the workshop
+      // room Lesson complete's sits at its right: above him and right of
+      // him, inside it.
+      const { x, y } = await centre(page);
+      const width = page.viewportSize()?.width ?? 1280;
+      const right = Math.min(320, width - x - 8);
       const above = Math.min(180, y - 8);
+      await pointTo(page, -320, 0, LEFT);
+      await pointTo(page, right, 0, RIGHT);
       await pointTo(page, 0, -above, ABOVE);
       await pointTo(page, 0, 180, BELOW);
       for (const [dx, dy, check] of [
         [-320, -above, (x: number, y: number) => x < -0.2 && y < -0.2],
-        [320, -above, (x: number, y: number) => x > 0.2 && y < -0.2],
+        [right, -above, (x: number, y: number) => x > 0.2 && y < -0.2],
         [-320, 180, (x: number, y: number) => x < -0.2 && y > 0.2],
-        [320, 180, (x: number, y: number) => x > 0.2 && y > 0.2],
+        [right, 180, (x: number, y: number) => x > 0.2 && y > 0.2],
       ] as const) {
         await pointTo(page, dx, dy, check);
       }

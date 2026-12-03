@@ -25,6 +25,19 @@
    and crumbs no longer fit. A bar narrower than top-cramped has no room for
    one row even with its labels hidden (a phone's with large text), so its
    main places wrap under the brand. */
+/* A Lesson screen's two regions side by side (Workspace.tsx): from lg, and
+   on a short, wide window (a landscape phone, a laptop window dragged
+   short), where a strip above the pane would leave the step about one line
+   and clip Pip. */
+@custom-variant regions-side {
+  @media (width >= 64rem) {
+    @slot;
+  }
+  @media (width >= 48rem) and (height < 32rem) {
+    @slot;
+  }
+}
+
 @custom-variant top-max-sm (@container top (width < 40rem));
 @custom-variant top-max-md (@container top (width < 48rem));
 @custom-variant top-max-lg (@container top (width < 64rem));
@@ -230,9 +243,24 @@
 /* A Lesson screen with a mount's practice pane (Workspace.tsx): the Lesson
    column and the pane as two regions, one window high. From lg they are
    Questerm's guided columns: the Lesson 45% and Practice 55%, each in view,
-   the Lesson strip scrolling in itself above its action bar. Below lg the
-   strip scrolls above the pane, its action bar pinned at its bottom, and
-   More lets it grow. */
+   the Lesson strip scrolling in itself above its action bar; a short, wide
+   window lays them out the same way (regions-side). Otherwise the strip
+   scrolls above the pane, its action bar pinned at its bottom, and More
+   lets it grow. */
+@layer base {
+  /* The room the Lesson strip keeps clear left of its main (and its action
+     bar lines up past it): from lg, 32 px, so with the column's own 24 px
+     Pip stands 56 px from the window's edge, off the content, where the
+     pointer he follows has room (pip/pointer.ts). */
+  :root {
+    --lesson-gutter: 0px;
+
+    @variant lg {
+      --lesson-gutter: calc(var(--spacing) * 8);
+    }
+  }
+}
+
 @layer components {
   [data-lesson-regions] {
     display: flex;
@@ -240,7 +268,7 @@
     height: calc(100dvh - var(--top-height));
     overflow: hidden;
 
-    @variant lg {
+    @variant regions-side {
       display: grid;
       grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
       align-items: stretch;
@@ -254,7 +282,7 @@
     flex-direction: column;
     min-height: 0;
 
-    @variant lg {
+    @variant regions-side {
       height: 100%;
       overflow: hidden;
       border-right: 1px solid var(--color-line);
@@ -263,6 +291,7 @@
 
   [data-lesson-strip] {
     flex: 0 1 auto;
+    padding-left: var(--lesson-gutter);
     min-height: 0;
     overflow-y: auto;
     mask-image: linear-gradient(
@@ -271,7 +300,7 @@
       transparent
     );
 
-    @variant lg {
+    @variant regions-side {
       flex: 1 1 auto;
       mask-image: none;
       scrollbar-gutter: stable;
@@ -282,7 +311,7 @@
     flex-basis: var(--strip-more-height);
     max-height: var(--strip-more-height);
 
-    @variant lg {
+    @variant regions-side {
       max-height: none;
     }
   }
@@ -294,7 +323,7 @@
     min-height: 0;
     padding: var(--practice-gutter);
 
-    @variant lg {
+    @variant regions-side {
       padding: calc(var(--spacing) * 5);
     }
     & > * {
@@ -307,7 +336,7 @@
     flex-basis: 0;
     flex-shrink: 1;
 
-    @variant lg {
+    @variant regions-side {
       flex-basis: auto;
     }
   }

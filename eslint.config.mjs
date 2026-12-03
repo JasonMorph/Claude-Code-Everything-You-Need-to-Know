@@ -48,8 +48,9 @@ export default defineConfig([
       ],
     },
   },
-  // Only the Scene's renderer brings Three.js and React Three Fiber, so a
-  // page with the Scene off (the Local app) bundles neither (seam S12).
+  // Only the Scene's renderer brings Three.js and React Three Fiber, so the
+  // first screen bundles neither: the mount loads the renderer after it
+  // (seam S12).
   {
     files: ["quest/client/**/*.{ts,tsx,mts,cts}"],
     ignores: ["quest/client/src/scene/renderer/**"],

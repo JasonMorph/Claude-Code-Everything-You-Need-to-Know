@@ -4,9 +4,9 @@
 // module through their relative imports. #crypto is followed to its
 // browser file, as a bundler with the "browser" condition resolves it.
 // Cross-package runtime imports stay relative, so the walk sees them. The
-// Local app's entry reaches no Three.js or React Three Fiber either: only
-// the Scene's renderer (seam S12) imports them, and only a page that turns
-// the Scene on loads it.
+// client mount reaches no Three.js or React Three Fiber either: only the
+// Scene's renderer (seam S12) imports them, and only a page that turns the
+// Scene on, as the Local app's entry does, loads it.
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -110,10 +110,21 @@ test("the walk finds a node: import planted in the host core", () => {
   );
 });
 
-test("the Local app's entry and the client mount reach no Three.js or React Three Fiber", () => {
-  const { packages } = walk(["client/src/main.tsx", "client/src/mount.tsx"]);
+test("the client mount reaches no Three.js or React Three Fiber", () => {
+  const { packages } = walk(["client/src/mount.tsx"]);
   assert.deepEqual(threeD(packages), []);
   assert.ok(packages.has("react"), "the walk records named imports");
+});
+
+test("the Local app's entry reaches Three.js and React Three Fiber only in the Scene's renderer", () => {
+  // The Scene is on in the Local app (L8): its mount loads the renderer
+  // with import(), after the first paint (client/src/local/scene.ts).
+  const found = threeD(walk(["client/src/main.tsx"]).packages);
+  assert.ok(found.length > 0, "the walk reaches the renderer");
+  assert.deepEqual(
+    found.filter((p) => !p.startsWith("client/src/scene/renderer/")),
+    [],
+  );
 });
 
 test("the walk finds Three.js and React Three Fiber in the Scene's renderer", () => {

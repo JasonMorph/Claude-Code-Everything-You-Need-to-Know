@@ -11,6 +11,7 @@ import {
   stubPageGlobals,
 } from "../test/mounted";
 import { SECRET_KEY } from "./live/session";
+import { LOCAL_SCENE } from "./local/scene";
 import type { ClientMount } from "./mount/types";
 
 const step = snapshotOf(playing);
@@ -22,7 +23,7 @@ function topBar(): HTMLElement {
 }
 
 describe("the client mount", () => {
-  test("the default mount renders the Local app on the hash router, with the built-in terminal's slots only", async () => {
+  test("the default mount renders the Local app on the hash router, with the built-in terminal's slots, the workshop Scene and the screen transitions", async () => {
     FakeEventSource.reset();
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal("fetch", fakeFetch(() => ({ status: 200, body: {} })).fetch);
@@ -52,7 +53,19 @@ describe("the client mount", () => {
         await import("./main");
       });
       expect(given).toHaveLength(1);
-      expect(Object.keys(given[0] ?? {})).toEqual(["live", "slots"]);
+      expect(Object.keys(given[0] ?? {})).toEqual([
+        "live",
+        "slots",
+        "scene",
+        "transitions",
+      ]);
+      // main.tsx's own module copy (resetModules), so compared by its data.
+      expect(given[0]?.scene).toMatchObject({
+        look: LOCAL_SCENE.look,
+        pip: true,
+      });
+      expect(given[0]?.scene).not.toHaveProperty("support");
+      expect(given[0]?.transitions).toEqual({});
       expect(Object.keys(given[0]?.slots ?? {})).toEqual([
         "practicePane",
         "command",

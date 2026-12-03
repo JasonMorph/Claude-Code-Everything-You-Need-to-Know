@@ -126,7 +126,7 @@ test("a route change moves focus to the new screen's title", async ({
   await expect(title(page)).toBeFocused();
 });
 
-test("the top bar's order: brand, crumbs, Steps, Journey, Progress, Your card, Settings", async ({
+test("the top bar's order: brand, crumbs, Steps, Journey, Progress, Your card, Sound, the theme switch, Settings", async ({
   page,
 }) => {
   await workspace(page);
@@ -145,7 +145,9 @@ test("the top bar's order: brand, crumbs, Steps, Journey, Progress, Your card, S
     expect.stringMatching(/^Journey$/),
     expect.stringMatching(/^Progress$/),
     expect.stringMatching(/Your card/),
-    expect.stringMatching(/Settings/),
+    "Sound",
+    "Switch to dark theme",
+    "Settings",
   ]);
 });
 

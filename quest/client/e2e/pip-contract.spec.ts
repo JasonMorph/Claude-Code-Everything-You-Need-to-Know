@@ -22,6 +22,7 @@ import {
   type Bounds,
   type Rgba,
 } from "../pip/png.ts";
+import { saveData } from "./pip-page.ts";
 import { watch } from "./watch.ts";
 
 async function open(page: Page) {
@@ -1073,7 +1074,10 @@ test("gazeY nods Pip's head both ways, and the diagonal poses keep his face read
 
 test("on Welcome the pointer pitches the rendered head in every direction and eases it without a jump", async ({
   page,
+  context,
 }) => {
+  // The 2D Pip where the Scene shows its still (pip-page.ts: saveData).
+  await saveData(context);
   test.slow();
   // Welcome runs here with no server, so the stream fails; a failing health
   // check STOPPED_MS later would mean stopped, and Pip would rest and ignore

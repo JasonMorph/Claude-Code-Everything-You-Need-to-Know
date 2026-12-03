@@ -3,6 +3,9 @@
 // on loads it itself, as `ClientMount.scene.load`, so no other page's
 // bundle holds it. The hooks it offers are the shell's own.
 import { SceneView } from "./SceneView";
+import { keepThreeConsole } from "./three-console";
+
+keepThreeConsole();
 
 export default SceneView;
 export { useSceneMove, useScenePip } from "../context";

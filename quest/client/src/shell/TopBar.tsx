@@ -469,7 +469,9 @@ export function TopBar() {
             Your card
           </Button>
         )}
-        <SoundToggle />
+        {/* Below lg the bar has no room for Sound beside a centred lesson
+            cluster; Settings' Sound control stays. */}
+        <SoundToggle className="max-lg:hidden top-max-lg:hidden" />
         <ThemeToggle />
         <IconButton
           icon="cog"

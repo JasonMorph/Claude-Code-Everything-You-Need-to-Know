@@ -10,10 +10,11 @@ export const WORKSPACE_COLUMN =
 
 /**
  * The Lesson column beside a practice pane: the region sets its width, and
- * the action bar sits inside it, so no room is kept below for it.
+ * the action bar sits inside it, so no room is kept below for it. From lg its
+ * strip keeps --lesson-gutter clear to its left (app.css).
  */
 export const PANE_COLUMN =
-  "grid gap-5 px-5 pt-8 pb-8 lg:px-6 lg:pt-6 [&>*]:min-w-0";
+  "grid gap-5 px-5 pt-8 pb-8 regions-side:px-6 regions-side:pt-6 [&>*]:min-w-0";
 
 /** The Learning journey: a wider page. */
 export const WIDE =

@@ -8,7 +8,8 @@ import { watch } from "./watch.ts";
 const B1_PAGE = "Install, sign in and look around";
 
 const SCREENS: readonly (readonly [path: string, heading: string])[] = [
-  ["/", "Learn Claude Code by using it."],
+  // Over the workshop room a returning Learner is welcomed back.
+  ["/", "Welcome back."],
   ["/#/how", "Your computer"],
   ["/#/journey", "Learning journey"],
   ["/#/lesson/b-1", "Install, sign in and look around"],
@@ -168,7 +169,7 @@ test.describe("themes", () => {
     test(`follow the system's ${scheme} setting`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto("/#/journey");
-      await expect.poll(() => css(page, "body", "background-color")).toBe(bg);
+      await expect.poll(() => css(page, "html", "background-color")).toBe(bg);
       expect(await css(page, ":root", "color-scheme")).toBe(scheme);
     });
   }
@@ -186,12 +187,12 @@ test.describe("themes", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect
-      .poll(() => css(page, "body", "background-color"))
+      .poll(() => css(page, "html", "background-color"))
       .toBe("rgb(11, 16, 32)");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect
-      .poll(() => css(page, "body", "background-color"))
+      .poll(() => css(page, "html", "background-color"))
       .toBe("rgb(11, 16, 32)");
     await page.emulateMedia({ colorScheme: "dark" });
     await page.getByRole("button", { name: "Settings" }).click();
@@ -199,14 +200,14 @@ test.describe("themes", () => {
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await expect
-      .poll(() => css(page, "body", "background-color"))
+      .poll(() => css(page, "html", "background-color"))
       .toBe("rgb(251, 246, 239)");
     await page.keyboard.press("ArrowRight");
     await expect(page.locator("html")).not.toHaveAttribute("data-theme");
     await page.reload();
     await expect(page.locator("html")).not.toHaveAttribute("data-theme");
     await expect
-      .poll(() => css(page, "body", "background-color"))
+      .poll(() => css(page, "html", "background-color"))
       .toBe("rgb(11, 16, 32)");
   });
 });
@@ -248,7 +249,13 @@ test.describe("states from tokens", () => {
 
   test("keyboard focus draws the focus ring", async ({ page }) => {
     const start = page.getByRole("link", { name: "See how it works" });
-    await page.keyboard.press("Tab");
+    // Over the workshop room Sound comes first, at the top bar's corner.
+    for (
+      let i = 0;
+      i < 4 && !(await start.evaluate((el) => el === document.activeElement));
+      i++
+    )
+      await page.keyboard.press("Tab");
     await expect(start).toBeFocused();
     const ring = await start.evaluate((el) => {
       const style = getComputedStyle(el);
@@ -268,12 +275,13 @@ test.describe("motion", () => {
   test.use({
     routedSnapshots: { other: snapshotOf(overview, { welcomed: false }) },
   });
-  test("full motion: screens rise 8 px over 360 ms", async ({ page }) => {
+  // The screen transition's enter (seam S11): a rise over --duration-base.
+  test("full motion: screens rise 8 px over 220 ms", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/#/journey");
     expect((await css(page, ":root", "--rise")).trim()).toBe("8px");
     expect(await css(page, "[data-screen]", "animation-duration")).toBe(
-      "0.36s",
+      "0.22s",
     );
   });
 
@@ -335,7 +343,8 @@ test("Settings: Tab reaches every control, and Escape returns focus to the gear"
   await gear.click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   const reached: string[] = [];
-  for (let i = 0; i < 8; i++) {
+  // Sound and Work folders sit between Motion and Help.
+  for (let i = 0; i < 16; i++) {
     await page.keyboard.press("Tab");
     reached.push(
       await page.evaluate(() => {
@@ -556,6 +565,16 @@ test.describe("lesson nodes on the journey", () => {
       await page.emulateMedia({ reducedMotion: motion });
       await page.goto("/#/journey");
       const node = page.getByRole("link", { name: /^Lesson 2\b/ });
+      // The screen's entrance ends first: a hover mid-rise lands where the
+      // node no longer is.
+      await page.evaluate(() =>
+        Promise.all(
+          document
+            .querySelector("[data-screen]")
+            ?.getAnimations()
+            .map((a) => a.finished) ?? [],
+        ),
+      );
       await node.hover();
       await expect
         .poll(() => node.evaluate((el) => getComputedStyle(el).scale))
@@ -705,6 +724,52 @@ test("landmarks: the step's actions are a named region, and the page has no stra
 });
 
 test.describe("the top bar in a Lesson", () => {
+  for (const width of [360, 390]) {
+    test(`leaves the theme switch to Settings at ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/#/lesson/b-1/step");
+      await expect(
+        page.getByRole("button", { name: /^Switch to (dark|light) theme$/ }),
+      ).toBeHidden();
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await expect(
+        page
+          .getByRole("dialog", { name: "Settings" })
+          .getByRole("group", { name: "Theme" }),
+      ).toBeVisible();
+    });
+  }
+  for (const width of [390, 800]) {
+    test(`leaves Sound to Settings at ${String(width)} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await page.goto("/#/lesson/b-1/step");
+      await expect(
+        page.locator("header").getByRole("button", { name: "Sound" }),
+      ).toBeHidden();
+      await page.getByRole("button", { name: "Settings", exact: true }).click();
+      await expect(
+        page
+          .getByRole("dialog", { name: "Settings" })
+          .getByRole("group", { name: "Sound" }),
+      ).toBeVisible();
+    });
+  }
+  test("shows the theme switch and Sound in the bar at 1280 px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await page.goto("/#/lesson/b-1/step");
+    await expect(
+      page.getByRole("button", { name: /^Switch to (dark|light) theme$/ }),
+    ).toBeVisible();
+    await expect(
+      page.locator("header").getByRole("button", { name: "Sound" }),
+    ).toBeVisible();
+  });
   for (const width of [360, 390, 480, 600, 720, 768, 800, 840, 1024, 1280]) {
     test(`keeps the lesson cluster centred, clear of the brand and the main nav, at ${String(width)} px`, async ({
       page,

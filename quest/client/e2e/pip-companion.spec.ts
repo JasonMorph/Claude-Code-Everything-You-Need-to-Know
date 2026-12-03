@@ -4,8 +4,13 @@
 // Learning journey and beside the skills on Progress, covering nothing.
 import type { Locator, Page } from "@playwright/test";
 import { expect, sendEvents, test } from "./live.ts";
-import { STEP, pip } from "./pip-page.ts";
+import { STEP, pip, saveData } from "./pip-page.ts";
 import { watch } from "./watch.ts";
+
+// The 2D Pip where the Scene shows its still (pip-page.ts: saveData).
+test.beforeEach(async ({ context }) => {
+  await saveData(context);
+});
 
 const REST = "0.40 0.00";
 /** How long Progress waits before Pip glances at the next goal (Progress.tsx). */
@@ -86,13 +91,14 @@ const OFFER_SAID = "main [data-help-offer-said]";
 const offerSaid = (page: Page) => page.locator(OFFER_SAID);
 
 test.describe("resting gaze", () => {
-  test("beside the step Pip rests turned toward it; centred on Welcome he faces the Learner", async ({
+  test("beside the step Pip rests turned toward it; on Welcome he faces the Learner", async ({
     page,
   }) => {
     await page.goto(STEP);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
     await page.goto("/");
-    await expect(pip(page)).toHaveAttribute("data-pip", "hero");
+    // Over the workshop room Welcome's card holds him at the beside size.
+    await expect(pip(page)).toHaveAttribute("data-pip", "beside");
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", FORWARD);
   });
 

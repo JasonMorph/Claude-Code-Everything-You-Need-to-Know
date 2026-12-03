@@ -1,6 +1,6 @@
 // What the Pip e2e specs share: the Lesson step screen, the files Pip's
 // runtime loads, Pip on the page, and a check that the Lesson still answers.
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 /** The b-1 Lesson's step screen, with Pip beside the step. */
 export const STEP = "/#/lesson/b-1/step";
@@ -23,5 +23,21 @@ export async function lessonUsable(page: Page) {
   await page.getByRole("button", { name: "Check again" }).click();
   expect((await sent).postDataJSON()).toMatchObject({
     action: { type: "check.run" },
+  });
+}
+
+/**
+ * Asks for Save-Data, as a browser on a metered connection does: the Scene
+ * shows its still and the screens keep the 2D Pip, which is where it ships
+ * on Welcome, the Learning journey, Progress and Lesson complete besides
+ * reduced motion (scene/tier.ts). On a Lesson step, which has no Scene, it
+ * changes nothing.
+ */
+export async function saveData(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: Object.assign(new EventTarget(), { saveData: true }),
+    });
   });
 }

@@ -33,6 +33,22 @@ export interface LeavingCopy {
   canvases: readonly { from: HTMLCanvasElement; to: HTMLCanvasElement }[];
 }
 
+/**
+ * Turns each `main` inside a copy into a `div` in the same place, so the
+ * page never holds two main elements during an exit (HTML allows one
+ * visible main; aria-hidden does not hide it from that rule). The order of
+ * elements is kept, so `pairs` still matches the copy to the screen.
+ */
+function dropMain(copy: Element): void {
+  for (const main of copy.querySelectorAll("main")) {
+    const div = main.ownerDocument.createElement("div");
+    for (const { name, value } of main.attributes)
+      div.setAttribute(name, value);
+    div.append(...main.childNodes);
+    main.replaceWith(div);
+  }
+}
+
 /** The elements of `root` and of its deep copy, in the same order. */
 function pairs(root: Element, copy: Element): [Element, Element][] {
   const a = [root, ...root.querySelectorAll("*")];
@@ -62,6 +78,7 @@ function translation(transform: string): { x: number; y: number } {
  */
 export function copyLeaving(screen: HTMLElement): LeavingCopy {
   const node = screen.cloneNode(true) as HTMLElement;
+  dropMain(node);
   const scrolled: { el: Element; top: number; left: number }[] = [];
   const canvases: { from: HTMLCanvasElement; to: HTMLCanvasElement }[] = [];
   for (const [el, twin] of pairs(screen, node)) {

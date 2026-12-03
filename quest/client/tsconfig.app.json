@@ -18,6 +18,7 @@
     "pip/model/walk.ts",
     "pip/posters.ts",
     "pip/ready.ts",
-    "pip/contract-page"
+    "pip/contract-page",
+    "build/scene-stills/harness"
   ]
 }

@@ -65,3 +65,17 @@ test("where the page has no image bitmaps, the frame is drawn at once", () => {
   showLeaving(layer, copy, 360, () => undefined);
   expect(drawImage).toHaveBeenCalledWith(from, 0, 0);
 });
+
+test("the copy holds no main element, so the page keeps one main landmark", () => {
+  const screen = document.createElement("div");
+  screen.innerHTML =
+    '<main class="column"><h1>Journey</h1><div class="list"><p>x</p></div></main>';
+  document.body.append(screen);
+  const copy = copyLeaving(screen);
+  expect(copy.node.querySelector("main")).toBeNull();
+  const kept = copy.node.firstElementChild;
+  expect(kept?.tagName).toBe("DIV");
+  expect(kept?.className).toBe("column");
+  expect(kept?.querySelector("h1")?.textContent).toBe("Journey");
+  expect(document.querySelectorAll("main")).toHaveLength(1);
+});
