@@ -90,8 +90,8 @@ test('a menu page reads as one part per item, with the prices after its name: a 
 <p>Morning bun £2.80 (was £2.50)</p>`);
   const parts = menuParts(page).map((p) => [p.item.called, p.line, p.prices.map((x) => x.pence)]);
   assert.deepEqual(parts, [
+    // An item named after another, before any price, is its description (b-2).
     ['Juniper sourdough', 2, []],
-    ['butter croissant', 2, []],
     ['Juniper sourdough', 3, [520]],
     ['seeded rye', 5, [480]],
     ['pumpkin loaf', 5, []],
