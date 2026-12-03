@@ -73,6 +73,26 @@ export interface SceneMount {
    * their own Pip over the Scene.
    */
   pip?: boolean;
+  /**
+   * A support page the room links: a takeaway cup with steam rising from
+   * it on the workshop's workbench, which shows a link over it on hover,
+   * focus or a first tap, opening the page in a new tab. Absent, the room
+   * draws no cup and asks for nothing; the client holds no page, words or
+   * colour of its own for it.
+   */
+  support?: SceneSupport;
+}
+
+/** The support page the room's cup asks for (SceneMount.support). */
+export interface SceneSupport {
+  /** The page, opened in a new tab. */
+  href: string;
+  /** The link's words; its name adds that it opens in a new tab. */
+  label: string;
+  /** What Pip says, celebrating, when the page shows again after the link was followed. */
+  thanks: string;
+  /** The cup's sleeve and the link's cup, and the whole label under the pointer and on focus: a CSS hex colour. */
+  colour: string;
 }
 
 export type SceneTheme = "light" | "dark";
@@ -183,6 +203,8 @@ export interface SceneProps {
   onLost: () => void;
   /** Seam S13: the mount's `pip`, so the renderer draws the 3D Pip. */
   pip?: boolean;
+  /** The mount's `support`, so the room draws the cup and its link. */
+  support?: SceneSupport;
 }
 
 /** How the screens change when the mount turns screen transitions on. */
@@ -234,7 +256,16 @@ export interface ClientSlots {
   stepActionsStart?: ComponentType;
   /** In Settings, after Work folders and before Help. */
   settingsSections?: readonly ComponentType[];
-  settingsHide?: readonly ("work-folders" | "release" | "codespace")[];
+  /** Settings parts to leave out; "motion" also leaves a stored Motion choice unread. */
+  settingsHide?: readonly (
+    "work-folders" | "release" | "codespace" | "motion"
+  )[];
+  /**
+   * "full-static" offers Motion as Full motion or Static: full unless Static
+   * is stored, and the system's reduced-motion setting is never read, since
+   * data-motion is always set. Absent, Motion is System, Reduced or Full.
+   */
+  motionModes?: "full-static";
   /** At the end of the top bar's main nav. */
   topBarEnd?: ComponentType;
   /** In the top bar's main nav after Progress, drawn as Journey and Progress are. */

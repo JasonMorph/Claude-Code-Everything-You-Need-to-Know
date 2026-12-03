@@ -189,6 +189,103 @@ describe("every slot where 5.10 places it", () => {
     expect(panel).not.toHaveTextContent("Codespace");
   });
 
+  test('settingsHide "motion" leaves Motion out of Settings and a stored Motion choice unread', async () => {
+    localStorage.setItem("quest.motion", "reduce");
+    try {
+      renderMounted(STEP, step, {
+        slots: { settingsHide: ["motion"] },
+      });
+      expect(document.documentElement).not.toHaveAttribute("data-motion");
+      await userEvent.click(
+        within(topBar()).getByRole("button", { name: "Settings" }),
+      );
+      const panel = await screen.findByRole("dialog", { name: "Settings" });
+      expect(
+        within(panel).getByRole("group", { name: "Theme" }),
+      ).toBeInTheDocument();
+      expect(
+        within(panel).queryByRole("group", { name: "Motion" }),
+      ).not.toBeInTheDocument();
+    } finally {
+      localStorage.clear();
+    }
+  });
+
+  test('motionModes "full-static" offers Full motion and Static, full by default', async () => {
+    try {
+      renderMounted(STEP, step, { slots: { motionModes: "full-static" } });
+      expect(document.documentElement).toHaveAttribute("data-motion", "full");
+      await userEvent.click(
+        within(topBar()).getByRole("button", { name: "Settings" }),
+      );
+      const panel = await screen.findByRole("dialog", { name: "Settings" });
+      const motion = within(panel).getByRole("group", { name: "Motion" });
+      expect(within(motion).getAllByRole("radio")).toHaveLength(2);
+      expect(
+        within(motion).getByRole("radio", { name: "Full motion" }),
+      ).toBeChecked();
+      await userEvent.click(
+        within(motion).getByRole("radio", { name: "Static" }),
+      );
+      expect(document.documentElement).toHaveAttribute("data-motion", "reduce");
+      expect(localStorage.getItem("quest.motion")).toBe("reduce");
+    } finally {
+      localStorage.clear();
+      document.documentElement.removeAttribute("data-motion");
+    }
+  });
+
+  test("Full motion or Static shows what the page runs, and follows another tab's choice", async () => {
+    try {
+      renderMounted(STEP, step, { slots: { motionModes: "full-static" } });
+      // Another tab picks Static: this page follows it.
+      localStorage.setItem("quest.motion", "reduce");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "quest.motion",
+          newValue: "reduce",
+        }),
+      );
+      expect(document.documentElement).toHaveAttribute("data-motion", "reduce");
+      // A stored choice this page has not applied (a tab that missed the
+      // event): the control shows the page's own motion, and picking the
+      // other one applies it.
+      localStorage.setItem("quest.motion", "full");
+      await userEvent.click(
+        within(topBar()).getByRole("button", { name: "Settings" }),
+      );
+      const panel = await screen.findByRole("dialog", { name: "Settings" });
+      const motion = within(panel).getByRole("group", { name: "Motion" });
+      expect(
+        within(motion).getByRole("radio", { name: "Static" }),
+      ).toBeChecked();
+      await userEvent.click(
+        within(motion).getByRole("radio", { name: "Full motion" }),
+      );
+      expect(document.documentElement).toHaveAttribute("data-motion", "full");
+      expect(
+        within(motion).getByRole("radio", { name: "Full motion" }),
+      ).toBeChecked();
+      // Another tab picks Static again: the open control moves with the page.
+      localStorage.setItem("quest.motion", "reduce");
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "quest.motion",
+          newValue: "reduce",
+        }),
+      );
+      expect(document.documentElement).toHaveAttribute("data-motion", "reduce");
+      await waitFor(() => {
+        expect(
+          within(motion).getByRole("radio", { name: "Static" }),
+        ).toBeChecked();
+      });
+    } finally {
+      localStorage.clear();
+      document.documentElement.removeAttribute("data-motion");
+    }
+  });
+
   test("topBarEnd ends the top bar's main nav", () => {
     renderMounted(STEP, step);
     const nav = within(topBar()).getByRole("navigation", { name: "Main" });

@@ -9,7 +9,7 @@ import type { PathView, StationPoint } from "../../path";
 import type { Anchor, AnchorId, Anchors } from "../../workshop/store";
 import type { WorkshopPlace, WorkshopPlaceId } from "../../workshop/places";
 import { onSurface, placedCards, SURFACES, type PlacedCard } from "./cards";
-import { PLACE_ANCHORS } from "./room";
+import { CUP_ANCHOR, PLACE_ANCHORS, SUPPORT_ANCHOR } from "./room";
 
 /** The canvas's box on the page, in CSS pixels. */
 export interface PageBox {
@@ -31,13 +31,18 @@ export interface Told {
   view: PathView;
 }
 
-/** Where each place and card, and Pip's feet on the Journey's stage (`pip`, or null), fall on the page through `camera`, and whether each is in view. */
+/**
+ * Where each place and card, Pip's feet on the Journey's stage (`pip`, or
+ * null) and, where the room draws it, the support cup and the top of its
+ * steam fall on the page through `camera`, and whether each is in view.
+ */
 export function tellPage(
   camera: Camera,
   page: PageBox,
   places: readonly WorkshopPlaceId[],
   cards: readonly ToldCard[],
   pip: Vector3Like | null = null,
+  support = false,
 ): Told {
   const v = new Vector3();
   const toPage = (p: readonly [number, number, number]): Anchor => {
@@ -58,6 +63,10 @@ export function tellPage(
   };
   const anchors: Partial<Record<AnchorId, Anchor>> = {};
   for (const place of places) anchors[place] = toPage(PLACE_ANCHORS[place]);
+  if (support) {
+    anchors.support = toPage(SUPPORT_ANCHOR);
+    anchors.cup = toPage(CUP_ANCHOR);
+  }
   const points: StationPoint[] = [];
   for (const card of cards) {
     const at = toPage(card.at);

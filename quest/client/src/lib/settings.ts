@@ -88,8 +88,42 @@ export function applySound(choice: SoundChoice): void {
   }
 }
 
-/** Puts the stored choices back on <html> before the first render; writes nothing. */
-export function restoreSettings(): void {
+/**
+ * Puts the stored choices back on <html> before the first render; writes
+ * nothing. A mount that offers no Motion choice (`motion: false`) leaves any
+ * stored one unread, so motion follows the system setting. A mount with
+ * only Full motion and Static (`fullOrStatic`) always sets data-motion:
+ * "reduce" when Static is stored, otherwise "full", so the system setting is
+ * never read.
+ */
+export function restoreSettings({
+  motion = true,
+  fullOrStatic = false,
+}: { motion?: boolean; fullOrStatic?: boolean } = {}): void {
   setAttribute("theme", readTheme());
-  setAttribute("motion", readMotion());
+  if (fullOrStatic) {
+    setFullOrStatic();
+    return;
+  }
+  setAttribute("motion", motion ? readMotion() : "system");
+}
+
+function setFullOrStatic(): void {
+  setAttribute("motion", readMotion() === "reduce" ? "reduce" : "full");
+}
+
+/**
+ * For a mount with only Full motion and Static: puts a choice another tab
+ * stores on this page's <html> too, as restoreSettings would; writes
+ * nothing. Returns the stop.
+ */
+export function followStoredMotion(): () => void {
+  const changed = (event: StorageEvent) => {
+    // A null key is the whole storage cleared.
+    if (event.key === MOTION_KEY || event.key === null) setFullOrStatic();
+  };
+  window.addEventListener("storage", changed);
+  return () => {
+    window.removeEventListener("storage", changed);
+  };
 }

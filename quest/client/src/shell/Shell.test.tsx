@@ -714,9 +714,34 @@ describe("Settings", () => {
     return { user, page, dialog };
   }
 
-  test("the gear opens it", async () => {
+  test("the cog opens it", async () => {
     const { dialog } = await openSettings();
     expect(dialog).toBeInTheDocument();
+  });
+
+  test("the top bar's theme switch flips the shown theme, and Settings' Theme follows", async () => {
+    const user = userEvent.setup();
+    renderConnected("/lesson/b-1/play", snapshotOf(playing));
+    // jsdom has no matchMedia, so the system theme reads as light.
+    await user.click(
+      screen.getByRole("button", { name: "Switch to dark theme" }),
+    );
+    expect(root.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("quest.theme")).toBe("dark");
+    const back = screen.getByRole("button", { name: "Switch to light theme" });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const theme = within(
+      screen.getByRole("dialog", { name: "Settings" }),
+    ).getByRole("group", { name: "Theme" });
+    expect(within(theme).getByRole("radio", { name: "Dark" })).toBeChecked();
+    await user.click(within(theme).getByRole("radio", { name: "System" }));
+    await user.keyboard("{Escape}");
+    expect(back).toHaveAccessibleName("Switch to dark theme");
+    await user.click(back);
+    expect(root.dataset.theme).toBe("dark");
+    await user.click(back);
+    expect(root.dataset.theme).toBe("light");
+    expect(localStorage.getItem("quest.theme")).toBe("light");
   });
 
   test("the theme moves by keyboard and stays in this browser; System clears it", async () => {
