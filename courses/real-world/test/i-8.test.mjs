@@ -211,20 +211,23 @@ test('CRLF line ends pass, in the code and in KIT.md', () => {
   says(callers, crlf, /hasn't changed yet/);
 });
 
-test('a caller still multiplying, or calling with no quantity, fails the caller item at its file and line', () => {
+test('a caller still multiplying fails the caller item at its file and line', () => {
   const cases = [
     [edited('lib/menu.js', 'priceOf(menu, line.id, line.quantity)', 'priceOf(menu, line.id) * line.quantity'), /^`lib\/menu\.js` line 45 still multiplies what `priceOf` returns by a quantity/],
     [edited('lib/menu.js', 'priceOf(menu, part.id, part.quantity)', 'priceOf(menu, part.id) * part.quantity'), /^`lib\/menu\.js` line 29 still multiplies/],
     [edited('lib/menu.js', 'priceOf(menu, line.id, line.quantity)', 'line.quantity * priceOf(menu, line.id)'), /^`lib\/menu\.js` line 45 still multiplies/],
-    [edited('website/menu.js', 'priceOf(menu, item.id, 1)', 'priceOf(menu, item.id)'), /^`website\/menu\.js` line 18 calls `priceOf` without a quantity\. Pass the quantity it prices, `1` for one item/],
-    [edited('back-office/labels.js', 'priceOf(menu, id, 1)', 'priceOf(menu, id)'), /^`back-office\/labels\.js` line 12 calls `priceOf` without a quantity/],
-    [edited('back-office/app.js', 'priceOf(menu, item.id, 1)', 'priceOf(menu, item.id)'), /^`back-office\/app\.js` line 24 calls `priceOf` without a quantity/],
   ];
   for (const [files, hint] of cases) {
     const copy = start();
     change(copy, files);
     says(callers, copy, hint);
   }
+});
+
+test('a single item priced with the default quantity passes', () => {
+  const copy = start();
+  change(copy, edited('website/menu.js', 'priceOf(menu, item.id, 1)', 'priceOf(menu, item.id)'));
+  passes(copy, [callers]);
 });
 
 test('a call written in a comment or a string is not a caller', () => {

@@ -50,7 +50,7 @@ A code intelligence plugin gives Claude a language server, a program that knows 
    ```
 
    It prints the path of the program. Nothing printed means it isn't on your PATH, the folders the terminal looks in for programs.
-2. **Read the panel, then trial it locally.** Start a session in the `juniper-bakery` folder:
+2. **Read the panel, then trial it locally.** Start a session in the `project` folder:
 
    ```bash
    claude
@@ -94,7 +94,7 @@ A code intelligence plugin gives Claude a language server, a program that knows 
 
 The lab's check reads three things:
 
-- every call of `priceOf` outside the tests passes its quantity, and `npm test` passes
+- no call of `priceOf` outside the tests multiplies what it returns by a quantity, `priceOf` prices one item when given none, and `npm test` passes
 - the committed `.claude/settings.json` shares only `claude-code-setup`, or no plugin, with the reason in `KIT.md`
 - the code intelligence plugin is on at local scope here, and on for no teammate
 

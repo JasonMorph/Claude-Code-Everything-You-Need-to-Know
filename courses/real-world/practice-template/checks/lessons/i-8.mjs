@@ -270,7 +270,7 @@ const firstLine = (message) =>
 
 /** @type {Item} */
 const callers = {
-  text: 'every call of `priceOf` outside the tests passes its quantity, and `npm test` passes',
+  text: 'no call of `priceOf` outside the tests multiplies what it returns by a quantity, `priceOf` prices one item when given none, and `npm test` passes',
   check(repo) {
     const menu = repo.read(MENU);
     if (menu === null) return `There's no \`${MENU}\`. Reset this step to bring it back, then ask Claude again.`;
@@ -283,7 +283,8 @@ const callers = {
       if (text === null) continue;
       for (const call of callsOf(text)) {
         if (call.multiplied) return `\`${file}\` line ${call.line} still multiplies what \`priceOf\` returns by a quantity. Pass that quantity to \`priceOf\` as its third argument instead (${CHANGE_STEP}).`;
-        if (call.args < 3) return `\`${file}\` line ${call.line} calls \`priceOf\` without a quantity. Pass the quantity it prices, \`1\` for one item, so every caller says how many it prices (${CHANGE_STEP}).`;
+        // A single item's call may leave the quantity to its default of 1:
+        // the check's own tests below hold priceOf to that.
       }
     }
     const run = runWithOwn(repo);
