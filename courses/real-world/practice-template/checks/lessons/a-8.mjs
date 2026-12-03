@@ -16,7 +16,8 @@ import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { quote } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTests, runNodeTestsIn } from './node-tests.mjs';
+import { copyForCheck, removeCopy } from './project-copy.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 /** @import { TestResult, TestRun } from './node-tests.mjs' */
@@ -74,16 +75,14 @@ function changes(repo) {
 }
 
 // Folders a copy keeps that the project's tests never read.
-const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
 
 /** A copy of the project in a temporary folder, passed to `use`. @template T @param {Repo} repo @param {(dir: string) => T} use @returns {T} */
 function inCopy(repo, use) {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-a8-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-a8-' });
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     return use(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 
@@ -263,7 +262,7 @@ export const reproduced = {
     }
     return inCopy(repo, (dir) => {
       if (fixed.length) writeFileSync(join(dir, PROBE), PROBE_TEXT);
-      const after = runNodeTests(dir, fixed.length ? [...tests, PROBE] : tests);
+      const after = runNodeTestsIn(dir, fixed.length ? [...tests, PROBE] : tests);
       if (!after.started) return `${after.error} Run \`npm test\` yourself and read what it prints.`;
       const own = after.tests.filter((t) => !PROBE_NAME.test(t.name) && !t.name.endsWith(PROBE));
       // The tests the Learner added to the files they changed, so the hint
@@ -285,7 +284,7 @@ export const reproduced = {
       if (failing) return `The test "${quote(failing.name)}" fails with your change${why(failing)}. Read what it expected, and what \`createOrder\` in \`${ORDERS}\` gave.`;
       rmSync(join(dir, PROBE), { force: true });
       putBack(repo, root, dir, code);
-      const before = runNodeTests(dir, tests);
+      const before = runNodeTestsIn(dir, tests);
       if (!before.started) return `${before.error} Run \`npm test\` yourself and read what it prints.`;
       const failedBefore = new Set(before.tests.filter((t) => t.status === 'fail').map(id));
       // A test file that couldn't load before the fix fails as a test named by its path.

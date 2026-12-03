@@ -6,6 +6,7 @@
 // git, installed packages, the app's own `.practice/` and every `.env` file
 // but `.env.example`; and it runs with only the variables a run needs, so
 // code Claude wrote never sees the Learner's shell environment or home.
+import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, relative, sep } from 'node:path';
@@ -63,19 +64,43 @@ export function projectEnv(home, { tz, extra = {} } = {}) {
 }
 
 /**
+ * Makes a home folder beside `dir` for one run, calls `run` with it, and
+ * removes it. @template T @param {string} dir @param {(home: string) => T} run @returns {T}
+ */
+function withHome(dir, run) {
+  const home = `${dir}-home`;
+  mkdirSync(home, { recursive: true });
+  try {
+    return run(home);
+  } finally {
+    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/**
  * Runs `command args` in `dir`, a copy `copyForCheck` made, with
  * `projectEnv`: its home is a folder inside the copy's own temporary parent.
+ * The shell looks `command` up on Windows (command.mjs).
  * @param {string} dir
  * @param {string} command
  * @param {readonly string[]} args
  * @param {{ timeout: number, tz?: string, extra?: Record<string, string> }} options
  */
 export function runProjectCode(dir, command, args, { timeout, tz, extra }) {
-  const home = `${dir}-home`;
-  mkdirSync(home, { recursive: true });
-  try {
-    return runCommand(command, [...args], { cwd: dir, encoding: 'utf8', timeout, env: projectEnv(home, { tz, extra }) });
-  } finally {
-    rmSync(home, { recursive: true, force: true, maxRetries: 3 });
-  }
+  return withHome(dir, (home) => runCommand(command, [...args], { cwd: dir, encoding: 'utf8', timeout, env: projectEnv(home, { tz, extra }) }));
+}
+
+/**
+ * Starts `file args` itself, never through a shell, with `projectEnv` and
+ * `input` on stdin: for a hook script run with bash, or a check's own
+ * runner given code Claude wrote. `dir` is a temporary folder of the
+ * caller's (a copy, or the runner's own), and the run's cwd unless `cwd`
+ * names another.
+ * @param {string} dir
+ * @param {string} file
+ * @param {readonly string[]} args
+ * @param {{ timeout: number, input?: string, cwd?: string, extra?: Record<string, string>, maxBuffer?: number }} options
+ */
+export function projectSpawn(dir, file, args, { timeout, input, cwd = dir, extra, maxBuffer = 8 * 1024 * 1024 }) {
+  return withHome(dir, (home) => spawnSync(file, [...args], { cwd, env: projectEnv(home, { extra }), input, encoding: 'utf8', timeout, maxBuffer, windowsHide: true }));
 }

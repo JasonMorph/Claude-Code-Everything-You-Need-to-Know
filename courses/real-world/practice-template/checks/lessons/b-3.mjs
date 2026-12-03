@@ -10,13 +10,12 @@
 //
 // testsPass and nothingUncommitted are exported for the course's later
 // Checks that import them (i-3, i-5 and a-3).
-import { cpSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
-import { runCommand } from '../command.mjs';
 import { statusEntries, statusPaths } from '../paths.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTestsIn } from './node-tests.mjs';
+import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 /** @import { TestResult, TestRun } from './node-tests.mjs' */
@@ -26,7 +25,17 @@ export const title = 'From request to commit in code';
 // The longest `npm test` may run, in milliseconds.
 export const NPM_TEST_LIMIT = 120_000;
 
-const npmTest = (/** @type {string} */ dir) => runCommand('npm', ['test', '--silent'], { cwd: dir, encoding: 'utf8', timeout: NPM_TEST_LIMIT });
+// `npm test` on a copy of the project (project-copy.mjs): no `.env`, and
+// only the variables a run needs.
+/** @param {Repo} repo */
+function npmTest(repo) {
+  const dir = copyForCheck(repo.dir, { prefix: 'b3-test-' });
+  try {
+    return runProjectCode(dir, 'npm', ['test', '--silent'], { timeout: NPM_TEST_LIMIT });
+  } finally {
+    removeCopy(dir);
+  }
+}
 
 // A shell lookup or script failure is not evidence of a failing Node test.
 // Mutation checks require its TAP/spec failure summary as well as an exit.
@@ -56,7 +65,7 @@ export const testsPass = {
     let hasScript = false;
     try { hasScript = Boolean(pkg && JSON.parse(pkg).scripts?.test); } catch { /* not JSON */ }
     if (!hasScript) return 'This repository has no `npm test` script. Put the `test` script in `package.json` back, so the check can run the tests.';
-    const run = npmTest(repo.dir);
+    const run = npmTest(repo);
     const error = testRunError(run);
     return error ? `\`npm test\` fails. ${error}` : run.status === 0 ? true : '`npm test` fails. Run it, read the first failure, and ask Claude to fix the code, not the test.';
   },
@@ -104,14 +113,6 @@ const isAdes = (text) => {
   return fn !== null && squash(fn) === squash(ADE_IS_EXTERNAL);
 };
 
-// A copy of the working tree in a temporary folder, without git, the
-// dependencies or the checks' saved state, for a mutation run.
-/** @param {Repo} repo */
-function scratchCopy(repo) {
-  const dir = mkdtempSync(join(tmpdir(), 'b3-mutant-'));
-  cpSync(repo.dir, dir, { recursive: true, filter: (src) => !/[\\/](\.git|node_modules|\.practice)$/.test(src) });
-  return dir;
-}
 
 // The files `node --test` runs with no arguments, as `npm test` does here:
 // Node's default patterns, outside node_modules and dot folders.
@@ -142,18 +143,18 @@ const failing = (run) => (run.started ? run.tests.filter((t) => t.status === 'fa
  * @returns {{ error: string } | { before: TestRun & { started: true }, after: TestRun & { started: true } }}
  */
 function mutation(repo, mutate) {
-  const dir = scratchCopy(repo);
+  const dir = copyForCheck(repo.dir, { prefix: 'b3-mutant-' });
   try {
     const files = testFiles(dir);
     if (!files.length) return { error: 'This copy has no tests for `node --test` to run. Put the `test/` folder back.' };
-    const before = runNodeTests(dir, files);
+    const before = runNodeTestsIn(dir, files);
     if (!before.started) return { error: `${before.error} Run \`npm test\` and read what it prints.` };
     mutate(dir);
-    const after = runNodeTests(dir, files);
+    const after = runNodeTestsIn(dir, files);
     if (!after.started) return { error: `${after.error} Run \`npm test\` and read what it prints.` };
     return { before, after };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 

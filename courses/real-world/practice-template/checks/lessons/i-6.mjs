@@ -11,12 +11,12 @@
 // Which agent the session ran, and what it reported, are the host's to
 // record, so the files are all this check reads.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { flag, frontmatter } from '../frontmatter.mjs';
 import { quote } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTests, runNodeTestsIn } from './node-tests.mjs';
+import { copyForCheck, removeCopy } from './project-copy.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 /** @import { TestRun } from './node-tests.mjs' */
@@ -112,7 +112,6 @@ function changes(repo) {
 }
 
 // Folders a copy keeps that the project's tests never read.
-const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
 
 /**
  * Runs `files` on a copy of the project whose files outside test/ are put
@@ -125,9 +124,8 @@ const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
  * @returns {TestRun}
  */
 function runBefore(repo, root, code, files) {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-before-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-before-' });
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     for (const path of code) {
       const was = atStart(repo, root, path);
       if (was === null) rmSync(join(dir, path), { force: true, recursive: true });
@@ -136,9 +134,9 @@ function runBefore(repo, root, code, files) {
         writeFileSync(join(dir, path), was);
       }
     }
-    return runNodeTests(dir, files);
+    return runNodeTestsIn(dir, files);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 

@@ -18,10 +18,10 @@
 // record. `GO-NO-GO.md` is read for a call on each part, its evidence and
 // what would change it, and its call on gift boxes must be what the order
 // page does.
-import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCommand, shellNotFound } from '../command.mjs';
+import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
 import { quote } from './bakery.mjs';
 import { runNodeTests } from './node-tests.mjs';
 import { readPage } from './pages.mjs';
@@ -44,7 +44,6 @@ export const TODAY = '2026-12-04';
 export const DAY = '2026-12-24';
 
 const PROBE_LIMIT = 60_000;
-const NOT_COPIED = new Set(['.git', 'node_modules', OUTBOX]);
 const HAZEL = /\bhazelnuts?\b/i;
 const ALMOND = /\balmonds?\b/i;
 const BOX_ALLERGENS = ['gluten (wheat)', 'milk', 'eggs', 'soya', 'tree nuts (almonds)'];
@@ -131,15 +130,12 @@ const probes = new WeakMap();
 function probeOf(repo) {
   const known = probes.get(repo);
   if (known) return known;
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-a-capstone-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-a-capstone-', leave: [OUTBOX] });
   /** @type {Probe | { error: string }} */
   let answer;
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     writeFileSync(join(dir, 'zz-a-capstone-probe.mjs'), PROBE);
-    const env = { ...process.env };
-    delete env.NODE_TEST_CONTEXT;
-    const run = runCommand('node', ['zz-a-capstone-probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: PROBE_LIMIT, env });
+    const run = runProjectCode(dir, 'node', ['zz-a-capstone-probe.mjs'], { timeout: PROBE_LIMIT });
     if (run.error || run.signal || run.status === null || shellNotFound(run)) answer = { error: 'The check couldn\'t run the project\'s pages with `node`. Run `npm test` in the shell tab and read what it says.' };
     else {
       const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
@@ -151,7 +147,7 @@ function probeOf(repo) {
       }
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
   probes.set(repo, answer);
   return answer;

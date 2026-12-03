@@ -11,12 +11,12 @@
 // the sandbox's write rules, that refuses it. Whether the guard blocked an
 // edit and the gate sent Claude back in the Learner's own session is a
 // self-check.
-import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { hookWords, listMatcher, matchesEditWrite, missingJq } from '../hooks.mjs';
 import { findBash } from '../stub-claude.mjs';
+import { copyForCheck, projectSpawn, removeCopy } from './project-copy.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
@@ -94,18 +94,13 @@ const running = (settings, script) => hookEntries(settings).filter((e) => e.word
 const executable = (repo, path) => process.platform === 'win32' || (statSync(join(repo.dir, path)).mode & 0o100) !== 0;
 
 const slash = (/** @type {string} */ path) => path.replace(/\\/g, '/');
-// The environment a hook runs in: the project's folder, and no parent test
-// run for a `node --test` inside it to report to.
-const hookEnv = (/** @type {string} */ dir) => {
-  /** @type {NodeJS.ProcessEnv} */
-  const env = { ...process.env, CLAUDE_PROJECT_DIR: slash(dir) };
-  delete env.NODE_TEST_CONTEXT;
-  return env;
-};
 
 /**
  * Runs `text` as a hook script in `cwd` with `input` on stdin, as Claude
  * Code would, from a copy of its own, so its mode on disk doesn't matter.
+ * `cwd` is a temporary folder, never the lesson folder, and the hook gets
+ * the project's folder and only the variables a run needs
+ * (project-copy.mjs).
  * @param {string} text
  * @param {string} cwd
  * @param {object} input
@@ -117,25 +112,27 @@ function runHook(text, cwd, input, timeout) {
     const file = join(dir, 'hook.sh');
     writeFileSync(file, text);
     chmodSync(file, 0o755);
-    return spawnSync(findBash() ?? 'bash', [slash(file)], { cwd, env: hookEnv(cwd), input: JSON.stringify(input), encoding: 'utf8', timeout, maxBuffer: 4 * 1024 * 1024 });
+    return projectSpawn(dir, findBash() ?? 'bash', [slash(file)], { cwd, input: JSON.stringify(input), timeout, extra: { CLAUDE_PROJECT_DIR: slash(cwd) } });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
 /**
- * Runs the guard as it is now, as Claude Code would before `tool` on `path`.
- * @param {Repo} repo
+ * Runs the guard `text`, as Claude Code would before `tool` on `path`, in
+ * `copy`, a copy of the project.
+ * @param {string} text
+ * @param {string} copy
  * @param {string} tool
  * @param {string} path
  */
-function runGuard(repo, tool, path) {
+function runGuard(text, copy, tool, path) {
   const input = {
     hook_event_name: 'PreToolUse',
     tool_name: tool,
-    tool_input: { file_path: posix.join(slash(repo.dir), path), ...(tool === 'Write' ? { content: 'x\n' } : { old_string: 'a', new_string: 'b' }) },
+    tool_input: { file_path: posix.join(slash(copy), path), ...(tool === 'Write' ? { content: 'x\n' } : { old_string: 'a', new_string: 'b' }) },
   };
-  return runHook(/** @type {string} */ (repo.read(GUARD)), repo.dir, input, 10_000);
+  return runHook(text, copy, input, 10_000);
 }
 
 // Why the settings don't run the guard before every Edit and Write, failing
@@ -171,11 +168,21 @@ export const guarded = {
         : `There is no \`${GUARD}\`. Ask Claude to write the guard (Worked example step 2).`;
     }
     if (!executable(repo, GUARD)) return `\`${GUARD}\` isn't executable, so Claude Code can't start it. Run \`chmod +x ${GUARD}\` in the shell tab (Worked example step 2).`;
+    const fault = guardFault(repo);
+    return fault ?? whyNotGuarded(repo, s.value) ?? true;
+  },
+};
+
+/** Why the guard lets a protected edit through or stops an open one, or null. @param {Repo} repo */
+function guardFault(repo) {
+  const text = /** @type {string} */ (repo.read(GUARD));
+  const copy = copyForCheck(repo.dir, { prefix: 'bakery-guard-' });
+  try {
     for (const tool of ['Edit', 'Write']) {
       for (const [paths, want] of /** @type {const} */ ([[GUARDED, 2], [OPEN, 0]])) {
         for (const path of paths) {
           if (want === 0 && tool === 'Write') continue;
-          const run = runGuard(repo, tool, path);
+          const run = runGuard(text, copy, tool, path);
           if (run.error || run.status === null) return `protect-files.sh couldn't run: ${run.error?.message ?? `it was stopped by ${run.signal}`}.`;
           if (missingJq(run)) return "protect-files.sh needs `jq`, which isn't installed. Install it and run the check again.";
           if (run.status === want) continue;
@@ -186,9 +193,11 @@ export const guarded = {
         }
       }
     }
-    return whyNotGuarded(repo, s.value) ?? true;
-  },
-};
+    return null;
+  } finally {
+    removeCopy(copy);
+  }
+}
 
 // An `Edit(...)` rule's path as a pattern from the project's folder: `./`
 // and `/` both anchor there, `**` crosses folders, `*` and `?` stay in one.

@@ -34,7 +34,8 @@ const CHECKS = join(COURSE, 'practice-template/checks/lessons');
 
 /**
  * What the rewrites still have to fix: `lesson:rule` pairs. Rules: claude,
- * home, network, env-copy, whole-env, spawn-not-slow, premise, narrated,
+ * home, network, env-copy, whole-env, raw-spawn, spawn-not-slow, premise,
+ * narrated,
  * page-words.
  * @type {Set<string>}
  */
@@ -47,7 +48,6 @@ const ALLOWED = new Set([
   'b-4:premise',
   'b-5:page-words',
   'b-capstone:page-words',
-  'b-3:env-copy',
   'b-3:page-words',
   'i-2:page-words',
   'i-2:premise',
@@ -55,44 +55,32 @@ const ALLOWED = new Set([
   'i-1:premise',
   'i-4:page-words',
   'i-4:premise',
-  'i-6:env-copy',
   'i-6:page-words',
-  'i-6:whole-env',
-  'i-7:env-copy',
   'i-7:page-words',
-  'i-7:whole-env',
-  'i-capstone:env-copy',
   'i-capstone:page-words',
-  'i-capstone:whole-env',
   'i-3:page-words',
   'i-5:page-words',
-  'i-5:whole-env',
-  'i-8:env-copy',
   'i-8:home',
   'i-8:page-words',
   'a-2:page-words',
   'a-2:premise',
-  'a-8:env-copy',
   'a-8:page-words',
   'a-8:premise',
-  'a-8:whole-env',
-  'a-7:home',
   'a-7:page-words',
-  'a-7:whole-env',
   'a-9:narrated',
   'a-9:page-words',
   'a-9:premise',
   'a-6:page-words',
-  'a-capstone:env-copy',
   'a-capstone:network',
   'a-capstone:page-words',
-  'a-capstone:whole-env',
+  'a-capstone:raw-spawn',
   'a-1:page-words',
   'a-3:page-words',
   'a-4:home',
   'a-4:page-words',
   'a-5:network',
   'a-5:page-words',
+  'a-5:raw-spawn',
 ]);
 
 /** @type {Map<string, string[]>} lesson:rule to what was found */
@@ -105,12 +93,15 @@ const flag = (lesson, rule, what) => {
 
 // --- The Checks, read as text ---
 
+const SPAWN = String.raw`(?<![\w.])(?:runCommand|spawn(?:Sync)?|exec(?:File)?(?:Sync)?)\(\s*`;
 const STATIC = [
-  { rule: 'claude', re: /(?:runCommand|spawn(?:Sync)?|exec(?:File)?(?:Sync)?)\(\s*['"]claude['"]|@anthropic-ai\/claude-code/ },
-  { rule: 'home', re: /\bhomedir\(|process\.env\.HOME\b|CLAUDE_CONFIG_DIR|\.claude\/projects|installed_plugins/ },
-  { rule: 'network', re: /(?:runCommand|spawn(?:Sync)?|exec(?:File)?(?:Sync)?)\(\s*['"](?:gh|curl|wget|npx|bunx)['"]|\bfetch\(|['"]node:(?:https?|net)['"]|['"]npm['"],\s*\[\s*['"](?:install|ci|view)['"]/ },
-  { rule: 'env-copy', re: /\bcpSync\(/ },
-  { rule: 'whole-env', re: /\.\.\.process\.env\b/ },
+  { rule: 'claude', re: new RegExp(`${SPAWN}['"]claude['"]|@anthropic-ai/claude-code`) },
+  { rule: 'home', re: /\bhomedir\(|process\.env\.HOME\b|process\.env\.CLAUDE_CONFIG_DIR|\.claude\/projects|installed_plugins/ },
+  { rule: 'network', re: new RegExp(`${SPAWN}['"](?:gh|curl|wget|npx|bunx)['"]|\\bfetch\\(|['"]node:(?:https?|net)['"]|['"]npm['"],\\s*\\[\\s*['"](?:install|ci|view)['"]`) },
+  { rule: 'env-copy', re: /\bcpSync\(\s*repo\.dir\b/ },
+  { rule: 'whole-env', re: /\.\.\.process\.env\b/, unless: /['"]git['"]/ },
+  // Project code runs through project-copy.mjs (runProjectCode, projectSpawn, runNodeTests).
+  { rule: 'raw-spawn', re: new RegExp(`${SPAWN}(?!['"]git['"])`), unless: /^\s*(?:export )?(?:async )?function\b/ },
 ];
 
 /** The lesson a Check module belongs to, or null for a shared module. @param {string} file */
@@ -121,11 +112,15 @@ const lessonOf = (file) => {
 
 for (const file of readdirSync(CHECKS).filter((f) => f.endsWith('.mjs') && f !== 'project-copy.mjs')) {
   const lesson = lessonOf(file) ?? `shared/${file}`;
-  readFileSync(join(CHECKS, file), 'utf8')
-    .split('\n')
-    .forEach((line, i) => {
+  const lines = readFileSync(join(CHECKS, file), 'utf8').split('\n');
+  lines.forEach((line, i) => {
       if (/^\s*(?:\/\/|\*|\/\*)/.test(line)) return;
-      for (const { rule, re } of STATIC) if (re.test(line)) flag(lesson, rule, `${file}:${i + 1}`);
+      for (const { rule, re, unless } of STATIC) {
+        if (!re.test(line) || unless?.test(line)) continue;
+        // A run the module sandboxes itself (a stub `claude`, a home and config of its own) says so on the line before.
+        if (rule === 'raw-spawn' && /live-rules: sandboxed/.test(lines[i - 1] ?? '')) continue;
+        flag(lesson, rule, `${file}:${i + 1}`);
+      }
     });
 }
 

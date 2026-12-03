@@ -233,6 +233,7 @@ function standIn(repo) {
     writeFileSync(join(base, 'reply.json'), `${JSON.stringify(reply)}\n`);
     writeFileSync(join(base, 'stderr'), '');
     writeFileSync(join(base, 'exit'), '0\n');
+    // live-rules: sandboxed (a stub `claude`, and a home and config of its own)
     const run = spawnSync('bash', [RUNNER, PROMPT], {
       cwd: root,
       env: scrubbed({ HOME: join(base, 'home'), CLAUDE_CONFIG_DIR: join(base, 'config') }, join(base, 'bin'), 'linux'),

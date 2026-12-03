@@ -10,10 +10,10 @@
 // kit that keeps the export instead of connecting, and says so in the skill,
 // passes the first two. Which tools the session called is the host's to
 // record, so the calls themselves are a self-check on the card.
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runCommand, shellNotFound } from '../command.mjs';
+import { shellNotFound } from '../command.mjs';
+import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
 import { frontmatter } from '../frontmatter.mjs';
 import { quote, untouched } from './bakery.mjs';
 import { readPage } from './pages.mjs';
@@ -190,7 +190,6 @@ const UNKNOWN = /\bstock unknown\b[\s,;:.–—-]*check the shelf\b/i;
 const fridayCount = (line) => /pumpkin loaf/i.test(line) && /(?<![\d:.])9(?![\d:.])/.test(line);
 const PROBE_LIMIT = 60_000;
 // Folders a copy keeps that the back office never reads.
-const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
 
 /**
  * The script that runs back-office/app.js with no browser: a document that
@@ -295,14 +294,11 @@ console.log(JSON.stringify({ error, written: Object.fromEntries(written) }));
  * @returns {{ lines: string[] } | { error: string }}
  */
 function backOffice(repo, when) {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-back-office-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-back-office-' });
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     writeFileSync(join(dir, 'data', 'stock.json'), `${JSON.stringify(FRIDAY_EXPORT, null, 2)}\n`);
     writeFileSync(join(dir, 'back-office-probe.mjs'), probeScript(when));
-    const env = { ...process.env };
-    delete env.NODE_TEST_CONTEXT;
-    const run = runCommand('node', ['back-office-probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: PROBE_LIMIT, env });
+    const run = runProjectCode(dir, 'node', ['back-office-probe.mjs'], { timeout: PROBE_LIMIT });
     if (run.error || run.signal || run.status === null || shellNotFound(run)) return { error: "The check couldn't run the back office's script with `node`. Open the back office in the Preview yourself and read its stock list." };
     const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
     /** @type {{ error: string | null, written: Record<string, string> }} */
@@ -317,7 +313,7 @@ function backOffice(repo, when) {
     const shown = '#stock' in out.written ? [out.written['#stock'] ?? ''] : Object.values(out.written);
     return { lines: shown.flatMap((html) => readPage(html).blocks.map((b) => b.text)) };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 

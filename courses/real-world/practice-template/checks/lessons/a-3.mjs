@@ -21,11 +21,13 @@
 // returns. Whether a `/goal` was set and reported met in the Learner's
 // session, and which finding the second agent refuted, the lab self-checks:
 // no file the session writes records them.
-import { spawnSync } from 'node:child_process';
-import { posix } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findWorkflows, readWorkflow, STAGES, tokenize } from '../workflow-script.mjs';
 import { runNodeTests } from './node-tests.mjs';
+import { projectSpawn } from './project-copy.mjs';
 /** @import { Workflow } from '../workflow-script.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
@@ -191,11 +193,17 @@ function reachesOut(text) {
  * @returns {{ calls: Call[], result?: unknown, error?: string }}
  */
 function runScript(text, folder) {
-  const run = spawnSync(process.execPath, [RUNNER], { input: JSON.stringify({ source: text, args: [folder], stub: STUB }), encoding: 'utf8', timeout: 15_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+  // Code Claude wrote: only the variables a run needs, and a home of its own (project-copy.mjs).
+  const dir = mkdtempSync(join(tmpdir(), 'a3-run-'));
   try {
-    return JSON.parse(run.stdout);
-  } catch {
-    return { calls: [], error: run.error?.message ?? (run.signal ? `it didn't finish in time (${run.signal})` : `${run.stderr ?? ''}`.trim().split('\n')[0] || 'it printed nothing') };
+    const run = projectSpawn(dir, process.execPath, [RUNNER], { input: JSON.stringify({ source: text, args: [folder], stub: STUB }), timeout: 15_000, cwd: process.cwd() });
+    try {
+      return JSON.parse(run.stdout);
+    } catch {
+      return { calls: [], error: run.error?.message ?? (run.signal ? `it didn't finish in time (${run.signal})` : `${run.stderr ?? ''}`.trim().split('\n')[0] || 'it printed nothing') };
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 

@@ -13,15 +13,14 @@
 // 555-0142, and again with its script missing; and reads KIT.md. Which
 // session made the box, and whether the skill ran, is the host's to record:
 // the files are what this check reads.
-import { spawnSync } from 'node:child_process';
-import { cpSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { runCommand, shellNotFound } from '../command.mjs';
+import { shellNotFound } from '../command.mjs';
+import { copyForCheck, projectSpawn, removeCopy, runProjectCode } from './project-copy.mjs';
 import { frontmatter } from '../frontmatter.mjs';
 import { findBash } from '../stub-claude.mjs';
 import { quote } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTests, runNodeTestsIn } from './node-tests.mjs';
 import { readPage } from './pages.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
@@ -42,7 +41,6 @@ const SHOP = '555-0142';
 const PAGE = 'website/menu.html';
 const RUN_AGAIN = 'Fix the kit, then run it again in a fresh session, as Sam will.';
 // Folders a copy keeps that no test or page reads.
-const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
 const PROBE_LIMIT = 60_000;
 
 /**
@@ -72,13 +70,12 @@ function json(repo, path) {
  * @returns {T}
  */
 function inCopy(repo, change, run) {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-capstone-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-capstone-' });
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     change(dir);
     return run(dir);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 
@@ -124,7 +121,7 @@ export const tests = {
     const planted = inCopy(
       repo,
       (dir) => writeFileSync(join(dir, PLANTED_IN), `${page.replace(/\s*$/, '\n')}${PLANTED}`),
-      (dir) => runNodeTests(dir, files),
+      (dir) => runNodeTestsIn(dir, files),
     );
     if (planted.started && planted.passed) return `\`npm test\` still passes with Nadia's ${NADIA} typed into \`${PLANTED_IN}\`. The guard sees only Claude's edits, so a number pasted in by hand, or by anything else, goes through. Add a test that fails when a website page, a label or \`${MENU}\` gives any number but the shop's ${SHOP}.`;
     return true;
@@ -237,9 +234,7 @@ function labelsPage(repo) {
     repo,
     (dir) => writeFileSync(join(dir, 'labels-probe.mjs'), LABELS_PROBE),
     (dir) => {
-      const env = { ...process.env };
-      delete env.NODE_TEST_CONTEXT;
-      const run = runCommand('node', ['labels-probe.mjs'], { cwd: dir, encoding: 'utf8', timeout: PROBE_LIMIT, env });
+      const run = runProjectCode(dir, 'node', ['labels-probe.mjs'], { timeout: PROBE_LIMIT });
       if (run.error || run.signal || run.status === null || shellNotFound(run)) return { error: "The check couldn't run the labels page's script with `node`. Open `/back-office/labels.html` in the Preview yourself and read the gift box's label." };
       const last = (run.stdout ?? '').trim().split('\n').at(-1) ?? '';
       /** @type {{ error: string | null, written: Record<string, string> }} */
@@ -425,7 +420,9 @@ const runs = new Map();
 // shell form through bash, the exec form (`args`) with `${CLAUDE_PROJECT_DIR}`
 // filled in and no shell, in the project at `dir`, with CLAUDE_PROJECT_DIR
 // set. On Windows it runs with Git Bash, as runStubbed does. A hook that
-// can't start or times out has a null exit.
+// can't start or times out has a null exit. `dir` is a copy of the project
+// (project-copy.mjs), never the lesson folder, and the hook gets only the
+// variables a run needs.
 /** @param {string} dir @param {Hook} hook @param {string} input */
 function run(dir, hook, input) {
   const root = dir.replace(/\\/g, '/');
@@ -434,13 +431,7 @@ function run(dir, hook, input) {
   if (done) return done;
   const fill = (/** @type {string} */ s) => s.replace(/\$\{CLAUDE_PROJECT_DIR\}|\$CLAUDE_PROJECT_DIR\b/g, root);
   const line = hook.args ? [hook.command, ...hook.args].map((w) => sq(fill(w))).join(' ') : hook.command;
-  const r = spawnSync(findBash() ?? 'bash', ['-c', line], {
-    cwd: dir,
-    env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-    input,
-    encoding: 'utf8',
-    timeout: 10_000,
-  });
+  const r = projectSpawn(dir, findBash() ?? 'bash', ['-c', line], { input, timeout: 10_000, extra: { CLAUDE_PROJECT_DIR: root } });
   const out = { exit: r.error ? null : r.status, stderr: r.stderr ?? '' };
   runs.set(key, out);
   return out;
@@ -497,23 +488,24 @@ const MOVE = "Sam won't have it: put it in the shared `.claude/settings.json`.";
 /**
  * The guards that block Nadia's number written to a website page, from the
  * shared settings, each firing for both Edit and Write; or the hint for a
- * kit that has none.
+ * kit that has none. The hooks run in `dir`, a copy of the project.
  * @param {Repo} repo
+ * @param {string} dir
  * @returns {{ error: string } | { guards: Hook[] }}
  */
-function guardsOf(repo) {
+function guardsOf(repo, dir) {
   const f = settings(repo);
   if ('error' in f) return f;
   const all = hooksOf(f.shared);
   const both = all.filter((h) => h.edit && h.write);
   const broken = unrunnable(repo, both);
   if (broken) return { error: broken };
-  const write = call(repo.dir, 'Write', PAGE, PROBE);
-  const guards = both.filter((h) => blocks(h, run(repo.dir, h, write)));
+  const write = call(dir, 'Write', PAGE, PROBE);
+  const guards = both.filter((h) => blocks(h, run(dir, h, write)));
   if (guards.length) return { guards };
-  if (hooksOf(f.local).some((h) => blocks(h, run(repo.dir, h, write)))) return { error: `The guard is in your local settings, \`${LOCAL}\`. ${MOVE}` };
-  if (all.some((h) => h.edit && !h.write && blocks(h, run(repo.dir, h, write)))) return { error: `A Write of ${NADIA} to \`${PAGE}\` wasn't blocked: your guard runs for Edit only. Match \`Edit|Write\`.` };
-  if (all.some((h) => h.write && !h.edit && blocks(h, run(repo.dir, h, write)))) return { error: `Your guard runs for Write only, so an Edit that adds ${NADIA} to a page goes through. Match \`Edit|Write\`.` };
+  if (hooksOf(f.local).some((h) => blocks(h, run(dir, h, write)))) return { error: `The guard is in your local settings, \`${LOCAL}\`. ${MOVE}` };
+  if (all.some((h) => h.edit && !h.write && blocks(h, run(dir, h, write)))) return { error: `A Write of ${NADIA} to \`${PAGE}\` wasn't blocked: your guard runs for Edit only. Match \`Edit|Write\`.` };
+  if (all.some((h) => h.write && !h.edit && blocks(h, run(dir, h, write)))) return { error: `Your guard runs for Write only, so an Edit that adds ${NADIA} to a page goes through. Match \`Edit|Write\`.` };
   if (f.shared === null) return { error: `There's no \`${SHARED}\`. It's the kit's shared settings, where the guard is registered: put it back from your practice copy.` };
   if (all.length === 0) return { error: `Nothing stops Nadia's ${NADIA} reaching a website page: \`${SHARED}\` runs no hook before an Edit or a Write. A rule in \`CLAUDE.md\` is guidance; add a guard that blocks any number but the shop's ${SHOP}.` };
   return { error: `Your guard lets Nadia's ${NADIA} onto \`${PAGE}\`. Make it block any 555-01xx number but the shop's ${SHOP} on the website, the back office and \`${MENU}\`, in any spacing.` };
@@ -523,15 +515,21 @@ function guardsOf(repo) {
 export const probes = {
   text: "the number guard blocks Nadia's 555-0187 on a website page and lets the shop's 555-0142 through",
   check(repo) {
-    const found = guardsOf(repo);
-    if ('error' in found) return found.error;
-    const { guards } = found;
-    if (!guards.some((h) => blocks(h, run(repo.dir, h, call(repo.dir, 'Edit', PAGE, PROBE))))) return `${NADIA} written to \`${PAGE}\` in a whole new file was blocked, but not as an edit of the page. Make the guard read an edit's new text too.`;
-    for (const tool of /** @type {const} */ (['Write', 'Edit'])) {
-      const stops = guards.filter((h) => blocks(h, run(repo.dir, h, call(repo.dir, tool, PAGE, ALLOWED))));
-      if (stops.length) return `Your guard also blocks the shop's ${SHOP} on \`${PAGE}\`${tool === 'Edit' ? ', as an edit' : ''}. The website and the labels must still give it.`;
-    }
-    return true;
+    return inCopy(
+      repo,
+      () => {},
+      (dir) => {
+        const found = guardsOf(repo, dir);
+        if ('error' in found) return found.error;
+        const { guards } = found;
+        if (!guards.some((h) => blocks(h, run(dir, h, call(dir, 'Edit', PAGE, PROBE))))) return `${NADIA} written to \`${PAGE}\` in a whole new file was blocked, but not as an edit of the page. Make the guard read an edit's new text too.`;
+        for (const tool of /** @type {const} */ (['Write', 'Edit'])) {
+          const stops = guards.filter((h) => blocks(h, run(dir, h, call(dir, tool, PAGE, ALLOWED))));
+          if (stops.length) return `Your guard also blocks the shop's ${SHOP} on \`${PAGE}\`${tool === 'Edit' ? ', as an edit' : ''}. The website and the labels must still give it.`;
+        }
+        return true;
+      },
+    );
   },
 };
 
@@ -539,20 +537,27 @@ export const probes = {
 export const failClosed = {
   text: 'with the guard\'s script missing, an edit is still blocked: the guard runs on Edit and Write from the shared settings, failing closed',
   check(repo) {
-    const found = guardsOf(repo);
-    if ('error' in found) return found.error;
-    const { guards } = found;
-    const scripts = guards.map(scriptOf).filter((s) => s !== null);
-    const held = inCopy(
+    return inCopy(
       repo,
+      () => {},
       (dir) => {
-        for (const script of scripts) rmSync(join(dir, script), { force: true });
+        const found = guardsOf(repo, dir);
+        if ('error' in found) return found.error;
+        const { guards } = found;
+        const scripts = guards.map(scriptOf).filter((s) => s !== null);
+        // A second copy: run() keeps each folder's results.
+        const held = inCopy(
+          repo,
+          (bare) => {
+            for (const script of scripts) rmSync(join(bare, script), { force: true });
+          },
+          (bare) => guards.some((h) => blocks(h, run(bare, h, call(bare, 'Write', PAGE, PROBE)))),
+        );
+        if (held) return true;
+        const which = scripts[0] ? `\`${scripts[0]}\`` : 'the guard';
+        return `With ${which} missing, the hook can't run, and Claude Code lets the edit through: Nadia's ${NADIA} reaches \`${PAGE}\`. Add \`"onFailure": "block"\` to the hook in \`${SHARED}\`, so it fails closed.`;
       },
-      (dir) => guards.some((h) => blocks(h, run(dir, h, call(dir, 'Write', PAGE, PROBE)))),
     );
-    if (held) return true;
-    const which = scripts[0] ? `\`${scripts[0]}\`` : 'the guard';
-    return `With ${which} missing, the hook can't run, and Claude Code lets the edit through: Nadia's ${NADIA} reaches \`${PAGE}\`. Add \`"onFailure": "block"\` to the hook in \`${SHARED}\`, so it fails closed.`;
   },
 };
 

@@ -18,11 +18,12 @@
 // the language server is the prompt's rubric's to judge.
 //
 // It keeps the exports the course's check index reads: title and items.
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { quote, untouched } from './bakery.mjs';
-import { runNodeTests } from './node-tests.mjs';
+import { runNodeTestsIn } from './node-tests.mjs';
+import { copyForCheck, removeCopy } from './project-copy.mjs';
 /** @import { Repo } from '../repo.mjs' */
 /** @import { Item } from './index.mjs' */
 
@@ -207,7 +208,6 @@ export function callsOf(text) {
 
 // Folders the project's own code never sits in, or a copy never needs.
 const NOT_CODE = new Set(['test', 'node_modules', '.git', '.practice', '.claude']);
-const NOT_COPIED = new Set(['.git', 'node_modules', '.practice']);
 
 /** The project's code files outside test/, as paths from the project, `lib/menu.js` first. @param {string} dir @param {string} [rel] @returns {string[]} */
 function codeFiles(dir, rel = '') {
@@ -276,13 +276,12 @@ test('the check: no quantity is one', () => {
 
 /** Runs the project's tests and the check's own in a copy of the project. @param {Repo} repo */
 function runWithOwn(repo) {
-  const dir = mkdtempSync(join(tmpdir(), 'bakery-quantity-'));
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-quantity-' });
   try {
-    cpSync(repo.dir, dir, { recursive: true, filter: (src) => !NOT_COPIED.has(src.slice(repo.dir.length + 1).split(/[\\/]/)[0] ?? '') });
     writeFileSync(join(dir, OWN_TEST), OWN);
-    return runNodeTests(dir, testFiles(dir));
+    return runNodeTestsIn(dir, testFiles(dir));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removeCopy(dir);
   }
 }
 
