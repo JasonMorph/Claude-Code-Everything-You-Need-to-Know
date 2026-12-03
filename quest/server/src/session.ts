@@ -6,7 +6,8 @@
 // two minutes and is claimed once: a second claim of the same code means
 // someone else had it, so every secret ends and the Learner gets a fresh
 // link from the terminal. Secrets live in memory only, so a restart ends
-// them too.
+// them too. What else a secret's holder was given (the Preview's token,
+// preview.ts) is made again when every secret ends.
 import { randomBytes, timingSafeEqual } from "node:crypto";
 
 /** How long a launch code may wait to be claimed. */
@@ -21,11 +22,14 @@ export interface Session {
   claim(code: unknown): { secret: string } | { refused: ClaimRefusal };
   /** Whether `secret` is one this session gave and has not ended. */
   verify(secret: string | undefined | null): boolean;
+  /** Calls `listener` each time a second claim ends every secret. */
+  onEnd(listener: () => void): void;
 }
 
 const token = (bytes: number) => randomBytes(bytes).toString("base64url");
 
-const same = (a: string, b: string) => {
+/** Whether two strings are equal, compared in constant time for one length. */
+export const same = (a: string, b: string) => {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
@@ -36,6 +40,7 @@ export function createSession({
 }: { now?: () => number } = {}): Session {
   const codes = new Map<string, { until: number; claimed: boolean }>();
   const secrets = new Set<string>();
+  const ended: (() => void)[] = [];
   return {
     issue() {
       // An old unclaimed code goes when a new one is asked for.
@@ -54,6 +59,7 @@ export function createSession({
       const [, c] = known;
       if (c.claimed) {
         secrets.clear();
+        for (const listener of ended) listener();
         return { refused: "claimed" };
       }
       c.claimed = true;
@@ -68,6 +74,9 @@ export function createSession({
       // Every one compared, so the time taken says nothing of which matched.
       for (const s of secrets) if (same(s, secret)) ok = true;
       return ok;
+    },
+    onEnd(listener) {
+      ended.push(listener);
     },
   };
 }

@@ -38,6 +38,21 @@ describe("the session", () => {
     expect(session.verify(again.secret)).toBe(true);
   });
 
+  test("onEnd hears each second claim, and nothing else", () => {
+    const session = createSession();
+    let ended = 0;
+    session.onEnd(() => (ended += 1));
+    const code = session.issue();
+    session.claim(code);
+    session.claim("not-a-code");
+    session.claim(session.issue());
+    expect(ended).toBe(0);
+    session.claim(code);
+    expect(ended).toBe(1);
+    session.claim(code);
+    expect(ended).toBe(2);
+  });
+
   test("a code waits two minutes, and is spent by a late claim", () => {
     let now = 0;
     const session = createSession({ now: () => now });
@@ -75,6 +90,7 @@ describe("the API with a session", () => {
     for (const [method, path] of [
       ["GET", "/api/session"],
       ["GET", "/api/events"],
+      ["GET", "/api/preview"],
       ["POST", "/api/actions"],
       ["GET", "/api/nothing"],
     ] as const) {

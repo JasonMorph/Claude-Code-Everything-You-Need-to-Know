@@ -88,6 +88,18 @@ export interface Unauthorized {
   error: "unauthorized";
 }
 
+/**
+ * `GET /api/preview`: where the Preview tab's frame loads the laid
+ * lesson's `project/` folder. `base` is `/preview/<token>/`, a capability
+ * path (a frame cannot send the secret), made again when the session ends
+ * every secret. `page` is the project path of the last page the frame
+ * opened under this base, such as `/website/menu.html`, or null.
+ */
+export interface PreviewResponse {
+  base: string;
+  page: string | null;
+}
+
 /** `GET /api/health`: the server is up, with this process's instance. */
 export interface HealthResponse {
   ok: true;

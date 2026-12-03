@@ -1,8 +1,8 @@
 // `npm run dev -- <practice-copy>`: Claude Code Quest in development. The
 // server runs from source for the Practice copy, on 4747 or the next free
 // port, with the repo's compiled course and no static files; the client's
-// Vite dev server serves the app on 4318 and passes /api to it. The Pip
-// Playground is at /#/playground.
+// Vite dev server serves the app on 4318 and passes /api and the Preview's
+// /preview/ to it. The Pip Playground is at /#/playground.
 import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
@@ -61,6 +61,10 @@ if (started) {
       // the Origin, and Vite's string form would rewrite it to the target.
       proxy: {
         "/api": {
+          target: `http://127.0.0.1:${String(started.port)}`,
+          changeOrigin: false,
+        },
+        "/preview/": {
           target: `http://127.0.0.1:${String(started.port)}`,
           changeOrigin: false,
         },

@@ -78,6 +78,13 @@
   --color-code-bg: #070b17;
   --color-code-text: #ffe8dc;
   --color-code-muted: #8c95b3;
+  /* A wait note inside the navy terminal pane, such as the Preview tab's:
+     the dark theme's own wait; the light theme's is made for light surfaces,
+     so it is lifted toward code-text there until it reads. */
+  --color-wait-on-code: var(--color-wait);
+  /* The Preview tab's frame: a page that sets no background of its own is
+     drawn on white, as a browser draws it, in both themes. */
+  --color-preview-paper: #ffffff;
   /* The built-in terminal's 16 colours: it stays navy in both themes, as
      code blocks do, so these never change with the theme. Black, white and
      bright black are the code block's own background, text and muted. */
@@ -418,6 +425,11 @@
     --color-wait: #8a5700;
     --color-broken: #b02e48;
     --color-code-bg: #141b33;
+    --color-wait-on-code: color-mix(
+      in srgb,
+      var(--color-wait) 70%,
+      var(--color-code-text)
+    );
     --color-focus: #b13f1d;
     --color-accent-mark: #d95a3a;
     --color-mark: #9a866c;

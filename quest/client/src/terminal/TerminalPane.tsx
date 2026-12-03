@@ -2,15 +2,18 @@
 // in the Lesson's folder, drawn by xterm.js in the practicePane slot. The
 // Learner types `claude` here themselves; the page draws no imitation of it
 // and keeps nothing that passes. Terminal 2 opens on demand. A terminal
-// outlives the page: a reload finds it running, with what it showed.
+// outlives the page: a reload finds it running, with what it showed. The
+// Preview tab (L9, PreviewPanel.tsx) sits after the terminals, and the
+// terminals stay open under it.
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { useEffect, useRef, useState, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import { Command } from "../components/Command";
 import { useSnapshot } from "../live/LiveProvider";
 import { SECRET_KEY } from "../live/session";
-import type { BeatOnScreen } from "../mount/types";
+import type { BeatOnScreen, WhereKind } from "../mount/types";
 import {
   insertable,
   linkTerminal,
@@ -18,12 +21,26 @@ import {
   type TerminalLink,
 } from "./link";
 import { setActive } from "./active";
+import { PreviewPanel } from "./PreviewPanel";
+import { rove } from "./tabs";
 
 type Id = 1 | 2;
+/** A tab in the pane: a terminal, or the Preview. */
+type Tab = Id | "preview";
+
+const tabId = (tab: Tab) => `terminal-tab-${String(tab)}`;
+
+/** The Where kinds that work in a terminal, not the editor, a browser or the Preview. */
+const TERMINAL_KINDS: ReadonlySet<WhereKind> = new Set([
+  "terminal",
+  "claude",
+  "claude-2",
+  "shell",
+]);
 
 /**
- * F6 moves between the step and the terminal: a terminal keeps Tab for the
- * shell, so it is the way out from the keyboard.
+ * F6 moves between the step and the pane's shown tab: a terminal keeps Tab
+ * for the shell, so it is the way out from the keyboard.
  */
 const isF6 = (event: KeyboardEvent) =>
   event.key === "F6" && !event.altKey && !event.ctrlKey && !event.metaKey;
@@ -41,10 +58,11 @@ function focusStep() {
     ?.focus();
 }
 
-function focusTerminal() {
+/** Focuses the shown tab: its terminal's input, or the Preview's address. */
+function focusShown() {
   document
     .querySelector<HTMLElement>(
-      "[data-terminal-pane] [role=tabpanel]:not([hidden]) textarea",
+      "[data-terminal-pane] [role=tabpanel]:not([hidden]) textarea, [data-terminal-pane] [role=tabpanel]:not([hidden]) [data-preview-address]",
     )
     ?.focus();
 }
@@ -96,11 +114,14 @@ function Screen({
   shown,
   lesson,
   onInput,
+  onShow,
 }: {
   id: Id;
   shown: boolean;
   lesson: string;
   onInput: () => void;
+  /** Shows this terminal's tab, so what Insert pastes is seen. */
+  onShow: (id: Id) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
@@ -110,9 +131,11 @@ function Screen({
   // Set while a fresh shell is asked for: the old one's exit starts it.
   const renewing = useRef(false);
   const input = useRef(onInput);
+  const show = useRef(onShow);
   useEffect(() => {
     input.current = onInput;
-  }, [onInput]);
+    show.current = onShow;
+  }, [onInput, onShow]);
 
   useEffect(() => {
     const host = box.current;
@@ -181,6 +204,11 @@ function Screen({
     });
     watch.observe(host);
     const paste = (text: string) => {
+      // Shown first, so the paste lands in a terminal the Learner sees
+      // (the Preview or the other terminal may be in front of it).
+      flushSync(() => {
+        show.current(id);
+      });
       term.paste(insertable(text));
       term.focus();
     };
@@ -333,28 +361,52 @@ export default function TerminalPane({
   onInput: () => void;
 }): ReactElement {
   const [open, setOpen] = useState<readonly Id[]>([1]);
-  const [shown, setShown] = useState<Id>(1);
+  const [shown, setShown] = useState<Tab>(1);
+  const tabs: readonly Tab[] = [...open, "preview"];
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!isF6(event) || event.defaultPrevented) return;
       event.preventDefault();
-      focusTerminal();
+      // From the Preview's own controls F6 goes back to the step, as it does
+      // from a terminal (whose input handles it before it gets here).
+      const from = document.activeElement;
+      if (from?.closest("[data-preview-panel]")) focusStep();
+      else focusShown();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
     };
   }, []);
-  // A step that works in Terminal 2 opens it, once, as the step comes.
-  const wanted: Id | null = beat.terminal === 2 ? 2 : null;
-  const [asked, setAsked] = useState<Id | null>(null);
-  if (wanted !== asked) {
-    setAsked(wanted);
-    if (wanted !== null) {
-      setOpen((o) => (o.includes(wanted) ? o : [...o, wanted]));
-      setShown(wanted);
-    }
+  // Once as each step comes: a step that looks at the Preview shows it, a
+  // step that works in Terminal 2 opens and shows it, and a step that works
+  // in a terminal while the Preview is in front shows that terminal. Later
+  // beats of the step that ask for the same tab leave it where the Learner
+  // put it.
+  const want: Tab | null =
+    beat.where === "preview"
+      ? "preview"
+      : beat.terminal === 2
+        ? 2
+        : beat.where !== null && TERMINAL_KINDS.has(beat.where)
+          ? 1
+          : null;
+  // A new step, or a beat that asks for another tab, counts as it comes.
+  const stepKey = `${beat.lesson}:${beat.step}:${String(want)}`;
+  const [asked, setAsked] = useState<string | null>(null);
+  if (asked !== stepKey) {
+    setAsked(stepKey);
+    if (want === 2) setOpen((o) => (o.includes(2) ? o : [...o, 2]));
+    if (want === "preview" || want === 2) setShown(want);
+    else if (want === 1 && shown === "preview") setShown(1);
   }
+
+  /** Shows `tab` and moves focus to it, for the tablist's keys. */
+  const move = (tab: Tab | undefined) => {
+    if (tab === undefined) return;
+    setShown(tab);
+    document.getElementById(tabId(tab))?.focus();
+  };
 
   return (
     <section
@@ -365,33 +417,28 @@ export default function TerminalPane({
       <div className="flex min-h-10.5 shrink-0 items-center gap-0.5 border-b border-code-line py-1 pr-2.5 pl-1.5">
         <div
           role="tablist"
-          aria-label="Terminals"
+          aria-label="Terminal tabs"
           className="flex min-w-0 gap-0.5"
         >
-          {open.map((id) => {
-            const on = id === shown;
+          {tabs.map((tab, at) => {
+            const on = tab === shown;
             return (
               <button
-                key={id}
-                id={`terminal-tab-${String(id)}`}
+                key={tab}
+                id={tabId(tab)}
                 type="button"
                 role="tab"
                 aria-selected={on}
-                aria-controls={`terminal-panel-${String(id)}`}
+                aria-controls={`terminal-panel-${String(tab)}`}
                 tabIndex={on ? 0 : -1}
                 onClick={() => {
-                  setShown(id);
+                  setShown(tab);
                 }}
                 onKeyDown={(event) => {
-                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight")
-                    return;
-                  const other = open.find((o) => o !== id);
-                  if (other === undefined) return;
+                  const to = rove(event.key, at, tabs.length);
+                  if (to === null) return;
                   event.preventDefault();
-                  setShown(other);
-                  document
-                    .getElementById(`terminal-tab-${String(other)}`)
-                    ?.focus();
+                  move(tabs[to]);
                 }}
                 className={
                   "relative flex min-h-8 shrink-0 items-center rounded-sm px-3 font-mono text-xs transition-colors duration-(--duration-fast) " +
@@ -400,7 +447,7 @@ export default function TerminalPane({
                     : "text-code-muted hover:bg-code-control hover:text-code-text")
                 }
               >
-                {`Terminal ${String(id)}`}
+                {tab === "preview" ? "Preview" : `Terminal ${String(tab)}`}
               </button>
             );
           })}
@@ -427,8 +474,10 @@ export default function TerminalPane({
           shown={id === shown}
           lesson={beat.lesson}
           onInput={onInput}
+          onShow={setShown}
         />
       ))}
+      <PreviewPanel shown={shown === "preview"} lesson={beat.lesson} />
     </section>
   );
 }

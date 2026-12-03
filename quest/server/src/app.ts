@@ -1,5 +1,6 @@
 // The server's routes, in a fixed order: the headers on every response, the
-// trust checks (ticket 217), the API, then the static files by name.
+// trust checks (ticket 217), the API, the Preview's files (L9), then the
+// static files by name.
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -14,6 +15,7 @@ import { createStreams, eventsRoute, type Streams } from "./events.ts";
 import { checkFolder as checkPath, homeOf } from "./folders.ts";
 import { API_CACHE, SECURITY_HEADERS } from "./headers.ts";
 import type { Env } from "./launch.ts";
+import { previewAnswered, previewRoute } from "./preview.ts";
 import { createQueue, type Queue } from "./queue.ts";
 import type { Session } from "./session.ts";
 import { trust } from "./trust.ts";
@@ -68,9 +70,13 @@ export function createApp({
 }: AppOptions): Hono {
   const app = new Hono();
 
-  // Outermost, so the not-found and error responses carry them too.
+  // Outermost, so the not-found and error responses carry them too. A
+  // response the Preview made carries its own instead (preview.ts); every
+  // other answer under /preview/, a trust refusal or a POST's 404, carries
+  // these.
   app.use(async (c, next) => {
     await next();
+    if (previewAnswered(c.req.raw)) return;
     for (const [name, value] of Object.entries(SECURITY_HEADERS))
       c.res.headers.set(name, value);
   });
@@ -136,6 +142,9 @@ export function createApp({
   if (host) actionRoute(app, { host, ready, queue, checkFolder });
 
   if (host) eventsRoute(app, { host, ready, streams });
+
+  // GET /api/preview behind the secret's gate above, and /preview/<token>/.
+  previewRoute(app, { root, env, port, ...(session ? { session } : {}) });
 
   app.all("/api/*", (c) => {
     c.header("Cache-Control", API_CACHE);
