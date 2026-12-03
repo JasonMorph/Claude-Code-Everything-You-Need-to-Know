@@ -189,8 +189,11 @@ export class CaffeineFits {
   private starts: number[] = [];
   private next: number | null = null;
   private last: FitPose = REST;
+  private readonly random: () => number;
 
-  constructor(private readonly random: () => number = Math.random) {}
+  constructor(random: () => number = Math.random) {
+    this.random = random;
+  }
 
   private wait(): number {
     const [low, high] = FIT.every;
