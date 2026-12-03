@@ -322,3 +322,16 @@ test('GO-NO-GO.md needs a call, evidence and what would change it on each part',
   says(call, morning({ files: { ...SOLUTION, 'GO-NO-GO.md': prose } }), /^`GO-NO-GO\.md` doesn't say what would change its call on the overnight prep report/);
   passes(call, morning({ files: { ...SOLUTION, 'GO-NO-GO.md': prose.replace('data/slots.json.', 'data/slots.json, so its schedule is paused until a rerun ends with no denial.') } }));
 });
+
+test("the jobs keep to launch morning whatever today's date is: after Christmas, the kitchen list and the notices are this morning's", () => {
+  const late = '2027,0,10,9,0';
+  const dir = copy();
+  write(dir, { 'menu.json': SOLUTION['menu.json'] });
+  node(dir, ['kitchen/build.js'], late);
+  const early = copy();
+  write(early, { 'menu.json': SOLUTION['menu.json'] });
+  buildKitchen(early);
+  assert.equal(readFileSync(join(dir, 'kitchen/index.html'), 'utf8'), readFileSync(join(early, 'kitchen/index.html'), 'utf8'));
+  node(dir, NOTIFY, late);
+  assert.equal(outbox(dir).length, 9);
+});

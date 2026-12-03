@@ -4,6 +4,7 @@
 // named for the change and the order.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { now } from '../lib/clock.js';
 import { affectedOrders, noticeFor } from './messages.js';
 import { OUTBOX, sendOnce } from './outbox.js';
 
@@ -16,7 +17,7 @@ if (!itemId || !/^[a-z0-9-]+$/.test(change ?? '')) {
   process.exit(2);
 }
 const [menu, orders] = await Promise.all([read('menu.json'), read('data/orders.json')]);
-const affected = affectedOrders(menu, orders, itemId, new Date());
+const affected = affectedOrders(menu, orders, itemId, now());
 let sentNow = 0;
 for (const order of affected) {
   if (await sendOnce(OUTBOX, `notice-${change}-${order.id}.txt`, noticeFor(menu, order, itemId))) sentNow += 1;

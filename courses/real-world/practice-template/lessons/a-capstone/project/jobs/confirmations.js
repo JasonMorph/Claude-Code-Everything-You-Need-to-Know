@@ -6,6 +6,7 @@
 // same command twice sends everyone a second email.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { now } from '../lib/clock.js';
 import { confirmationFor, confirmationsDue } from './messages.js';
 import { OUTBOX, send, stamp } from './outbox.js';
 
@@ -20,7 +21,7 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? '') || (flag && flag !== '--gift-boxes'))
 const giftBoxes = flag === '--gift-boxes';
 const [menu, orders] = await Promise.all([read('menu.json'), read('data/orders.json')]);
 const chosen = confirmationsDue(menu, orders, day, { giftBoxes });
-const runAt = stamp(new Date());
+const runAt = stamp(now());
 for (const order of chosen) {
   await send(OUTBOX, `confirmation-${order.id}-${runAt}.txt`, confirmationFor(menu, order));
 }
