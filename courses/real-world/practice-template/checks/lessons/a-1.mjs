@@ -3,8 +3,10 @@
 // a-1). Nadia has two changes: the kitchen wants its list one slot to a
 // printed page, and Sam wants `GET /api/gift-boxes`. The Learner makes each
 // in a Claude Code session of its own, in a worktree, reviews both, merges
-// both into main and removes the worktrees. Both branches add a line to the
-// end of README.md, so the second merge stops there. The check reads main:
+// both into main and removes the worktrees. Both branches usually add a line
+// to the end of README.md (both did in each of three dry runs at v2.1.311),
+// so the second merge usually stops there; a merge that finished on its own
+// passes too. The check reads main:
 // it runs the project's tests with a probe of its own beside them, which
 // builds Christmas Eve's kitchen list and asks the handlers for the gift
 // boxes; it reads the stylesheets the printed list uses for a page break

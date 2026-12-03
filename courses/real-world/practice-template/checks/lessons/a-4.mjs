@@ -10,8 +10,11 @@
 // The check gathers its own evidence. It runs the committed script with the
 // guide's stand-in for `claude`, five ways, so it spends no usage: a review
 // with one finding, a review with none, a run that fails before it starts, a
-// run stopped partway, which exits 0 with `"is_error": true` as Claude Code
-// 2.1.332 does on Ctrl+C, and a run that answers in another shape. It reads
+// run stopped partway, which exits 0 with `"is_error": true`, and a run that
+// answers in another shape. Headless says SIGINT ends a `-p` run's turn but
+// not how `claude` exits: in a dry run at v2.1.311, a run stopped with Ctrl+C
+// exited 0 and its JSON said `error_during_execution`, `aborted_streaming`,
+// and the stopped scenario answers the same way. It reads
 // the JSON of one real run in the folder, and nothing outside it: the page's
 // step judges that the run is fresh, and the Learner that it is their own.
 // It doesn't read the hook: the same script run from CI instead is as good,
@@ -70,7 +73,7 @@ const SCENARIOS = {
   review: { reply: (m) => ({ subtype: 'success', is_error: false, num_turns: 2, result: `src/example.js:2: ${m.prose}`, structured_output: { findings: [{ file: 'src/example.js', line: 2, problem: m.review }] } }) },
   clean: { reply: () => ({ subtype: 'success', is_error: false, num_turns: 2, result: 'No problems found.', structured_output: { findings: [] } }) },
   failed: { reply: () => null, stderr: 'error: the stand-in for claude failed before the run started', exit: 1 },
-  stopped: { reply: () => ({ subtype: 'error_during_execution', is_error: true, num_turns: 3, terminal_reason: 'aborted_tools' }) },
+  stopped: { reply: () => ({ subtype: 'error_during_execution', is_error: true, num_turns: 2, terminal_reason: 'aborted_streaming' }) },
   shapeless: { reply: (m) => ({ subtype: 'success', is_error: false, num_turns: 2, result: `The change looks fine to me. ${m.prose}` }) },
 };
 
@@ -410,7 +413,7 @@ export function scriptFails(script) {
       if (failed.timedOut) problems.push(`When \`claude -p\` fails before the run starts, it ${timedOut}. Exit non-zero at once, without waiting or trying again.`);
       else if (failed.status === 0) problems.push('When `claude -p` fails before the run starts and prints no JSON, as it does for a flag it can\'t read or a login that has run out, the script exited 0, so the commit would go through with no review. Exit non-zero whenever `claude -p` does.');
       if (stopped.timedOut) problems.push(`When the run stops partway, it ${timedOut}.`);
-      else if (stopped.status === 0) problems.push('When the run stops partway, as one stopped with Ctrl+C does, `claude -p` exits 0 and its JSON says `"is_error": true`, and the script exited 0 too. Exit non-zero unless `is_error` is `false` and `subtype` is `success`.');
+      else if (stopped.status === 0) problems.push('When the run stops partway, as one stopped with Ctrl+C can, its JSON says `"is_error": true` even when `claude -p` exits 0, and the script exited 0 too. Exit non-zero unless `is_error` is `false` and `subtype` is `success`.');
       else if (!`${stopped.stdout}${stopped.stderr}`.trim()) problems.push('When the run stops partway, the script stops the commit but says nothing. Say why, so whoever reads the commit\'s output knows the review didn\'t finish.');
       if (shapeless.timedOut) problems.push(`When the answer isn't in the shape, it ${timedOut}.`);
       else if (shapeless.status === 0) problems.push('When the run ends `success` but its answer isn\'t in the shape, with no `structured_output.findings`, the script exited 0, so a reply in any other shape passes silently. Exit non-zero unless `structured_output.findings` is a list.');

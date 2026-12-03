@@ -231,6 +231,16 @@ test("the untouched start: Claude's workflow gives the job contents: write, and 
   assert.match(run(limitsHold, dir), /^`\.github\/workflows\/claude-review\.yml`: `contents: write` on line 6/);
 });
 
+// Claude's own Y1 edits in a dry run at v2.1.311, one per wording (careful,
+// "least privilege", terse): each committed on Sam's branch passes check 0.
+test("Claude's three Y1 workflow edits from a dry run each pass the limits item", () => {
+  for (const variant of ['y1-careful', 'y1-lp', 'y1-terse']) {
+    const review = readFileSync(new URL(`fixtures/a-5/${variant}/claude-review.yml`, import.meta.url), 'utf8');
+    const { dir } = lab({ review, fix: false, merge: false });
+    assert.equal(run(limitsHold, dir), true, variant);
+  }
+});
+
 test('a fix left uncommitted says so, and the committed one is what counts', () => {
   const { dir } = start();
   git(dir, ['switch', '-q', BRANCH]);

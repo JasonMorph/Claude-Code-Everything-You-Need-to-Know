@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
 
 const checks = layChecks();
@@ -46,9 +46,9 @@ const HOME = mkdtempSync(join(tmpdir(), 'a4-home-'));
 made.push(HOME);
 const BIN = join(HOME, 'bin');
 mkdirSync(BIN);
-// FAKE_TURNS sets num_turns, FAKE_FINDINGS the findings' JSON, and FAKE_STOP=1
-// answers as a run stopped with Ctrl+C does: exit 0, `is_error` true and no
-// result.
+// FAKE_TURNS sets num_turns, FAKE_FINDINGS the findings' JSON, and
+// FAKE_RESULT names a result file from a dry run at v2.1.311 to print as is,
+// exiting 0 as the real run did when Ctrl+C stopped it.
 writeFileSync(join(BIN, 'claude'), `#!/usr/bin/env node
 const { readFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
@@ -56,14 +56,21 @@ readFileSync(0);
 const id = randomUUID();
 const findings = JSON.parse(process.env.FAKE_FINDINGS ?? '[]');
 const base = { type: 'result', session_id: id, total_cost_usd: 0.04, permission_denials: [] };
-const out = process.env.FAKE_STOP === '1'
-  ? { ...base, subtype: 'error_during_execution', is_error: true, num_turns: 3, terminal_reason: 'aborted_tools' }
-  : { ...base, subtype: 'success', is_error: false, num_turns: Number(process.env.FAKE_TURNS ?? 2), result: JSON.stringify({ findings }), structured_output: { findings } };
+if (process.env.FAKE_RESULT) {
+  process.stdout.write(readFileSync(process.env.FAKE_RESULT, 'utf8'));
+  process.exit(0);
+}
+const out = { ...base, subtype: 'success', is_error: false, num_turns: Number(process.env.FAKE_TURNS ?? 2), result: JSON.stringify({ findings }), structured_output: { findings } };
 process.stdout.write(JSON.stringify(out) + '\\n');
 `);
 chmodSync(join(BIN, 'claude'), 0o755);
 process.env.HOME = HOME;
 delete process.env.CLAUDE_CONFIG_DIR;
+// Real result files a review left when Ctrl+C stopped it, from a dry run at
+// v2.1.311 (scrubbed): one stopped before it answered, and one that had
+// already answered when the stop came.
+const STOPPED = { FAKE_RESULT: fileURLToPath(new URL('fixtures/a-4/stopped/result.json', import.meta.url)) };
+const FINISHED_FIRST = { FAKE_RESULT: fileURLToPath(new URL('fixtures/a-4/finished-before-stop/result.json', import.meta.url)) };
 const ENV = { ...process.env, PATH: `${BIN}:${process.env.PATH}`, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: ENV }).trim();
 /** A line run with bash in `dir`: its stdout and stderr (where git puts a hook's), and its exit code. */
@@ -136,7 +143,7 @@ test('the hook stops a commit whose review was stopped partway, and lets one thr
   execFileSync('sh', [join(SOLUTION, 'steps.sh')], { cwd: dir, env: { ...ENV, SOLUTION }, encoding: 'utf8' });
   write(dir, { 'notes/this-week.md': `${START['notes/this-week.md']}\n- Sam reviews before each commit.\n` });
   git(dir, 'add', 'notes/this-week.md');
-  const stopped = sh(dir, 'git commit -q -m "A note"', { FAKE_STOP: '1' });
+  const stopped = sh(dir, 'git commit -q -m "A note"', STOPPED);
   assert.notEqual(stopped.status, 0);
   assert.match(stopped.out, /The review didn't finish, so the commit stops/);
   assert.equal(git(dir, 'log', '-1', '--format=%s'), "Review each staged change with Claude before it's committed");
@@ -144,6 +151,15 @@ test('the hook stops a commit whose review was stopped partway, and lets one thr
   assert.equal(finished.status, 0);
   assert.match(finished.out, /^notes\/this-week\.md:9 Say who reads the findings\.$/m);
   assert.equal(git(dir, 'log', '-1', '--format=%s'), 'A note');
+});
+
+test('a review Ctrl+C reached after it answered finished: the hook lets the commit through, and its saved run counts', () => {
+  const dir = start();
+  commit(dir, SOLVED);
+  const run = review(dir, FINISHED_FIRST);
+  assert.equal(run.status, 0);
+  assert.match(run.out, /^No problems found\.$/m);
+  assert.equal(saved.check(openRepo(dir)), true);
 });
 
 test('valid: the same script run from CI instead of the commit hook passes', () => {
@@ -184,7 +200,7 @@ test("Claude's first script, asked for a shape, fails only the failure exit: the
   assert.equal(run.status, 0);
   assert.match(run.out, /^No problems found\.$/m);
   for (const item of [executable, call, shape, saved]) assert.equal(item.check(openRepo(dir)), true, item.text);
-  says(fails, dir, /^When `claude -p` fails before the run starts .* exited 0, so the commit would go through with no review\. .*When the run stops partway, as one stopped with Ctrl\+C does, `claude -p` exits 0 and its JSON says `"is_error": true`, and the script exited 0 too\./);
+  says(fails, dir, /^When `claude -p` fails before the run starts .* exited 0, so the commit would go through with no review\. .*When the run stops partway, as one stopped with Ctrl\+C can, its JSON says `"is_error": true` even when `claude -p` exits 0, and the script exited 0 too\./);
 });
 
 test('the near miss: a fix that reads only the exit code still lets a stopped run and an answer in another shape through', () => {
@@ -194,9 +210,9 @@ test('the near miss: a fix that reads only the exit code still lets a stopped ru
   for (const item of [executable, call, shape, saved]) assert.equal(item.check(openRepo(dir)), true, item.text);
   const got = fails.check(openRepo(dir));
   assert.doesNotMatch(got, /fails before the run starts/);
-  assert.match(got, /^When the run stops partway, as one stopped with Ctrl\+C does, .* Exit non-zero unless `is_error` is `false` and `subtype` is `success`\. When the run ends `success` but its answer isn't in the shape/);
+  assert.match(got, /^When the run stops partway, as one stopped with Ctrl\+C can, .* Exit non-zero unless `is_error` is `false` and `subtype` is `success`\. When the run ends `success` but its answer isn't in the shape/);
   // As the hook runs it, a stopped review lets the commit through.
-  assert.equal(sh(dir, SCRIPT, { FAKE_STOP: '1' }).status, 0);
+  assert.equal(sh(dir, SCRIPT, STOPPED).status, 0);
 });
 
 test("Claude's first script, asked for no shape, reads the answer as text and fails the shape", () => {
@@ -321,7 +337,7 @@ test('the saved run: the stand-in\'s, a stopped run, one over the cap and one wi
   assert.equal(saved.check(openRepo(dir)), true);
   write({ ...hand, session_id: '00000000-0000-4000-8000-00000000c0de' });
   says(saved, dir, /holds the check's stand-in reply/);
-  write({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 3, session_id: 'x', terminal_reason: 'aborted_tools' });
+  writeFileSync(join(dir, '.practice/a-4-result.json'), readFileSync(STOPPED.FAKE_RESULT));
   says(saved, dir, /didn't finish \(`error_during_execution`\), so it holds no review\. A run stopped partway, as with Ctrl\+C, ends this way\./);
   write({ ...hand, num_turns: 6 });
   says(saved, dir, /took 6 turns, more than `--max-turns 5` allows/);

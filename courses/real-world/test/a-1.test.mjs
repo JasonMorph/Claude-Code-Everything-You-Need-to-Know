@@ -199,9 +199,45 @@ test('valid: CRLF line ends in the stylesheet and README.md pass', () => {
   passes(dir);
 });
 
-// The lock reason Claude Code v2.1.311 wrote on the worktree of a `claude -p --worktree` run,
-// ctime-style time and all; the lock stayed after the run's process exited.
-const sessionLock = (name) => `claude session ${name} (pid 7717 start Thu Dec  3 12:19:19 2026)`;
+// The lock reasons Claude Code v2.1.311 wrote on the print view's worktree
+// in three dry runs of `claude -p --worktree`, ctime-style time and all; the
+// lock stayed after the run's process exited.
+const VARIANTS = ['careful', 'terse', 'miss'];
+const fixture = (variant, file) => readFileSync(new URL(`fixtures/a-1/${variant}/${file}`, import.meta.url), 'utf8');
+const LOCKS = VARIANTS.map((v) => fixture(v, 'lock-reason.txt').trim());
+const sessionLock = (name, i = 0) => LOCKS[i].replace('claude session print-view ', `claude session ${name} `);
+
+test('the dry runs\' lock reasons are in the shape the check reads, and each gets the session hint', () => {
+  for (const [i, reason] of LOCKS.entries()) {
+    assert.match(reason, /^claude session print-view \(pid \d+ start \w{3} \w{3} [ \d]\d \d\d:\d\d:\d\d \d{4}\)$/);
+    const dir = bothJobs();
+    mergeBoth(dir);
+    git(dir, 'worktree', 'remove', wt(dir, 'print-view'));
+    git(dir, 'worktree', 'lock', '--reason', sessionLock('gift-boxes', i), wt(dir, 'gift-boxes'));
+    says(removed, dir, LOCKED_HINT);
+  }
+});
+
+// Each session's own README.md lines from three dry runs at v2.1.311: in
+// each, both appended at the end, so the second merge stopped on README.md;
+// kept both, main passes.
+test("the dry runs' README lines: both sessions appended at the end, the second merge stops, and keeping both passes", () => {
+  for (const v of VARIANTS) {
+    const { conflict, readme } = JSON.parse(fixture(v, 'readme.json'));
+    assert.equal(conflict, true, v);
+    const lineOf = (name) => {
+      const [hunk] = readme[name].hunks;
+      assert.equal(hunk.atEnd, true, `${v} ${name}`);
+      return hunk.added.filter(Boolean).join('\n');
+    };
+    const print = lineOf('print-view');
+    const boxes = lineOf('gift-boxes');
+    const dir = bothJobs(PRINT({ 'README.md': readmeWith(print) }), BOXES({ 'README.md': readmeWith(boxes) }));
+    mergeBoth(dir, readmeWith(print, boxes));
+    removeBoth(dir);
+    passes(dir);
+  }
+});
 const LOCKED_HINT = /^`\.claude\/worktrees\/gift-boxes` is still there, locked by the Claude Code session started in it\. If that session is still open, run `\/exit` in it and choose to remove the worktree\. If it has already ended, a later Claude Code session releases the lock when it sweeps for stale ones; to remove the worktree now, run `git worktree unlock \.claude\/worktrees\/gift-boxes`, then `git worktree remove \.claude\/worktrees\/gift-boxes` from your main checkout\.$/;
 
 test('the near miss: both merged but a worktree left behind fails the worktrees item, by name, and a session-locked one by its /exit or unlock', () => {
