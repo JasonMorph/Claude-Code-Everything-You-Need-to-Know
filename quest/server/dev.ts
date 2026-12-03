@@ -9,6 +9,7 @@ import { createServer, type ViteDevServer } from "vite";
 import { createHost, realAdapters } from "@quest/host";
 import { loadCourse } from "@quest/engine/course";
 import { linkTo, start } from "./src/start.ts";
+import { devProxy } from "./build/dev-proxy.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
 const given = process.argv[2];
@@ -56,20 +57,7 @@ if (started) {
   vite = await createServer({
     root: client,
     configFile: join(client, "vite.config.ts"),
-    server: {
-      // Keep the browser's Host: the server's trust check matches it against
-      // the Origin, and Vite's string form would rewrite it to the target.
-      proxy: {
-        "/api": {
-          target: `http://127.0.0.1:${String(started.port)}`,
-          changeOrigin: false,
-        },
-        "/preview/": {
-          target: `http://127.0.0.1:${String(started.port)}`,
-          changeOrigin: false,
-        },
-      },
-    },
+    server: { proxy: devProxy(started.port) },
   });
   await vite.listen();
   vite.printUrls();
