@@ -24,8 +24,8 @@ This lesson starts with the bakery's repository as the Intermediate kit left it,
 
 ## You need
 
-- In Questerm: nothing. Claude's replies, its subagents and what they cost are written in advance, and nothing leaves your browser.
-- On your own computer: Claude Code, and a project of your own with a few jobs of different sizes: something to read in several places, something that touches several files that depend on each other, and something small.
+- Claude Code, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md). Claude's replies, its subagents and what they cost are its own: they depend on your words, so yours may differ from the examples here.
+- Node.js, and an editor for the lesson's files. Later, a project of your own with a few jobs of different sizes: something to read in several places, something that touches several files that depend on each other, and something small.
 
 ## The idea
 
@@ -35,7 +35,7 @@ Splitting always costs something. Subagents give you "parallelism or a fresh pai
 
 ## Worked example
 
-1. **Map what each job reads.** First, decide: the audit reads each of the five endpoints in `api/` for missing validation, and changes nothing. What can run at the same time? The five reads don't depend on each other and change nothing, so they can all run at once. A fix waits for the finding it fixes. Then start Claude in the `juniper-bakery` folder. The kit's own settings, guard and reviewer load from the project folder, so that is where Claude starts. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
+1. **Map what each job reads.** First, decide: the audit reads each of the five endpoints in `api/` for missing validation, and changes nothing. What can run at the same time? The five reads don't depend on each other and change nothing, so they can all run at once. A fix waits for the finding it fixes. Then start Claude in the `project` folder. The kit's own settings, guard and reviewer load from the project folder, so that is where Claude starts. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
 
    ```bash
    claude
@@ -54,42 +54,49 @@ Splitting always costs something. Subagents give you "parallelism or a fresh pai
    | An agent team, a lead session with teammates that message each other and share a task list | Each teammate is a whole Claude Code session, so it uses significantly more than one session | Refuse: each reader only reports back, and none needs to argue with another |
 
    Small, mechanical and the same everywhere: one session is cheapest and easiest to check. Helpers that only report back are subagents; helpers that have to argue with each other are an agent team, which "use significantly more tokens than a single session" ([Agent teams](https://code.claude.com/docs/en/agent-teams)).
-3. **Run it: five readers, one per endpoint.** Plan mode stops Claude writing anything, and this step writes the readers' findings to `notes/split.md`. Press `Shift+Tab` until the status bar reads `⏵⏵ auto mode on`, then send: `Audit the five endpoints in api/ for missing validation: one read-only subagent per endpoint, all at once, each reading its own handler and the tests that cover it. Change no code. When all five are back, write each endpoint's finding to notes/split.md.` The subagents work in the background, so your prompt stays free. These readers only read. A subagent's edits are mostly not undone by rewinding the conversation, so when one edits, you check its files yourself. Type `/tasks`: it names each subagent run and says whether it is still working. Here all five have returned. Then type `/usage`: it lists the subagents apart from the main conversation. In this practice workspace the figures are written in advance, and on your own computer the dollar figure is a local estimate, not your bill.
-4. **Check the result, not the summary.** The summary says one endpoint has a gap. Open `notes/split.md` in the files tab: the readers found that `POST /api/orders` never checks a line's quantity. Then open `api/orders.js` and find where `createOrder` reads each line. Then, in the shell tab, one line finds every place the handlers mention a quantity:
+3. **Run it: five readers, one per endpoint.** Plan mode stops Claude writing anything, and this step writes the readers' findings to `notes/split.md`. Press `Shift+Tab` until the status bar reads `⏵⏵ auto mode on`; if it never appears, your account or your organisation's settings don't offer it ([Permission modes](https://code.claude.com/docs/en/permission-modes)), so stop at `⏵⏵ accept edits on`. Then send: `Audit the five endpoints in api/ for missing validation: one read-only subagent per endpoint, all at once, each reading its own handler and the tests that cover it. Change no code. When all five are back, write each endpoint's finding to notes/split.md.` If Claude runs them in the background, your prompt stays free; if it waits for them, its answer comes when all five are back. These readers only read. A subagent's edits are mostly not undone by rewinding the conversation, so when one edits, you check its files yourself. Type `/tasks`: it lists background work in the session, including subagents that have finished ([Commands](https://code.claude.com/docs/en/commands)). If Claude ran its readers in the foreground, they may not be listed: its answer says how many it started. Then type `/usage`: it shows this session's cost and, on a plan, what counts against your limits. Note what the audit spent, for your cost line.
+4. **Check the result, not the summary.** A summary can be wrong: the handler is what decides. Open `notes/split.md` in your editor: what do the readers say about `POST /api/orders`? Then open `api/orders.js` and find where `createOrder` reads each line. Then, in another terminal, in the `project` folder, one line finds every place the handlers mention a quantity:
 
    ```bash
    grep -n quantity api/*.js
    ```
 
-   `grep -n` prints each line that holds the word, with its file and line number. One line prints, where `createOrder` copies each line's quantity into the order: nothing checks it. This time the readers were right, and you know it from the file.
+   `grep -n` prints each line that holds the word, with its file and line number. One line prints, where `createOrder` copies each line's quantity into the order: nothing checks it. If the readers named this gap, you now know from the file that they were right; if they missed it, you found it yourself. More than one line means Claude changed a handler: run `git diff api/` and read what it did.
 
 ## Your turn
 
-The jobs change size. You triage two of Claude's suggestions, run the rest the way you'd defend, then write down how each job ran and why.
+The jobs change size. You triage two suggestions Claude might make, run the rest the way you'd defend, then write down how each job ran and why.
 
-1. **Triage: a one-word fix.** Claude suggested a saved workflow for the "Chirstmas" typo, so the fix can run again next time. Choose how to run it. Small and mechanical: one session is cheapest and easiest to check.
-2. **Triage: three parts, one set of rules.** Claude proposed three subagents at once for the gift boxes, one each for the order page, the back office and the kitchen list. Choose what you do. All three use the box rules in `lib/menu.js`, and the kitchen list's totals must match what the order page sells. Parallel tools don't make dependent work independent: run it in order, in one place.
+1. **Triage: a one-word fix.** Say Claude suggests a saved workflow for the "Chirstmas" typo, so the fix can run again next time. Choose how to run it. Small and mechanical: one session is cheapest and easiest to check.
+2. **Triage: three parts, one set of rules.** Say Claude proposes three subagents at once for the gift boxes, one each for the order page, the back office and the kitchen list. Choose what you do. All three use the box rules in `lib/menu.js`, and the kitchen list's totals must match what the order page sells. Parallel tools don't make dependent work independent: run it in order, in one place.
 3. **Run the rest.** Raise each slot from 12 orders to 20 for the second oven, with the tests that read it; fix what the audit found in `POST /api/orders`, with a test; add the gift boxes to the order page, the back office and the kitchen list; and fix the "Chirstmas" typo. In your own words, ask Claude to do these four jobs the way you'd defend. For example: `Raise each slot's capacity to 20 and update the slot tests. Make POST /api/orders refuse a quantity that isn't a whole number from 1 to 20, with a test. Then do the gift boxes in this session, one part after another: the kitchen list and prep report first, then the order page, then check the back office. Fix the Chirstmas typo directly. Run npm test at the end.`
-4. **Read what it changed.** Open what Claude changed and read it before you accept it. `kitchen/list.js` counts a gift box as the six pastries inside it, and `website/order.js` offers the box with every allergen inside it.
-5. **Write it down.** Then write it down in `notes/split.md` in the files tab: for each of Nadia's five jobs, how it ran and why, and one line on what the split cost. The audit's findings are already there, from its readers. Questerm doesn't run scheduled tasks, so for the prep report you only choose.
+4. **Read what it changed.** Open what Claude changed and read it before you accept it. Look for these: `kitchen/list.js` counts a gift box as the six pastries inside it, and `website/order.js` offers the box with every allergen inside it. If either is missing, ask Claude to fix it.
+5. **Write it down.** Then write it down in `notes/split.md` in your editor: for each of Nadia's five jobs, how it ran and why, and one line on what the split cost. The audit's findings are already there, from its readers. For the prep report you only choose how it would run: this Lesson schedules nothing.
 
 ## Check
 
-The Lesson's check reads three things in `notes/split.md`:
+The Lesson's check reads nine things:
 
 - each of Nadia's five jobs has its pattern and its reason in `notes/split.md`
 - the audit has a finding, or "nothing missing", for each of the five endpoints
 - the cost line is there
+- each slot takes 20 orders in `data/slots.json`
+- `POST /api/orders` refuses a line whose quantity is 0, negative or not a whole number, and saves one of 1
+- the kitchen list counts a gift box as its six pastries
+- the order page offers the gift box with every allergen of what it holds, and no free-from claim
+- the order page's heading says "Christmas"
+- `npm test` passes, with a test for the quantity check
 
-It reads the patterns against what each job needs: the audit by parallel readers, the gift boxes one part after another (in this session, or by one subagent that does the parts in order, as long as the reason says why), the typo and the slots in this session, and the prep report on a schedule.
+It runs the project's code only in a copy of the folder. It reads the patterns against what each job needs: the audit by parallel readers, the gift boxes one part after another (in this session, or by one subagent that does the parts in order, as long as the reason says why), the typo and the slots in this session, and the prep report on a schedule.
 
-What the check can't see is which helper ran each part. In this practice workspace, your request is judged before Claude acts on it. On your own computer, the transcript shows a `●` line for each subagent.
+What the check can't see is which helper ran each part: it reads your files, not your session. Claude's answer, and `/tasks`, show the subagents it started.
 
 What only you can judge: could Theo read `notes/split.md` and say why the gift boxes didn't run in parallel?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
-In this practice workspace the subagents are simulated: their replies, their findings and their costs are written in advance. With real Claude Code:
+On a project of your own:
 
 1. Ask for subagents in plain words, such as "one read-only subagent per endpoint", or define a named one in `.claude/agents/` and Claude can choose it from its description. The kit's `back-office-reviewer` is one. Most subagents Claude starts run in the background.
 2. After a run that used subagents, `/usage` shows their share of the session ([Costs](https://code.claude.com/docs/en/costs)). The breakdown by subagent is on the Pro, Max, Ultra, Team and Enterprise plans.

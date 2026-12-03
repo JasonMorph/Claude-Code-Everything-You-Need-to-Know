@@ -5,7 +5,10 @@
 // wrong, each failing on its own item with the hint that names the line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { COURSE, layChecks } from '../tools/lay.mjs';
@@ -17,7 +20,7 @@ const a2 = await import(pathToFileURL(join(checks, 'lessons/a-2.mjs')).href);
 
 const START = join(COURSE, 'practice-template/lessons/a-2/project');
 const MODEL = readFileSync(join(COURSE, 'solutions/a-2', a2.NOTE), 'utf8');
-const [patterns, findings, cost] = a2.items;
+const [patterns, findings, cost, capacity, quantity, kitchen, page, typo, tests] = a2.items;
 
 // A practice copy whose first commit holds the start's notes, with `note`
 // as notes/split.md (none when absent).
@@ -126,7 +129,7 @@ test('the near miss: every job recorded, but the audit run in this session, one 
 
 test('the start, with no note, fails every item with the way to write it', () => {
   const r = copy();
-  for (const item of [patterns, findings, cost]) says(item, r, /^There's no `notes\/split\.md`\. Write it in the files tab/);
+  for (const item of [patterns, findings, cost]) says(item, r, /^There's no `notes\/split\.md`\. Write it in your editor/);
 });
 
 test("the audit's findings alone, as its readers left them, pass the findings and name what is still missing", () => {
@@ -186,4 +189,41 @@ test('a note with no line on what the split cost fails the cost line, and a reas
 test('the entries the note reads keep their lines, cells and reasons', () => {
   const rows = a2.entriesOf(MODEL).filter((e) => e.why !== null).map((e) => [e.line, e.name.slice(0, 12)]);
   assert.deepEqual(rows.slice(0, 5), [[7, 'Raise each s'], [8, 'Audit every '], [9, 'Gift boxes o'], [10, 'Fix "Chirstm'], [11, 'The prep rep']]);
+});
+
+// The whole start, every file of the project, read once.
+function readTree(root, rel = '') {
+  const out = {};
+  for (const name of readdirSync(join(root, rel))) {
+    const path = rel ? `${rel}/${name}` : name;
+    if (statSync(join(root, path)).isDirectory()) Object.assign(out, readTree(root, path));
+    else out[path] = readFileSync(join(root, path), 'utf8');
+  }
+  return out;
+}
+const TREE = readTree(START);
+const renamed = (files) => Object.fromEntries(Object.entries(files).map(([k, v]) => [k.replace(/^dot-claude\//, '.claude/').replace(/^dot-gitignore$/, '.gitignore').replace(/^dot-env$/, '.env'), v]));
+
+/** A full practice copy at its first commit; with `solved`, the solution laid by its steps.sh. */
+function project(solved) {
+  const dir = repo(renamed(TREE), { nested: true });
+  commit(dir, 'Start from the practice template');
+  if (solved) {
+    const sol = mkdtempSync(join(tmpdir(), 'a2-solution-'));
+    write(sol, readTree(join(COURSE, 'solutions/a-2')));
+    execFileSync('sh', [join(sol, 'steps.sh')], { cwd: dir, env: { ...process.env, SOLUTION: sol } });
+    rmSync(sol, { recursive: true, force: true });
+  }
+  return openRepo(dir);
+}
+
+test("the work itself: the start fails each item by name, and the solution passes every one", () => {
+  const start = project(false);
+  says(capacity, start, /gives each slot a capacity of 12/);
+  says(quantity, start, /`POST \/api\/orders` saved an order for 0 butter croissants/);
+  says(kitchen, start, /give 0 of `butter-croissant`, not 2/);
+  says(page, start, /doesn't offer the pastry gift box/);
+  says(typo, start, /still says "Chirstmas"/);
+  const solved = project(true);
+  for (const item of [capacity, quantity, kitchen, page, typo, tests]) passes(item, solved);
 });

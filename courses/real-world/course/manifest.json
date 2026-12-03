@@ -212,7 +212,12 @@
       "steps": "course/steps/a-2.md",
       "check": "a-2",
       "folder": "copy",
-      "slow": []
+      "slow": [
+        4,
+        5,
+        6,
+        8
+      ]
     },
     {
       "id": "a-8",

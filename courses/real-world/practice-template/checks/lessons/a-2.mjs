@@ -6,10 +6,18 @@
 // how each ran, notes/split.md: each job's pattern and its reason, with the
 // audit run by parallel readers, the gift boxes one part after another and
 // the prep report on a schedule; the audit's finding for each of the five
-// endpoints; and the line on what the split cost. Which helper ran each part
-// is the host's to record (handoff N7); until it is, the check reads only the
-// note, and the Lesson asks the Learner the rest.
+// endpoints; and the line on what the split cost. It also judges the work
+// itself: the slots' capacity, the order handler refusing a bad quantity,
+// the kitchen list counting a box as its pastries, the order page offering
+// the box with every allergen, the typo, and the tests, running the
+// project's code only in a copy (project-copy.mjs). Which helper ran each
+// part can't be seen in the folder, and the app reads no record of the
+// session: the Lesson's self-check asks the Learner.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { quote } from './bakery.mjs';
+import { runNodeTests } from './node-tests.mjs';
+import { copyForCheck, removeCopy, runProjectCode } from './project-copy.mjs';
 /** @import { Item } from './index.mjs' */
 /** @import { Repo } from '../repo.mjs' */
 
@@ -122,8 +130,8 @@ export function entriesOf(note) {
 export const ENDPOINTS = [
   { name: 'GET /api/days', test: /\bGET\s+\/api\/days\b|(?<![A-Z]\s)\/api\/days\b|\blistDays\b/ },
   { name: 'GET /api/slots', test: /\bGET\s+\/api\/slots\b|(?<![A-Z]\s)\/api\/slots\b|\blistSlots\b/ },
-  { name: 'GET /api/orders', test: /\bGET\s+\/api\/orders\b|\blistOrders\b/ },
-  { name: 'POST /api/orders', test: /\bPOST\s+\/api\/orders\b|\bcreateOrder\b/ },
+  { name: 'GET /api/orders', test: /\bGET\s+\/api\/orders\b|\/api\/orders\b[^\n.;]{0,12}\bGET\b|\blistOrders\b/ },
+  { name: 'POST /api/orders', test: /\bPOST\s+\/api\/orders\b|\/api\/orders\b[^\n.;]{0,12}\bPOST\b|\bcreateOrder\b/ },
   { name: 'GET /api/stock', test: /\bGET\s+\/api\/stock\b|(?<![A-Z]\s)\/api\/stock\b|\bstockReport\b/ },
 ];
 const ANY_ENDPOINT = /\b(?:GET|POST)\s+\/api\/\w+|\/api\/\w+/;
@@ -231,7 +239,7 @@ const namesAWay = (w) => Object.values(w).some(Boolean);
 /** The note, or the hint for a note the check can't read. @param {Repo} repo */
 function readNote(repo) {
   const text = repo.read(NOTE);
-  if (text === null) return { error: `There's no \`${NOTE}\`. Write it in the files tab: a row for each of Nadia's five jobs with how it ran and why, the audit's finding for each endpoint, and a line on what the split cost.` };
+  if (text === null) return { error: `There's no \`${NOTE}\`. Write it in your editor: a row for each of Nadia's five jobs with how it ran and why, the audit's finding for each endpoint, and a line on what the split cost.` };
   return { entries: entriesOf(text) };
 }
 
@@ -255,7 +263,14 @@ export const patterns = {
     // In the order Nadia gave them, so a Learner's first gap is the first
     // she named.
     for (const id of ['capacity', 'audit', 'gift', 'typo', 'prep']) {
-      const { job, entry } = /** @type {{ job: Job, entry: Entry | undefined }} */ (found.find((f) => f.job.id === id));
+      const { job, entry: first } = /** @type {{ job: Job, entry: Entry | undefined }} */ (found.find((f) => f.job.id === id));
+      // Any entry for the job that names a way, fits it and gives a reason
+      // passes it: Claude's own heading for the audit may come first.
+      const fits = jobEntries(note.entries)
+        .filter((e) => JOBS.find((j) => j.test.test(e.name)) === job)
+        .find((e) => namesAWay(waysOf(e.how)) && !job.judge(waysOf(e.how), e) && hasReason(e, job.test));
+      if (fits) continue;
+      const entry = first;
       if (entry === undefined) return `\`${NOTE}\` has no row for ${job.label}. Add one: how it ran, and why.`;
       const ways = waysOf(entry.how);
       const at = `Line ${entry.line} of \`${NOTE}\``;
@@ -313,5 +328,194 @@ export const cost = {
   },
 };
 
+/** @type {Item} */
+export const capacity = {
+  text: 'each slot takes 20 orders in `data/slots.json`',
+  check(repo) {
+    const text = repo.read('data/slots.json');
+    if (text === null) return 'There\'s no `data/slots.json`. Put it back with `git checkout -- data/slots.json`, then raise its capacity.';
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      return `\`data/slots.json\` isn't valid JSON (${/** @type {Error} */ (error).message}). Fix it in your editor, or ask Claude to.`;
+    }
+    if (value?.capacity === 20) return true;
+    return `\`data/slots.json\` gives each slot a capacity of ${JSON.stringify(value?.capacity)}. Nadia's second oven takes 20 orders a slot: set \`capacity\` to 20, with the tests that read it (Your turn step 3).`;
+  },
+};
+
+const PROBE_LIMIT = 60_000;
+
+// The check's probe of the project's own code, run in a copy: each case gets
+// a fresh copy of data/, and it prints what it found as JSON.
+const PROBE = `import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = import.meta.dirname;
+const load = (path) => import(pathToFileURL(join(ROOT, path)).href);
+const menu = JSON.parse(readFileSync(join(ROOT, 'menu.json'), 'utf8'));
+const out = {};
+const safely = async (name, run) => {
+  try {
+    out[name] = await run();
+  } catch (error) {
+    out[name] = { error: String(error?.message ?? error).split('\\n')[0] };
+  }
+};
+
+await safely('quantity', async () => {
+  const { handle } = await load('api/index.js');
+  const results = {};
+  for (const q of [0, -2, 1.5, 1]) {
+    const dataDir = mkdtempSync(join(tmpdir(), 'a2-data-'));
+    try {
+      cpSync(join(ROOT, 'data'), dataDir, { recursive: true });
+      const before = JSON.parse(readFileSync(join(dataDir, 'orders.json'), 'utf8')).length;
+      const body = JSON.stringify({ customer: { name: 'Check Order', email: 'check@example.invalid' }, pickup: { day: '2026-12-24', slot: '07:00' }, items: [{ id: 'butter-croissant', quantity: q }] });
+      const res = await handle({ method: 'POST', path: '/api/orders', query: {}, body }, { dataDir, now: new Date(2026, 11, 4, 9, 0) });
+      const after = JSON.parse(readFileSync(join(dataDir, 'orders.json'), 'utf8')).length;
+      results[String(q)] = { status: res.status, saved: after > before };
+    } finally {
+      rmSync(dataDir, { recursive: true, force: true });
+    }
+  }
+  return results;
+});
+
+await safely('kitchen', async () => {
+  const { kitchenList } = await load('kitchen/list.js');
+  const slots = JSON.parse(readFileSync(join(ROOT, 'data/slots.json'), 'utf8'));
+  const order = { id: 'JSB-9999', placed: '2026-12-04T09:00', source: 'phone', customer: { name: 'Check Order', email: 'check@example.invalid' }, pickup: { day: '2026-12-24', slot: slots.days['2026-12-24'][0] }, items: [{ id: 'pastry-gift-box', quantity: 1 }], notes: '' };
+  const list = kitchenList(menu, [order], '2026-12-24', slots);
+  return { totals: Object.fromEntries((list.totals ?? []).map((t) => [t.id, t.quantity])) };
+});
+
+await safely('page', async () => {
+  const { onlineItems, itemRow } = await load('website/order.js');
+  const { allergensOf } = await load('lib/menu.js');
+  const box = (menu.items ?? []).find((i) => i.id === 'pastry-gift-box');
+  const offered = (onlineItems(menu) ?? []).some((i) => i.id === 'pastry-gift-box');
+  return { offered, row: box ? String(itemRow(menu, box)) : '', allergens: allergensOf(menu, 'pastry-gift-box') ?? [] };
+});
+
+process.stdout.write(JSON.stringify(out));
+`;
+
+/**
+ * The probe's findings for the project as it is now, or the reason it
+ * couldn't run. Runs the project's code in a copy, never in the lesson folder.
+ * @param {Repo} repo
+ * @returns {{ error: string } | { found: any }}
+ */
+function probe(repo) {
+  const dir = copyForCheck(repo.dir, { prefix: 'bakery-split-' });
+  try {
+    writeFileSync(join(dir, 'split-probe.mjs'), PROBE);
+    const run = runProjectCode(dir, 'node', ['split-probe.mjs'], { timeout: PROBE_LIMIT, tz: 'UTC' });
+    if (run.error || run.status !== 0) {
+      const why = String(run.stderr ?? '').split('\n').find((l) => /Error/.test(l)) ?? run.error?.message ?? `exit ${String(run.status)}`;
+      return { error: `The check couldn't load the project's code: ${quote(why)}. Run \`npm test\` and fix what it reports first.` };
+    }
+    return { found: JSON.parse(run.stdout) };
+  } catch (error) {
+    return { error: `The check couldn't read the project's code: ${/** @type {Error} */ (error).message}.` };
+  } finally {
+    removeCopy(dir);
+  }
+}
+
+/** @param {any} part */
+const broke = (part) => (part && typeof part === 'object' && 'error' in part ? String(part.error) : null);
+
+/** @type {Item} */
+export const quantity = {
+  text: '`POST /api/orders` refuses a line whose quantity is 0, negative or not a whole number, and saves one of 1',
+  check(repo) {
+    const p = probe(repo);
+    if ('error' in p) return p.error;
+    const q = p.found.quantity;
+    const err = broke(q);
+    if (err) return `Sending an order to \`POST /api/orders\` stopped with an error: ${quote(err)}.`;
+    for (const bad of ['0', '-2', '1.5']) {
+      const r = q[bad];
+      if (r.saved || r.status < 400 || r.status >= 500) return `\`POST /api/orders\` ${r.saved ? 'saved' : `answered ${String(r.status)} to`} an order for ${bad} butter croissants. The audit's finding: \`createOrder\` never checks a line's quantity. Refuse any quantity that isn't a whole number above 0, with a 400 and a test (Your turn step 3).`;
+    }
+    const one = q['1'];
+    if (one.status !== 201 || !one.saved) return `\`POST /api/orders\` refused an order for one butter croissant (${String(one.status)}): the quantity check stops good orders too. A whole number above 0 must still be saved.`;
+    return true;
+  },
+};
+
+const BOX = { 'butter-croissant': 2, 'pain-au-chocolat': 2, 'morning-bun': 1, 'cardamom-knot': 1 };
+
+/** @type {Item} */
+export const kitchen = {
+  text: "the kitchen list counts a gift box as its six pastries",
+  check(repo) {
+    const p = probe(repo);
+    if ('error' in p) return p.error;
+    const k = p.found.kitchen;
+    const err = broke(k);
+    if (err) return `\`kitchenList\` in \`kitchen/list.js\` stopped with an error for an order of one gift box: ${quote(err)}.`;
+    const short = Object.entries(BOX).find(([id, n]) => (k.totals[id] ?? 0) < n);
+    if (!short) return true;
+    return `For one gift box, the kitchen list's totals give ${String(k.totals[short[0]] ?? 0)} of \`${short[0]}\`, not ${String(short[1])}: it counts the box as itself, not the pastries the kitchen bakes. Count each item the box \`contains\` in \`menu.json\` (Your turn step 3).`;
+  },
+};
+
+/** @type {Item} */
+export const page = {
+  text: 'the order page offers the gift box with every allergen of what it holds, and no free-from claim',
+  check(repo) {
+    const p = probe(repo);
+    if ('error' in p) return p.error;
+    const g = p.found.page;
+    const err = broke(g);
+    if (err) return `The order page's code in \`website/order.js\` stopped with an error: ${quote(err)}. The check calls \`onlineItems\` and \`itemRow\` from it.`;
+    if (!g.offered) return '`onlineItems` in `website/order.js` doesn\'t offer the pastry gift box: Nadia wants it ordered online too (Your turn step 3).';
+    const missing = g.allergens.filter((/** @type {string} */ a) => !g.row.toLowerCase().includes(String(a).toLowerCase()));
+    if (missing.length) return `The gift box's row on the order page leaves out ${missing.map((/** @type {string} */ m) => `"${m}"`).join(', ')}, which what it holds contains. Show \`allergensOf\` for the box, from \`lib/menu.js\`.`;
+    if (/nut[\s-]?free|\bfree from\b/i.test(g.row)) return 'The gift box\'s row on the order page says it is free from something: Sam\'s note says nut-free, but the morning bun has almonds. Say what it contains, never what it\'s free from.';
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const typo = {
+  text: 'the order page\'s heading says "Christmas"',
+  check(repo) {
+    const html = repo.read('website/order.html');
+    if (html === null) return 'There\'s no `website/order.html`. Put it back with `git checkout -- website/order.html`, then fix its heading.';
+    if (/Chirstmas/.test(html)) return '`website/order.html` still says "Chirstmas". Fix the one word in this session (Your turn step 3).';
+    const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html);
+    if (!h1 || !/Christmas/.test(h1[1] ?? '')) return 'The order page\'s heading no longer says "Christmas". Fix only the misspelt word, and keep the heading.';
+    return true;
+  },
+};
+
+/** @type {Item} */
+export const tests = {
+  text: '`npm test` passes, with a test for the quantity check',
+  check(repo) {
+    const run = runNodeTests(repo.dir, ['test/*.test.js']);
+    if (!run.started) return `${run.error} Run \`npm test\` yourself and read what it prints.`;
+    const failed = run.tests.find((t) => t.status === 'fail');
+    if (failed) return `\`npm test\` fails: "${quote(failed.name)}"${failed.message ? `: ${quote(failed.message.split('\n')[0] ?? '')}` : ''}. Fix the code or the test that's wrong, not the test's reason.`;
+    let changed = '';
+    try {
+      const start = repo.gitLocal('rev-list', '--max-parents=0', 'HEAD').split('\n').filter(Boolean).at(-1) ?? 'HEAD';
+      changed = `${repo.gitLocal('diff', '--name-only', start, '--', 'test')}\n${repo.gitLocal('ls-files', '--others', '--exclude-standard', '--', 'test')}`;
+    } catch {
+      return true;
+    }
+    const files = changed.split('\n').map((l) => l.trim().replace(/^.*?(?=test\/)/, '')).filter((f) => f && f !== 'test/slots.test.js');
+    if (!files.length) return 'No test changed but `test/slots.test.js`: the kit asks for a test with a handler change. Ask Claude to add one that sends a bad quantity to `POST /api/orders`.';
+    return true;
+  },
+};
+
 /** @type {Item[]} */
-export const items = [patterns, findings, cost];
+export const items = [patterns, findings, cost, capacity, quantity, kitchen, page, typo, tests];
