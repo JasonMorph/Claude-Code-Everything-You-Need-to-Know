@@ -8,6 +8,7 @@ export function applyLesson(options: {
   copy: string;
   id: string;
   solutionsDir?: string;
+  env?: NodeJS.ProcessEnv;
 }): void;
 export function replay(options: {
   repoRoot: string;
