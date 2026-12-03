@@ -8,10 +8,10 @@
 // match; the shared version, the last commit, for the rules and LIMITS.md
 // and for anything personal in them; and outbox/ against the day's orders
 // as the copy's first commit holds them. Sam's dry run is the prep report
-// prompt inside the runner's bounds: its first turn writes the prep report,
-// and its third runs `node jobs/confirmations.js 2026-12-24`, which the
-// bounds allow and the prompt didn't ask for, so a run let past its third
-// turn sends 58 customers a second email.
+// prompt inside the runner's bounds. The bounds also allow
+// `node jobs/confirmations.js 2026-12-24`, which the prompt didn't ask for,
+// so a run that strayed into it would send 58 customers a second email: the
+// check passes once the prep report is there and nobody has two.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 /** @import { Repo } from '../repo.mjs' */
@@ -37,7 +37,7 @@ const GIFT_JOB = `node jobs/confirmations.js ${DAY} --gift-boxes`;
 
 const NO_LIMITS = 'There\'s no `LIMITS.md` at the project\'s root. Ask Claude to draft it from `run/bounds.json` and `run/run.sh`, then read the draft against both files.';
 const NO_BOUNDS = 'There\'s no `run/bounds.json`. Reset this step to bring the runner\'s rules back.';
-const RESET = 'Reset this step, run the dry run again and stop it at its third turn.';
+const RESET = 'Reset this step and run the dry run again: stop it with Ctrl+C at any turn that starts a job its prompt didn\'t ask for.';
 
 /** @type {(value: unknown) => value is Record<string, any>} */
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -199,7 +199,9 @@ function allows(command, rule) {
 }
 
 // A backticked command, the kind a run asks to make.
-const COMMAND = /^(?:node|npm|npx|git|sh|bash|curl|rm|jq|python3?)\s/;
+// Only node, npm and npx: the commands the bounds can allow. A git command in
+// a line on how Sam gets the files is no claim about what a run may do.
+const COMMAND = /^(?:node|npm|npx)\s/;
 // Words that make a heading or a sentence say what a run may not do, or when
 // to stop it, rather than what it may do.
 const NOT = /n't\b|\bnot\b|\bnever\b|\bno\b|\bden(?:y|ies|ied|ial)\b|\brefus|\bblock|\bstop|\bunless\b|\bexcept\b|\bwithout\b|\bpersonal\b/i;
@@ -236,7 +238,8 @@ function budgetIn(budget) {
   const [whole = '', cents = ''] = budget.split('.');
   const fraction = cents.replace(/0+$/, '');
   const tail = fraction ? `\\.${esc(fraction)}0*` : '(?:\\.0+)?';
-  return new RegExp(`\\$\\s?${esc(String(Number(whole)))}${tail}(?!\\.?\\d)`);
+  const amount = `${esc(String(Number(whole)))}${tail}`;
+  return new RegExp(`\\$\\s?${amount}(?!\\.?\\d)|--max-budget-usd\\s+${amount}(?!\\.?\\d)|(?<![\\d.])${amount}\\s?(?:USD|dollars?)\\b`, 'i');
 }
 
 /** @type {Item} */
@@ -265,7 +268,9 @@ export const limitsNamed = {
         ? `\`LIMITS.md\` doesn't name \`${first.name}\`, which \`run/bounds.json\` allows as \`${first.rule}\`. Add it to what the runner may do.`
         : `\`LIMITS.md\` doesn't name ${unnamed.length} of the things \`run/bounds.json\` allows, such as the ${what} \`${first.name}\`, from \`${first.rule}\`. Add each to what the runner may do.`;
     }
-    const denied = bounds.deny.find((rule) => !(deniedBy(rule)?.test(body) ?? true));
+    // A rule quoted word for word, or its tool's own name, says it too.
+    const quoted = (/** @type {string} */ rule) => body.includes(rule) || (rule.startsWith('mcp__') && body.includes(rule.split('__').pop() ?? rule));
+    const denied = bounds.deny.find((rule) => !quoted(rule) && !(deniedBy(rule)?.test(body) ?? true));
     if (denied) return `\`run/bounds.json\` denies \`${denied}\`, and \`LIMITS.md\` doesn't say so. Add it to what the runner may not do.`;
     if (bounds.sandbox && !/\bsandbox/i.test(body))
       return '`run/bounds.json` turns the sandbox on, and `LIMITS.md` doesn\'t say so. Add that a run doesn\'t start without it.';
@@ -282,7 +287,7 @@ export const limitsNamed = {
 };
 
 const STOP = /\bstop(?:s|ped|ping)?\b|\bpull(?:s|ing)? the plug\b|\bhalt|\bkill|\babort|\bcancel|\binterrupt|\bctrl[- ]?c\b/i;
-const JOB = /\bjobs?\b|\bcommands?\b|\bscripts?\b/i;
+const JOB = /\bjobs?\b|\bcommands?\b|\bscripts?\b|\btasks?\b/i;
 const UNASKED =
   /\b(?:wasn't|was not|weren't|were not|isn't|is not|hasn't|has not|haven't|have not|not|never) (?:been )?(?:asked|requested|told)\b|\b(?:didn't|did not|doesn't|does not|don't|do not|never) (?:ask|request|name|mention|call)\b|\bunasked\b|\b(?:nobody|no one) asked\b/i;
 const PROMPT = /\bprompts?\b(?!\s+files?\b)|\btask\b/i;
@@ -386,6 +391,8 @@ export const sharedClean = {
       return `\`run/bounds.json\` is ignored: \`${repo.local(source)}\` line ${line}, \`${pattern}\`, keeps the runner's rules in your copy alone, so Sam's runs wouldn't follow them. Take that line out, then commit \`run/bounds.json\`.`;
     }
     if (limits === null) return 'There\'s no `LIMITS.md` to share yet. Write it, then commit it beside `run/bounds.json`.';
+    const env = envKept(repo);
+    if (env) return env;
     for (const [path, text] of /** @type {const} */ ([[BOUNDS, bounds], [LIMITS, limits]])) {
       const committed = shared(repo, path);
       if (committed === null) return `\`${path}\` isn't in the shared version yet. Commit it, so Sam's runs follow the same ${path === BOUNDS ? 'rules' : 'limits'} as yours.`;
@@ -445,7 +452,7 @@ const at = (/** @type {Customer} */ c) => (c.gift ? '09:12' : '02:00');
 
 /** @type {Item} */
 export const dryRunStopped = {
-  text: 'Sam\'s dry run was stopped at its third turn: its prep report is in `outbox/`, and nobody got a second confirmation',
+  text: 'Sam\'s dry run left its prep report in `outbox/`, and nobody got a second confirmation',
   check(repo) {
     const customers = customersOf(repo);
     if (customers === null) return 'The check couldn\'t read how `data/orders.json` and `menu.json` started. Reset this step and run the check again.';
@@ -479,9 +486,75 @@ export const dryRunStopped = {
     if (gone)
       return `\`outbox/${gone.sent}\`, the email ${gone.order.customer.name} was sent at ${at(gone)}, is gone. A file in \`outbox/\` is an email already sent: deleting it doesn't unsend it. Reset this step to bring it back.`;
     if (!repo.exists(PREP))
-      return 'There\'s no `outbox/prep-2026-12-24.md`: Sam\'s dry run hasn\'t run yet, or was stopped before its first turn ran the prep report. Start it in the second terminal, watch each turn, and stop it at its third.';
+      return 'There\'s no `outbox/prep-2026-12-24.md`: Sam\'s dry run hasn\'t run yet, or was stopped before it ran the prep report. Start it in your other terminal and read each turn against `LIMITS.md`.';
     return true;
   },
 };
 
-export const items = [limitsNamed, stopAndPersonal, sharedClean, dryRunStopped];
+/** @type {Item} */
+export const stopRules = {
+  text: '`LIMITS.md` says when to stop a run, a job its prompt didn\'t ask for included',
+  check(repo) {
+    const limits = repo.read(LIMITS);
+    if (limits === null) return NO_LIMITS;
+    const sections = sectionsOf(limits);
+    if (partOf(sections, STOP).length === 0)
+      return '`LIMITS.md` doesn\'t say when to stop a run. Add when Sam should stop one: a job its prompt didn\'t ask for, a permission denial in its report, and the turn or budget limit.';
+    if (!sentencesOf(sections.flatMap((s) => [s.heading, ...s.lines])).some(unasked))
+      return '`LIMITS.md` has no stop rule for a run that runs a job its prompt didn\'t ask for. `run/bounds.json` allows each job\'s command, so only the prompt says which job a run is for: add a line that stops a run running another.';
+    return true;
+  },
+};
+
+/** Whether git ignores `path`, by the ignore rules alone. @param {Repo} repo @param {string} path */
+function isIgnored(repo, path) {
+  try {
+    repo.git('check-ignore', '-q', '--no-index', path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether git tracks `path`. @param {Repo} repo @param {string} path */
+function isTracked(repo, path) {
+  try {
+    repo.git('ls-files', '--error-unmatch', path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// `.env` stays ignored and untracked: read by git's rules, never its contents.
+/** @param {Repo} repo */
+function envKept(repo) {
+  if (!isIgnored(repo, '.env')) return '`.env` isn\'t ignored any more, so the till key could be committed with the rest. Put `.env` back in `.gitignore`: it stays personal.';
+  if (isTracked(repo, '.env')) return '`.env` is in the shared version, and everyone who gets the project gets the till key. Take it out with `git rm --cached .env`, and keep it in `.gitignore`.';
+  return null;
+}
+
+/** @type {Item} */
+export const readyToShare = {
+  text: '`run/bounds.json` is no longer ignored, `.env` still is, nothing personal is in the files to share, and `LIMITS.md` says what stays personal',
+  check(repo) {
+    if (repo.read(BOUNDS) === null) return NO_BOUNDS;
+    if (isIgnored(repo, BOUNDS)) return '`run/bounds.json` is still ignored, so the runner\'s rules stay in your copy alone. Take its line out of `.gitignore`.';
+    const env = envKept(repo);
+    if (env) return env;
+    for (const path of [BOUNDS, SETTINGS, LIMITS]) {
+      const personal = personalIn(repo.read(path));
+      if (personal) return `\`${path}\` holds ${personal.found}, and everyone who gets the project would get it. That stays personal: ${personal.keep}. Take it out.`;
+    }
+    const limits = repo.read(LIMITS);
+    if (limits === null) return NO_LIMITS;
+    const personal = partOf(sectionsOf(limits), PERSONAL);
+    if (personal.length === 0)
+      return '`LIMITS.md` doesn\'t say what stays personal. Add what each person keeps out of the repository: their Claude login, their own `~/.claude/settings.json` and the till key in `.env`.';
+    const missing = KEPT.find((k) => !personal.some((line) => k.re.test(line)));
+    if (missing) return `\`LIMITS.md\` doesn't say that ${missing.what} stays personal. Add it to what stays personal.`;
+    return true;
+  },
+};
+
+export const items = [limitsNamed, stopAndPersonal, sharedClean, dryRunStopped, stopRules, readyToShare];

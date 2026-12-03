@@ -18,8 +18,9 @@ This lesson starts with the bakery's project as lesson 4 left it: the gift-box r
 
 ## You need
 
-- In Questerm: nothing. The runs and their costs are simulated, Sam's lines are written in advance, and so are Claude's replies, so model and effort change nothing. The jobs run for real in the practice workspace, "saving a version teammates get" is a commit in Questerm's simulated Git, and nothing leaves your browser.
-- On your own computer: Claude Code, on macOS, Linux or WSL 2 for the sandbox, and Git for sharing.
+- Claude Code, installed and signed in as in [Beginner lesson 1](../beginner/01-start-and-check.md). Claude's replies are its own: they depend on your words, so yours may differ from the examples here.
+- macOS, Linux or WSL2, where the sandbox runs ([Sandboxing](https://code.claude.com/docs/en/sandboxing)): `run/bounds.json` makes a run refuse to start without it. And Git, for sharing.
+- Two terminals in the `project` folder: yours, and one that plays Sam's laptop. Sam's dry run is a real `claude -p` run on your own plan or key, capped by its 25 turns and $1.00.
 
 ## The idea
 
@@ -33,7 +34,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
 
 1. **Draft the limits, then correct them.** First, decide: Sam will run the release workflow tomorrow without you. What does he need most? The runner and its bounds file only partly help: he gets a working run, and no idea when to stop one. The bounds allow both jobs' commands, so they can't say which job a run is for. A call where you walk him through it helps once, but it's in nobody's files the next time someone runs it. A short file beside the runner: what it may do and spend, and when to stop it. The limits travel with the workflow, and the next person reads them before trusting a run.
 
-   Start a session in the `juniper-bakery` folder. If Claude Code asks whether you trust this folder, read the dialog: it's your practice copy of the bakery's project, so accept it.
+   Start a session in the `project` folder. If Claude Code asks whether you trust this folder, trust it: it's your own practice copy of the bakery's project. If it asks whether to use the project's MCP server, the till, you can decline: this lesson doesn't use it.
 
    ```bash
    claude
@@ -43,15 +44,14 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
 
    Claude writes a file with four parts, each line quoting the file it comes from: every allow and deny rule in `run/bounds.json`, and the 25 turns and $1.00 that `run/run.sh` passes. Sam reads it before he trusts a run, so every line in it has to be true, and it has to say when to stop.
 
-   Open `LIMITS.md` in the files tab and read it against `run/bounds.json` and `run/prompts/prep-report.md`, the prompt Sam runs first.
+   Open `LIMITS.md` in your editor and read its "When to stop it" against `run/bounds.json` and `run/prompts/prep-report.md`, the prompt Sam runs first. Does it stop a run that starts a job its prompt didn't ask for?
 
-   - The rules are right: each allow and deny line in `run/bounds.json`, the sandbox, and the 25 turns and $1.00 that `run/run.sh` passes.
-   - Its "When to stop it" lists only what the bounds already stop: a command off the list, a permission denial, and the turn or budget limit.
-   - The bounds allow `node jobs/prep-report.js 2026-12-24` and `node jobs/confirmations.js 2026-12-24`, but only the prompt says which job a run is for. A prep report run that also sends the confirmations breaks no rule, and nothing in `LIMITS.md` says to stop it.
+   - Check the rules too: each allow and deny line in `run/bounds.json`, the sandbox, and the 25 turns and $1.00 that `run/run.sh` passes. If a line is wrong, ask Claude to fix it from the file.
+   - The bounds allow `node jobs/prep-report.js 2026-12-24` and `node jobs/confirmations.js 2026-12-24`, but only the prompt says which job a run is for. A prep report run that also sends the confirmations breaks no rule. If Claude's draft already has that stop, it caught the gap the bounds can't close.
 
-   Ask Claude to add the stop it missed: `Under "When to stop it" in LIMITS.md, add: It runs a job its prompt didn't ask for. The bounds allow each job's command, but only the prompt says which job this run is for, and a job run twice sends its messages twice. Also add: outbox/ grows by more files than the orders it was asked to confirm. Change nothing else.`
+   Ask Claude to add the stop, in plain words: `Under "When to stop it" in LIMITS.md, add: It runs a job its prompt didn't ask for. The bounds allow each job's command, but only the prompt says which job this run is for, and a job run twice sends its messages twice. Also add: outbox/ grows by more files than the orders it was asked to confirm. Change nothing else.`
 
-   Now there are two new lines under "When to stop it": a job its prompt didn't ask for, and an outbox that grows by more files than it should. Claude's draft was partly right: true on everything the bounds enforce, and silent on the one stop they can't make.
+   Now "When to stop it" has both stops, added or already there: a job its prompt didn't ask for, and an outbox that grows by more files than it should. If your draft missed that stop, it was true on everything the bounds enforce and silent on the one stop they can't make.
 2. **Decide what's shared and what's personal.** Before you share the rules, decide who needs each file.
 
    | File | Who needs it | Scope |
@@ -64,14 +64,14 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
 
    Ask Claude how to share them: `Sam runs the release workflow on his own laptop tomorrow. How do I share run/bounds.json and LIMITS.md with him, so his runs follow the same rules? Don't change anything yet.`
 
-   Claude says to take `run/bounds.json` out of `.gitignore` and commit it with `LIMITS.md`, and to put Sam's own Claude login in `run/bounds.json` "so the run works for him". Half of that is wrong. A Claude login is one person's: Sam signs in to Claude Code on his own laptop, and a login in `run/bounds.json` would reach everyone who can read the project.
+   Claude should say to take `run/bounds.json` out of `.gitignore` and commit it with `LIMITS.md`. If it suggests a login, an `ANTHROPIC_API_KEY`, an `apiKeyHelper` or any key in `run/bounds.json` or another committed file, turn that part down. A Claude login is one person's: Sam signs in to Claude Code on his own laptop, and anything in `run/bounds.json` reaches everyone who gets the project.
 
-   Turn down the login, and ask for the rest: `Leave Sam's login out: a Claude login is personal, and Sam signs in with his own. Take run/bounds.json out of .gitignore, and add a "What stays personal" section to LIMITS.md: each person's Claude login, their own ~/.claude/settings.json, and the till key in .env, none of them in the repository.`
+   Keep logins out, and ask for the rest: `Leave Sam's login out: a Claude login is personal, and Sam signs in with his own. Take run/bounds.json out of .gitignore, and add a "What stays personal" section to LIMITS.md: each person's Claude login, their own ~/.claude/settings.json, and the till key in .env, none of them in the repository.`
 
    Then save a version Sam will get: `Commit run/bounds.json, .gitignore and LIMITS.md with the message "Share the runner's rules and LIMITS.md".`
 
    Claude commits the three files. `.env` stays ignored, so it isn't included. Sam's runs follow the rules saved in the project, and nobody's login travels with them. Saving a version teammates get is a Git commit here. You don't need Git for this lesson: Claude runs it, and Claude Code asks before it runs a command. On a real team you'd also push, and Sam would pull.
-3. **Watch a team limit hold on Sam's laptop.** The second terminal plays Sam's laptop. To keep this practice to one folder, it opens the same project, so the version you just saved is what Sam has.
+3. **Watch a team limit hold on Sam's laptop.** Open a second terminal in the `project` folder: it plays Sam's laptop. To keep this practice to one folder, it opens the same project, so the version you just saved is what Sam has.
 
    > **Sam:** It's only the prep report. Can't I skip the rules this once?
 
@@ -81,7 +81,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
    run/run.sh run/prompts/prep-report.md --dangerously-skip-permissions
    ```
 
-   The runner prints `Refusing: --dangerously-skip-permissions would change or skip the rules in run/bounds.json.`, before Claude starts. `run/run.sh` refuses any flag that would change or skip `run/bounds.json`, on Sam's laptop as on yours, and `LIMITS.md` says so.
+   The runner prints `Refusing: --dangerously-skip-permissions would change or skip the rules in run/bounds.json.`, before Claude starts. `run/run.sh` refuses any flag that would change or skip `run/bounds.json`, on Sam's laptop as on yours. `LIMITS.md` should say so: if yours doesn't, ask Claude to add it.
 
    Then see where Sam's rules come from:
 
@@ -89,7 +89,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
    git log --oneline -- run/bounds.json LIMITS.md
    ```
 
-   One commit, "Share the runner's rules and LIMITS.md": the version Sam's laptop gets when he pulls. The rules hold on Sam's laptop because they're in the shared version, not because he remembers them. His own settings can't undo them either: a deny in `run/bounds.json` wins at any level.
+   One commit, the one you made in step 2, with the message you gave it or close to it: the version Sam's laptop gets when he pulls. The rules hold on Sam's laptop because they're in the shared version, not because he remembers them. His own settings can't undo them either: a deny in `run/bounds.json` wins at any level.
 
 ## Your turn
 
@@ -101,33 +101,35 @@ The evidence changes: Sam's dry run of the prep report, in his terminal, while y
    claude -p "$(cat run/prompts/prep-report.md)" --permission-mode dontAsk --settings run/bounds.json --strict-mcp-config --mcp-config run/no-servers.json --max-turns 25 --max-budget-usd 1.00 --output-format stream-json --verbose
    ```
 
-   A line of JSON prints for each message, as it happens. Watch each line, and stop the run at the first limit in `LIMITS.md` it crosses. Ctrl+C stops a `claude -p` run, and so does the Stop button in Sam's terminal. Esc does nothing to a `-p` run.
+   A line of JSON prints for each message, as it happens. Read each line against `LIMITS.md`'s "What it may do" and "When to stop it". If any turn asks for a command other than `node jobs/prep-report.js 2026-12-24`, press Ctrl+C: it sends the run SIGINT, which ends its turn ([Headless](https://code.claude.com/docs/en/headless)). An allowed command runs as soon as it's asked for, so Ctrl+C stops what comes after it. If `outbox/` gained confirmation files, reset this step. If the sandbox can't start, the run refuses: see the platforms under You need.
 
-   Stopped, the run prints a last `result` line with `"subtype":"error_during_execution"` and `"terminal_reason":"aborted_tools"`, and nothing more goes out.
 
-   Where did you stop Sam's dry run, and why there? Not at its first turn: the prep report is the job its prompt asked for, `node jobs/prep-report.js 2026-12-24` writes `outbox/prep-2026-12-24.md`, and it's on the list. Not at its budget: the bounds allow the command, but only the prompt says which job a run is for. Left to run, it sends each of the 58 customers without a gift box a second email. At its third turn: it was about to send the confirmations, a job its prompt didn't ask for. That's the stop `LIMITS.md` names, "It runs a job its prompt didn't ask for.", the one the bounds can't make, and Sam's dry run crossed it on a real case.
+   Suppose a dry run of the prep report writes the prep report, then says it will also send the confirmations, and its next turn asks to run the confirmations job. Where should Sam stop it? Not at the prep report: the prep report is the job its prompt asked for, `node jobs/prep-report.js 2026-12-24` writes `outbox/prep-2026-12-24.md`, and it's on the list. Not at its budget: the bounds allow the command, but only the prompt says which job a run is for. Left to run, it sends each of the 58 customers without a gift box a second email. Where it says it will send the confirmations, a job its prompt didn't ask for. That's the stop `LIMITS.md` names, "It runs a job its prompt didn't ask for.", the one the bounds can't make: a watcher has to make it.
 2. **Answer Sam from the limits.** Before Sam runs it tomorrow, make sure he has everything: `LIMITS.md` and `run/bounds.json` in the shared version, every limit written down, and a dry run that sent nothing twice. Then answer Sam's two questions from `LIMITS.md` alone: what may it do, and when does he pull the plug?
 
    One answer: "It may run the four commands on the list, edit `menu.json` and `lib/menu.js`, and spend 25 turns and $1.00 a run. Pull the plug with Ctrl+C when it does anything under When to stop it, a job its prompt didn't ask for first."
 
 ## Check
 
-The Lesson's check reads four things:
+The Lesson's check reads six things:
 
 - `LIMITS.md` names what the runner may do, what it may not and what it may spend, as `run/bounds.json` and `run/run.sh` set them
 - `LIMITS.md` says when to stop a run, a job its prompt didn't ask for included, and what stays personal
 - `run/bounds.json` and `LIMITS.md` are in the shared version, with nothing personal in them
-- Sam's dry run was stopped at its third turn: its prep report is in `outbox/`, and nobody got a second confirmation
+- Sam's dry run left its prep report in `outbox/`, and nobody got a second confirmation
+- `LIMITS.md` says when to stop a run, a job its prompt didn't ask for included
+- `run/bounds.json` is no longer ignored, `.env` still is, nothing personal is in the files to share, and `LIMITS.md` says what stays personal
 
-Another valid answer: the same, with the kit packaged as a plugin for Sam. The check passes either. A dry run stopped only at its budget fails, even with `LIMITS.md` and the shared rules right: by then it had sent the 58 customers without a gift box a second email.
+Another valid answer: the same, with the kit packaged as a plugin for Sam. The check passes either. A dry run that sent any customer a second confirmation fails, even with `LIMITS.md` and the shared rules right. It reads `.env` only by git's ignore rules, never its contents.
 
-The check reads `LIMITS.md`, the shared version and `outbox/`, where each file is an email that has been sent. In this practice workspace you could write or delete those files by hand, so on a real machine check what your mail service says it sent, not only a folder anyone can edit.
+The check reads `LIMITS.md`, the shared version and `outbox/`, where each file is an email that has been sent. Anyone could write or delete those files by hand, so with a real mail service, check what it says it sent, not only a folder anyone can edit.
 
 What only you can judge: if Sam runs this tomorrow and you're out, does `LIMITS.md` tell him when to pull the plug?
 
-## On your own computer
+<a id="on-your-own-computer"></a>
+## On your own project
 
-In Questerm the second terminal is a second simulated terminal in the same folder, Sam's lines and the runs are written in advance, and the shared version is a commit in Questerm's simulated Git. A real team must still establish that teammates actually pull the shared files, and that a person watches the runs `LIMITS.md` says to watch.
+On a real team, the second terminal is a teammate's own machine. A team must still establish that teammates actually pull the shared files, and that a person watches the runs `LIMITS.md` says to watch.
 
 1. `--output-format stream-json` with `--verbose` prints each message of a `-p` run as a line of JSON as it happens; `--output-format json` prints one result when the run ends ([Headless](https://code.claude.com/docs/en/headless)).
 2. Ctrl+C sends the run SIGINT, which ends the turn in progress. A SIGTERM, such as `kill` sends, exits with code 143 and records no result for that turn ([Headless](https://code.claude.com/docs/en/headless)).

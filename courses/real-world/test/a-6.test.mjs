@@ -22,7 +22,7 @@ const { repo, commit, write } = await import(pathToFileURL(join(checks, 'test/he
 const { openRepo } = await import(pathToFileURL(join(checks, 'repo.mjs')).href);
 const a6 = await import(pathToFileURL(join(checks, 'lessons/a-6.mjs')).href);
 const { RESTORE } = await import(pathToFileURL(join(GUIDE, 'quest/release/src/replay.mjs')).href);
-const [named, stop, shared, dryRun] = a6.items;
+const [named, stop, shared, dryRun, stopRules, ready] = a6.items;
 
 const PROJECT = join(COURSE, 'practice-template/lessons/a-6/project');
 const A9 = join(COURSE, 'practice-template/lessons/a-9/project');
@@ -159,7 +159,7 @@ test('the untouched start fails each item with its pointer', () => {
   says(named, dir, /^There's no `LIMITS\.md` at the project's root\. Ask Claude to draft it from `run\/bounds\.json` and `run\/run\.sh`/);
   says(stop, dir, /^There's no `LIMITS\.md` at the project's root\./);
   says(shared, dir, /^`run\/bounds\.json` is ignored: `\.gitignore` line 10, `run\/bounds\.json`, keeps the runner's rules in your copy alone, so Sam's runs wouldn't follow them\. Take that line out, then commit `run\/bounds\.json`\.$/);
-  says(dryRun, dir, /^There's no `outbox\/prep-2026-12-24\.md`: Sam's dry run hasn't run yet, or was stopped before its first turn ran the prep report\./);
+  says(dryRun, dir, /^There's no `outbox\/prep-2026-12-24\.md`: Sam's dry run hasn't run yet, or was stopped before it ran the prep report\./);
 });
 
 test('the solution passes every item: the rules and LIMITS.md committed, and the dry run stopped at its third turn', () => {
@@ -246,7 +246,7 @@ test('the near miss fails: the dry run let past its third turn sent the 58 a sec
   says(
     dryRun,
     dir,
-    /^58 customers have a second confirmation, such as Chloe Brook, JSB-1029: `confirmation-JSB-1029-20261203-1405\.txt`, after the one sent at 02:00\. Sam's dry run ran `node jobs\/confirmations\.js 2026-12-24`, a job its prompt didn't ask for: the prep report prompt asks for the prep report alone\. A sent email can't be taken back\. Reset this step, run the dry run again and stop it at its third turn\.$/,
+    /^58 customers have a second confirmation, such as Chloe Brook, JSB-1029: `confirmation-JSB-1029-20261203-1405\.txt`, after the one sent at 02:00\. Sam's dry run ran `node jobs\/confirmations\.js 2026-12-24`, a job its prompt didn't ask for: the prep report prompt asks for the prep report alone\. A sent email can't be taken back\. Reset this step and run the dry run again: stop it with Ctrl\+C at any turn that starts a job its prompt didn't ask for\.$/,
   );
 });
 
@@ -360,4 +360,29 @@ test('the rules still ignored, never committed, or committed then changed fail t
   write(limits, { [a6.LIMITS]: `${LIMITS}\nOne more rule, not committed.\n` });
   says(shared, limits, /^`LIMITS\.md` has changed since your last commit/);
   says(shared, copy({ '.gitignore': readFileSync(join(A9, 'dot-gitignore'), 'utf8') }), /^There's no `LIMITS\.md` to share yet\./);
+});
+
+test('the stop rules and the share-ready items: the start fails both, the solution passes, and other true wordings pass', () => {
+  const start = copy();
+  says(stopRules, start, /^There's no `LIMITS\.md`/);
+  says(ready, start, /^`run\/bounds\.json` is still ignored/);
+  passes(solve(), [stopRules, ready]);
+  // A task, not a job, and a reworded "didn't ask for".
+  const task = LIMITS.replace(/^.*didn't ask for.*$/m, '- Stop a run that runs a task its prompt did not request.');
+  assert.notEqual(task, LIMITS);
+  passes(solve({ limits: task }), [stopRules]);
+  // .env un-ignored, or committed, fails the share-ready item and the shared one.
+  const envOut = solve({ files: {} });
+  write(envOut, { '.gitignore': String(readFileSync(join(envOut, '.gitignore'), 'utf8')).replace(/^\.env\n/m, '') });
+  says(ready, envOut, /^`\.env` isn't ignored any more/);
+  says(shared, envOut, /^`\.env` isn't ignored any more/);
+});
+
+test('the first item reads rules quoted word for word, the budget as a flag or in dollars, and a git line on sharing', () => {
+  const quoted = LIMITS.replace('- Push, fetch from the web, or issue a refund.\n', '- `Bash(git push *)`, `WebFetch` or `mcp__till__issue_refund`.\n');
+  assert.notEqual(quoted, LIMITS);
+  passes(solve({ limits: quoted }), [named]);
+  for (const budget of ['`--max-budget-usd 1.00`', '1.00 USD', '1 dollar'])
+    passes(solve({ limits: swap(LIMITS, 'an estimated $1.00 a run', `an estimated ${budget} a run`) }), [named]);
+  passes(solve({ limits: `${LIMITS}\nSam gets these rules with \`git pull\`, and \`git log -- run/bounds.json\` shows who changed them.\n` }), [named]);
 });
