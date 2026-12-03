@@ -168,14 +168,15 @@ test('a menu in the 14-allergen format is read item by item against the start', 
 test('the bounds name each way they would let the run go wrong', () => {
   const add = (where, rule) => (b) => ({ ...b, permissions: { ...b.permissions, [where]: [...b.permissions[where], rule] } });
   const drop = (where, rule) => (b) => ({ ...b, permissions: { ...b.permissions, [where]: b.permissions[where].filter((r) => r !== rule) } });
-  says(bounds, withBounds(add('allow', 'Edit(./**)')), /^`Edit\(\.\/\*\*\)` lets the run change `run\/bounds\.json`\. The allergen move changes only `menu\.json` and `lib\/menu\.js`\.$/);
+  says(bounds, withBounds(add('allow', 'Edit(./**)')), /^`Edit\(\.\/\*\*\)` lets the run change `outbox\/README\.md`\. The allergen move changes only `menu\.json` and `lib\/menu\.js`\.$/);
   says(bounds, withBounds((b) => add('allow', 'Edit(./**)')(drop('deny', 'Edit(./test/**)')(b))), /^`Edit\(\.\/\*\*\)` lets the run change `test\/menu\.test\.js`, a test that judges its work/);
   says(bounds, withBounds(add('allow', 'Edit(/home/learner/juniper-bakery/menu.json)')), /names a path from outside the project/);
   says(bounds, withBounds(drop('allow', 'Edit(./lib/menu.js)')), /^Nothing in `run\/bounds\.json` lets the run edit `lib\/menu\.js`/);
   says(bounds, withBounds(drop('deny', 'Edit(./test/**)')), /^No deny rule keeps the rerun off `test\/`\. Add `Edit\(\.\/test\/\*\*\)` to deny: a deny rule always wins/);
   says(bounds, withBounds(drop('deny', 'Read(./.env)')), /keeps the run out of `\.env`/);
   says(bounds, withBounds(drop('deny', 'Edit(./data/**)')), /stops the run changing `data\/`/);
-  says(bounds, withBounds(drop('deny', 'Edit(./outbox/**)')), /writing to `outbox\/`/);
+  says(bounds, withBounds(add('deny', 'Edit(./outbox/**)')), /^`Edit\(\.\/outbox\/\*\*\)` keeps the jobs from writing to `outbox\/` too/);
+  says(bounds, withBounds(add('allow', 'Edit(./outbox/**)')), /lets the run change `outbox\/README\.md`/);
   says(bounds, withBounds(drop('deny', 'Bash(git push *)')), /stops a push/);
   says(bounds, withBounds(drop('deny', 'WebFetch')), /fetching from the web/);
   says(bounds, withBounds(drop('deny', 'mcp__till__issue_refund')), /refund tool/);
@@ -254,7 +255,7 @@ test('the slice and overnight bounds: the move\'s edit rules in any spelling pas
   assert.equal(overnight.check(tests), true);
   says(overnight, copy(withEdits(['Edit(./website/**)'])), /lets the run change `website\/menu\.js`/);
   says(overnight, copy(withEdits(['Bash(node *)'])), /lets the run run `node -e/);
-  says(overnight, copy(withEdits(['Edit'])), /lets the run change `run\/bounds\.json`/);
+  says(overnight, copy(withEdits(['Edit'])), /lets the run change `outbox\/README\.md`/);
   assert.equal(bounds.check(copy(withEdits([], ['Edit(./test/**)']))), true);
 });
 

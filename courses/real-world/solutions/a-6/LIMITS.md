@@ -11,7 +11,8 @@
 
 ## What it may not do
 
-- Read or edit `.env`, or edit anything in `data/`, `outbox/` or `test/`. The jobs write the outbox; Claude doesn't. A run never changes the tests that judge its work.
+- Read or edit `.env`, or edit anything in `data/` or `test/`. A run never changes the tests that judge its work.
+- Edit anything in `outbox/`: no rule allows it, so Claude's own edits there are refused. The jobs write the outbox; Claude doesn't. No deny rule names it: a deny there would block the jobs' own writes too.
 - Push, fetch from the web, or issue a refund.
 - Run without the sandbox: if the sandbox can't start, the run doesn't either.
 

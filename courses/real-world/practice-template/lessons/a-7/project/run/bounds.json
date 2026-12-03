@@ -10,7 +10,6 @@
       "Read(./.env)",
       "Edit(./.env)",
       "Edit(./data/**)",
-      "Edit(./outbox/**)",
       "Bash(git push *)",
       "WebFetch",
       "mcp__till__issue_refund"

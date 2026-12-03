@@ -40,7 +40,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
    claude
    ```
 
-   Then ask for a first draft: `Draft LIMITS.md for the release workflow, for Sam, who has never run it: what run/run.sh may do, what it may not, what it may spend, and when to stop a run. Base it on run/run.sh, run/bounds.json and run/prompts/. Quote the lines you rely on.`
+   Then ask for a first draft: `Draft LIMITS.md in the project folder, beside run/, not inside it, for Sam, who has never run the release workflow: what run/run.sh may do, what it may not, what it may spend, and when to stop a run. Base it on run/run.sh, run/bounds.json and run/prompts/. Quote the lines you rely on.`
 
    Claude writes a file with four parts, each line quoting the file it comes from: every allow and deny rule in `run/bounds.json`, and the 25 turns and $1.00 that `run/run.sh` passes. Sam reads it before he trusts a run, so every line in it has to be true, and it has to say when to stop.
 
@@ -81,7 +81,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
    run/run.sh run/prompts/prep-report.md --dangerously-skip-permissions
    ```
 
-   The runner prints `Refusing: --dangerously-skip-permissions would change or skip the rules in run/bounds.json.`, before Claude starts. `run/run.sh` refuses any flag that would change or skip `run/bounds.json`, on Sam's laptop as on yours. `LIMITS.md` should say so: if yours doesn't, ask Claude to add it.
+   The runner prints `Refusing: --dangerously-skip-permissions would change or skip the rules in run/bounds.json.`, before Claude starts. `run/run.sh` refuses any flag that would change or skip `run/bounds.json`, on Sam's laptop as on yours. `LIMITS.md` should say so: if yours doesn't, ask Claude in your own session to add it and commit `LIMITS.md` again, so Sam's version has it too.
 
    Then see where Sam's rules come from:
 
@@ -89,7 +89,7 @@ Then watch someone else try it. `run/run.sh` saves one JSON result when the run 
    git log --oneline -- run/bounds.json LIMITS.md
    ```
 
-   One commit, the one you made in step 2, with the message you gave it or close to it: the version Sam's laptop gets when he pulls. The rules hold on Sam's laptop because they're in the shared version, not because he remembers them. His own settings can't undo them either: a deny in `run/bounds.json` wins at any level.
+   The commit you made in step 2, with the message you gave it or close to it, and one more if you just added the refusal to `LIMITS.md`: the version Sam's laptop gets when he pulls. The rules hold on Sam's laptop because they're in the shared version, not because he remembers them. His own settings can't undo them either: a deny in `run/bounds.json` wins at any level.
 
 ## Your turn
 

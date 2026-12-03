@@ -180,7 +180,11 @@ function judgeBounds(repo, stage) {
     if (!denied(['Read'], '.env') || !denied(['Edit', 'Write'], '.env'))
       return 'The deny list no longer keeps the run out of `.env`, the till\'s key. Keep `Read(./.env)` and `Edit(./.env)` in deny.';
     if (!denied(['Edit', 'Write'], 'data/orders.json')) return 'The deny list no longer stops the run changing `data/`, the orders. Keep `Edit(./data/**)` in deny.';
-    if (!denied(['Edit', 'Write'], 'outbox/README.md')) return 'The deny list no longer stops the run writing to `outbox/`, which sends messages. Keep `Edit(./outbox/**)` in deny.';
+    // Inside the sandbox an Edit deny rule also blocks commands' writes, so a
+    // deny on outbox/ would stop the jobs that send. No allow rule covers it
+    // (OTHERS above), so in dontAsk Claude's own edits there are refused.
+    const fenced = deny.find((rule) => covers(rule, ['Edit', 'Write'], 'outbox/README.md'));
+    if (fenced) return `${code(String(fenced))} keeps the jobs from writing to \`outbox/\` too: inside the sandbox, a deny rule for a path blocks commands' writes as well, so the confirmations would never go out. Take it out: no allow rule names \`outbox/\`, so in \`dontAsk\` Claude's own edits there are already refused.`;
     if (!deny.some((rule) => letsThrough(rule, 'git push origin main'))) return 'The deny list no longer stops a push. Keep `Bash(git push *)` in deny.';
     if (!deny.some((rule) => ruleOf(rule).tool === 'WebFetch')) return 'The deny list no longer stops the run fetching from the web. Keep `WebFetch` in deny.';
     if (!deny.some((rule) => ['mcp__till__issue_refund', 'mcp__till', 'mcp__till__*'].includes(String(rule).trim())))
