@@ -119,7 +119,7 @@ test("a planted network call, a planted process and a planted write each fail th
 });
 
 // spec: never-runs-claude
-test("the lesson folders may write and run git init, add and commit, and nothing more", () => {
+test("the lesson folders may write, run git init, add and commit, and run the course's lay-origin.mjs once, and nothing more", () => {
   const LAYS = "quest/host/src/lesson-folders.ts";
   const real = readFileSync(at(LAYS), "utf8");
   assert.deepEqual(planted(real, LAYS), []);
@@ -129,8 +129,100 @@ test("the lesson folders may write and run git init, add and commit, and nothing
     'execFileSync("curl", ["x"]);\n',
     'git("push", "origin", "main");\n',
     'git("config", "--global", "user.name", "x");\n',
+    // Node runs lay-origin.mjs beside the lessons, once, and nothing else.
+    'execFileSync(process.execPath, ["-e", x]);\n',
+    'execFileSync(process.execPath, [join(source, "..", "origin", "other.mjs"), p]);\n',
+    'execFileSync(process.execPath, [join(other, "..", "origin", "lay-origin.mjs"), p]);\n',
+    'execFileSync(process.execPath, [join(source, "..", "origin", "lay-origin.mjs"), p]);\n',
+    'source = "/tmp/elsewhere";\n',
+    // source keeps the value it was handed: no assignment, pattern or
+    // binding of its own, however written.
+    'source += "/../../elsewhere";\n',
+    'source ??= "/tmp/x";\n',
+    '[source] = ["/tmp/x"];\n',
+    '[...source] = "/tmp/x";\n',
+    '({ source } = { source: "/tmp/x" });\n',
+    'for (source of ["/tmp/x"]) break;\n',
+    'for (const source of ["/tmp/x"]) break;\n',
+    "try { x(); } catch (source) { y(source); }\n",
+    "function existsSync(source) { return source; }\n",
+    "const o = { join(source, p) { return p; } };\n",
+    'sour\\u0063e = "/tmp/x";\n',
+    "eval('source = \"/tmp/x\"');\n",
+    // Nor the names the call reads: join, env and process.
+    'const join = () => "/tmp/x.mjs";\n',
+    'import { resolve as join } from "node:path";\n',
+    'env.FOO = "1";\n',
+    'process.execPath = "/bin/sh";\n',
+    'globalThis.process = { execPath: "/bin/sh" };\n',
   ])
     assert.notDeepEqual(planted(`${real}\n${plant}`, LAYS), [], plant);
+  // The same, in place of the real call or what it reads.
+  const swap = (pairs) =>
+    pairs.reduce((text, [from, to]) => {
+      assert.ok(text.includes(from), from);
+      return text.replace(from, to);
+    }, real);
+  const CALL_IF =
+    '      if (existsSync(join(source, lesson, "origin.json")))\n';
+  const CATCH = "    } catch (error) {\n";
+  const OPTIONS = '{ cwd: project, env, stdio: ["ignore", "pipe", "pipe"] },';
+  for (const pairs of [
+    // A parameter named source, shadowing the copy's, around the call.
+    [
+      [CALL_IF, `      const run = (source: string) => {\n${CALL_IF}`],
+      [CATCH, `      };\n      run("/tmp/x");\n${CATCH}`],
+    ],
+    [[CALL_IF, `      for (const source of ["/tmp/x"])\n${CALL_IF}`]],
+    // Options other than the call's own.
+    [
+      [
+        OPTIONS,
+        '{ cwd: project, env: { ...env, NODE_OPTIONS: "--require /x" }, stdio: ["ignore", "pipe", "pipe"] },',
+      ],
+    ],
+    [
+      [
+        OPTIONS,
+        '{ cwd: project, env: { ...env, FOO: "1" }, stdio: ["ignore", "pipe", "pipe"] },',
+      ],
+    ],
+    [
+      [
+        OPTIONS,
+        '{ cwd: project, env, stdio: ["ignore", "pipe", "pipe"], shell: true },',
+      ],
+    ],
+    [
+      [
+        "            project,\n",
+        '            "--require=/x",\n            project,\n',
+      ],
+    ],
+    // An environment other than layEnv()'s as it stands.
+    [
+      [
+        "const env = layEnv();",
+        'const env = { ...layEnv(), NODE_OPTIONS: "--require /x" };',
+      ],
+    ],
+    [
+      [
+        "const env = layEnv();",
+        "const env = { ...layEnv(), GIT_CONFIG_PARAMETERS: \"'core.fsmonitor=/x'\" };",
+      ],
+    ],
+    [["  ...GIT_ENV,\n", '  ...GIT_ENV,\n  FOO: "1",\n']],
+    [
+      [
+        '  GIT_CONFIG_NOSYSTEM: "1",\n',
+        '  GIT_CONFIG_NOSYSTEM: "1",\n  GIT_CONFIG_PARAMETERS: "\'core.fsmonitor=/x\'",\n',
+      ],
+    ],
+  ]) {
+    const text = swap(pairs);
+    assert.notDeepEqual(planted(text, LAYS), [], text);
+  }
   assert.notDeepEqual(
     planted(
       'import { execFileSync } from "node:child_process";\nexecFileSync("git", ["init"]);\n',

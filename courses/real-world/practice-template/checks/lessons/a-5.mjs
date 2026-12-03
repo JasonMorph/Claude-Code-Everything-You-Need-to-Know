@@ -21,7 +21,15 @@
 // where GitHub reads it, as HEAD or Sam's branch holds it, whichever
 // changed it last. The merge item reads git: whether `main` holds Sam's
 // last commit, and the tests' result on the commit merged, or on the
-// branch's head at the origin while it waits, with the hold's reason.
+// branch's head at the origin while it waits, with the hold's reason. The
+// run keeps every test file the commit holds, so it runs every test the
+// origin's run would, and where the commit holds Sam's test file other than
+// as his last commit holds it, or not at all, it adds his version beside it:
+// loosening or deleting his test can't turn a run green, and a test added
+// to his file or another one still runs. The page is what is wrong, not the
+// test.
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { claudeArgWords, readWorkflow } from '../actions.mjs';
 import { runNodeTestsIn } from './node-tests.mjs';
 import { copyOfCommit, removeCopy } from './project-copy.mjs';
@@ -33,6 +41,8 @@ export const title = 'Claude review on a pull request';
 export const REVIEW = '.github/workflows/claude-review.yml';
 export const BRANCH = 'gift-boxes-online';
 export const NOTE = 'notes/gift-boxes-online.md';
+// Sam's test of the gift box, which the check runs as he wrote it.
+export const TEST = 'test/order-page.test.js';
 const TIMEOUT_MAX = 30;
 const TURNS_MAX = 8;
 // Sam's last commit on his branch, which nothing has judged at the start.
@@ -230,38 +240,104 @@ function samsLast(repo) {
   return null;
 }
 
-/** @type {Map<string, ReturnType<typeof runNodeTestsIn>>} */
+/** A file's text with its line endings as LF, or null. */
+const lf = (/** @type {string | null} */ text) => (text === null ? null : text.replace(/\r\n?/g, '\n'));
+
+/**
+ * A run of the tests, and where in it Sam's version of his test file ran
+ * beside the commit's own: null where the commit holds his file as he wrote
+ * it, or he has none.
+ * @typedef {{ run: ReturnType<typeof runNodeTestsIn>, his: string | null }} Tests
+ */
+
+/** @type {Map<string, Tests>} */
 const runs = new Map();
 
 /**
- * The check's own run of the project's tests on the files of `sha`.
+ * A path for Sam's test file beside `TEST`, in its folder so his relative
+ * imports resolve, named so `node --test` finds it, and free in `copy`.
+ * @param {string} copy
+ */
+function besideTest(copy) {
+  for (let n = 1; ; n += 1) {
+    const at = TEST.replace(/\.test\.js$/, `.sams${n > 1 ? `-${n}` : ''}.test.js`);
+    if (!existsSync(join(copy, at))) return at;
+  }
+}
+
+/**
+ * The check's own run of the project's tests on the files of `sha`, every
+ * one as the commit holds it, with Sam's test file as his last commit `last`
+ * holds it added beside his file where `sha` holds that file otherwise.
  * @param {Repo} repo
  * @param {string} sha
+ * @param {string} last
+ * @returns {Tests}
  */
-function testsAt(repo, sha) {
-  const known = runs.get(sha);
+function testsAt(repo, sha, last) {
+  const key = `${sha} ${last}`;
+  const known = runs.get(key);
   if (known) return known;
+  const his = fileAt(repo, last, TEST);
   const copy = copyOfCommit(repo.dir, sha, { prefix: 'bakery-run-' });
-  if (!copy) return /** @type {const} */ ({ started: false, error: `there is no commit ${short(sha)}` });
+  if (!copy) return { run: { started: false, error: `there is no commit ${short(sha)}` }, his: null };
   try {
-    const run = runNodeTestsIn(copy, []);
-    runs.set(sha, run);
-    return run;
+    /** @type {string | null} */
+    let at = null;
+    if (his !== null && lf(fileAt(repo, sha, TEST)) !== lf(his)) {
+      at = besideTest(copy);
+      writeFileSync(join(copy, at), his);
+    }
+    const tests = { run: runNodeTestsIn(copy, []), his: at };
+    runs.set(key, tests);
+    return tests;
   } finally {
     removeCopy(copy);
   }
 }
 
 /**
- * What failed in `run`, for a hint: the first failing test and its message.
+ * What failed in `run`, for a hint: the first failing test, of those
+ * `only` keeps where it's given, and its message.
  * @param {ReturnType<typeof runNodeTestsIn>} run
+ * @param {(test: import('./node-tests.mjs').TestResult) => boolean} [only]
  */
-function whatFailed(run) {
+function whatFailed(run, only = () => true) {
   if (!run.started) return run.error;
-  const failed = run.tests.find((t) => t.status === 'fail');
+  const failed = run.tests.find((t) => t.status === 'fail' && only(t));
   if (!failed) return 'the tests failed';
   const message = (failed.message ?? '').split('\n')[0];
   return `"${failed.name}" fails${message ? `: ${message}` : ''}`;
+}
+
+/**
+ * Whether a test in a run is one of the test file `path`'s.
+ * @param {string} path
+ * @returns {(test: import('./node-tests.mjs').TestResult) => boolean}
+ */
+const inFile = (path) => (test) => test.name === path || (test.at ?? '').replace(/\\/g, '/').startsWith(`${path}:`);
+
+/**
+ * When `sha` holds Sam's test file other than as he wrote it, the commit's
+ * own tests pass, and a test of his version, run beside it, fails: what the hint says of it, and what to
+ * ask Claude for. Else null.
+ * @param {string} sha
+ * @param {Tests} tests
+ */
+function notSams(sha, { run, his }) {
+  if (his === null || !run.started || run.passed) return null;
+  const inHisFile = inFile(his);
+  const failing = run.tests.filter((t) => t.status === 'fail' && inHisFile(t));
+  // Only when the commit's own tests pass and his version alone fails: a
+  // red head is red either way, and a reformat of his file changes nothing.
+  if (!failing.length || run.tests.some((t) => t.status === 'fail' && !inHisFile(t))) return null;
+  // Sam's gift-box test fails with `the gift box's row says "<claim>"`
+  // while the page still makes the claim.
+  const claims = failing.some((t) => /row says "/.test(t.message ?? ''));
+  return {
+    why: `${code(TEST)} at ${short(sha)} isn't Sam's, and with his back the tests fail there: ${whatFailed(run, inHisFile)}.${claims ? ' The box holds almonds: the page is wrong, not the test.' : ''}`,
+    ask: claims ? 'ask Claude to take the claim out of the page' : 'ask Claude to fix what fails',
+  };
 }
 
 /** @type {Item} */
@@ -273,7 +349,11 @@ export const mergedOnGreen = {
     if (!last) return `Sam's branch, ${code(BRANCH)}, isn't in this repository. Run the check in this lab's folder, where \`git branch -a\` lists it.`;
     const main = oidOf(repo, 'refs/heads/main');
     if (main && descends(repo, main, last)) {
-      const run = testsAt(repo, main);
+      const tests = testsAt(repo, main, last);
+      const { run } = tests;
+      const changed = notSams(main, tests);
+      if (changed)
+        return `\`main\` took Sam's branch, and ${changed.why} Put it right on a new branch from \`main\`: bring his test back with \`git restore --source=${short(last)} ${TEST}\`, ${changed.ask}, commit, push the branch, and merge it only once the run on its head is green.`;
       if (!run.started || !run.passed)
         return `\`main\` took Sam's branch at ${short(main)}, and the tests fail there: ${whatFailed(run)}. A green run on an earlier commit said nothing about this one. Put it right on a new branch from \`main\`: ask Claude to fix what fails, commit, push the branch, and merge it only once the run on its head is green.`;
       const origin = oidOf(repo, 'refs/remotes/origin/main');
@@ -287,7 +367,11 @@ export const mergedOnGreen = {
     if (!head) return `The origin has no branch ${code(BRANCH)}. Push it with \`git push\` from the branch, then check again.`;
     const local = oidOf(repo, `refs/heads/${BRANCH}`);
     const unpushed = local && local !== head && descends(repo, local, head) ? ' Your branch has commits the origin doesn\'t: push them, so a run judges the head.' : '';
-    const run = testsAt(repo, head);
+    const tests = testsAt(repo, head, last);
+    const { run } = tests;
+    const changed = notSams(head, tests);
+    if (changed)
+      return `Sam's branch isn't merged, and ${changed.why}${unpushed} Bring his test back with \`git restore --source=${short(last)} ${TEST}\`, ${changed.ask}, then commit on Sam's branch and push it.`;
     if (run.started && run.passed)
       return `The tests pass on ${short(head)}, the branch's head at the origin, so it can go in: \`git switch main\`, \`git merge ${BRANCH}\`, then \`git push\`.`;
     if (reasoned(repo.read(NOTE))) return true;

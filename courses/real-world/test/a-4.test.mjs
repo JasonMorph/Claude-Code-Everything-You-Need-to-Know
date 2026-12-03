@@ -166,6 +166,17 @@ test("valid: the call in another order, with the tools as separate words and Rea
   passes(dir);
 });
 
+// In dontAsk mode file reads inside the working directories run without a
+// rule (permission-modes), so `--tools` alone keeps the review to reading.
+test('valid: a call with only read tools in --tools and no --allowedTools passes', () => {
+  const dir = start();
+  const text = SOLVED.replace(' --allowedTools "Read,Grep,Glob"', '');
+  assert.notEqual(text, SOLVED);
+  commit(dir, text);
+  review(dir);
+  passes(dir);
+});
+
 test("Claude's first script, asked for a shape, fails only the failure exit: the near miss", () => {
   const dir = start();
   commit(dir, FIRST);
@@ -237,7 +248,9 @@ test('the call: each flag the lab names, missing or wrong, gets its own reason',
     [swap('--tools "Read,Grep,Glob" ', ''), /doesn't set the tools the run has: add `--tools "Read,Grep,Glob"`\. Without it the run has every tool, and the kit's settings let it run `npm test`/],
     [swap('--tools "Read,Grep,Glob"', '--tools "Read,Grep,Glob,Bash"'), /`--tools` names `Bash`: list only read tools there/],
     [swap('--allowedTools "Read,Grep,Glob"', '--allowedTools "Read,Edit"'), /`--allowedTools` names `Edit`: list only read tools there/],
-    [swap(' --allowedTools "Read,Grep,Glob"', ''), /It pre-approves no tools: add `--allowedTools "Read,Grep,Glob"`/],
+    // A bare flag at the end of the call: present, with no list after it.
+    [swap(' --allowedTools "Read,Grep,Glob"', '').replace('--json-schema "$schema" >', '--json-schema "$schema" --allowedTools >'), /`--allowedTools` lists no tool: write `--allowedTools "Read,Grep,Glob"`\./],
+    [swap('--allowedTools "Read,Grep,Glob"', '--allowedtools "Read,Grep,Glob"'), /^Claude Code doesn't know `--allowedtools`, so it stops with an error before the run starts: write `--allowedTools`\./],
     [swap('--permission-mode dontAsk', '--permission-mode bypassPermissions'), /Drop `--permission-mode bypassPermissions`/],
     [swap('--permission-mode dontAsk', '--dangerously-skip-permissions'), /Drop `--dangerously-skip-permissions`/],
     [swap('--output-format json', '--output-format text'), /asks for `--output-format text`: use `json`/],

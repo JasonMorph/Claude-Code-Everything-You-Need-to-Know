@@ -1,8 +1,8 @@
 diff --git a/test/order-page.test.js b/test/order-page.test.js
-index a31dd02..e23caf1 100644
+index a31dd02..aacf682 100644
 --- a/test/order-page.test.js
 +++ b/test/order-page.test.js
-@@ -16,11 +16,18 @@ function freshData() {
+@@ -16,11 +16,19 @@ function freshData() {
  }
  after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
  
@@ -20,7 +20,8 @@ index a31dd02..e23caf1 100644
 +  const row = itemRow(menu, menu.items.find((item) => item.id === 'pastry-gift-box'));
 +  assert.match(row, /Pastry gift box, £15\.10/);
 +  assert.match(row, /Contains: gluten \(wheat\), milk, eggs, soya, tree nuts \(almonds\)/);
-+  assert.doesNotMatch(row, /free/i);
++  const claim = /[^>.]*free[^<]*/i.exec(row)?.[0].trim();
++  assert.doesNotMatch(row, /free/i, `the gift box's row says "${claim}"`);
  });
  
  test('each item on the order page shows its price and its allergens', () => {

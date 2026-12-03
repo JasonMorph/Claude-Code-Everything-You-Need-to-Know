@@ -23,7 +23,7 @@ This lab starts from the bakery's project as the Advanced lessons leave it. Your
 
 ## The idea
 
-`claude -p "<prompt>"` runs Claude once, with no conversation, prints its answer and exits, so a script can run it. Nobody is there to answer a permission prompt, so a script passes a **permission mode** every time: `dontAsk` denies whatever would ask, and lists each refusal in the run's `permission_denials`.
+`claude -p "<prompt>"` runs Claude once, with no conversation, prints its answer and exits, so a script can run it. Nobody is there to answer a permission prompt, so a script passes a **permission mode** every time: `dontAsk` denies whatever would ask, and lists each refusal in the run's `permission_denials`. File reads inside the folder need no approval, so they still run ([Permission modes](https://code.claude.com/docs/en/permission-modes#allow-only-pre-approved-tools-with-dontask-mode)).
 
 A run that ends normally says `"subtype": "success"`, even when a refusal kept it from part of the job. So a script reads the exit code, `is_error` and the denials before it trusts the result. A run that stops at its **turn cap**, set with `--max-turns`, ends with `error_max_turns` and no result at all, and exits non-zero. Ctrl+C sends a `-p` run SIGINT, which ends its turn ([Headless](https://code.claude.com/docs/en/headless)): read its JSON, not only how it exits, to know whether the review finished.
 
@@ -54,7 +54,7 @@ If Claude Code asks whether to use the project's MCP server, the till, you can d
 
 ## Your turn
 
-1. **Ask Claude for the review script.** Start a session in the `project` folder with `claude`, and trust the folder if it asks. In your own words, ask Claude for `scripts/review-staged.sh`: a review of the staged change by one `claude -p` run with nobody at the keyboard, and a pre-commit hook at `.githooks/pre-commit` that runs it. Say what the run may do: only read, a turn cap and a spend cap. Have the script save the run's JSON to `.practice/a-4-result.json`, and ask for the findings as a `findings` list, each with `file`, `line` and `problem`. Then open the script in your editor and read what the run may do, flag by flag: look for `--tools`, `--permission-mode dontAsk`, `--max-turns`, `--max-budget-usd`, `--output-format json` and `--json-schema`.
+1. **Ask Claude for the review script.** Start a session in the `project` folder with `claude`, and trust the folder if it asks. In your own words, ask Claude for `scripts/review-staged.sh`: a review of the staged change by one `claude -p` run with nobody at the keyboard, and a pre-commit hook at `.githooks/pre-commit` that runs it. Say what the run may do: only read, a turn cap and a spend cap. Have the script save the run's JSON to `.practice/a-4-result.json`, and ask for the findings as a `findings` list, each with `file`, `line` and `problem`. Then open the script in your editor and read what the run may do, flag by flag: look for `--tools`, `--permission-mode dontAsk`, `--max-turns`, `--max-budget-usd`, `--output-format json` and `--json-schema`. Look too for how the staged change reaches Claude: piped in on stdin with `git diff --cached |`, so the run needs no tool that runs git. File reads inside the folder need no approval in `dontAsk` mode, so the review can read without an `--allowedTools` rule.
 2. **Commit it, and let the check try it.** In a terminal, make the script executable and commit it alone; the hook comes in the next commit:
 
    ```bash
@@ -88,7 +88,7 @@ If Claude Code asks whether to use the project's MCP server, the till, you can d
 The lab's check reads five things:
 
 - `scripts/review-staged.sh` is committed and executable
-- it pipes the staged diff to one `claude -p` run that keeps and allows only read tools, asks for JSON, and caps its turns and its spend
+- it pipes the staged diff to one `claude -p` run that has only read tools and allows no other, asks for JSON, and caps its turns and its spend
 - it asks for the findings in a shape with `--json-schema`, each with its file, line and problem, and prints each one from `structured_output`
 - `.practice/a-4-result.json` holds a real run of it that finished within its caps
 - it exits non-zero when the run fails, stops partway or answers in another shape, and 0 after a review that finished

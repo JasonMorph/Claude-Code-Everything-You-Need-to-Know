@@ -63,7 +63,8 @@ export const START_COMMIT = "Start from the practice template";
 // config's signing, hooks or templates would change what a fresh folder
 // holds, and a GIT_DIR or GIT_CONFIG_* in their environment would aim git
 // at another repository or other settings, so no GIT_ variable of theirs
-// reaches it.
+// reaches it. Nor does a Node one: an option such as --require in theirs
+// would load other code into the Node that runs lay-origin.mjs.
 const GIT_ENV = {
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
@@ -74,7 +75,7 @@ const GIT_ENV = {
 };
 const layEnv = () => ({
   ...Object.fromEntries(
-    Object.entries(childEnv()).filter(([name]) => !name.startsWith("GIT_")),
+    Object.entries(childEnv()).filter(([name]) => !/^(GIT|NODE)_/.test(name)),
   ),
   ...GIT_ENV,
 });

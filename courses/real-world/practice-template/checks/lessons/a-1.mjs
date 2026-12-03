@@ -827,7 +827,7 @@ const worktreesRemoved = {
     return left.map((r) => {
       const at = named(r.path);
       if (r.prunable) return `git still lists \`${at}\`, whose folder is gone: run \`git worktree prune\`.`;
-      if (typeof r.locked === 'string' && /^"?claude session\b/.test(r.locked)) return `\`${at}\` is still there, and the Claude Code session in it is still running: run \`/exit\` in that session and choose to remove the worktree.`;
+      if (typeof r.locked === 'string' && /^"?claude session\b/.test(r.locked)) return `\`${at}\` is still there, locked by the Claude Code session started in it. If that session is still open, run \`/exit\` in it and choose to remove the worktree. If it has already ended, a later Claude Code session releases the lock when it sweeps for stale ones; to remove the worktree now, run \`git worktree unlock ${at}\`, then \`git worktree remove ${at}\` from your main checkout.`;
       if (r.locked) return `\`${at}\` is still there and locked: run \`git worktree unlock ${at}\`, then \`git worktree remove ${at}\` from your main checkout.`;
       return `\`${at}\` is still there: run \`git worktree remove ${at}\` from your main checkout.`;
     }).join(' ');

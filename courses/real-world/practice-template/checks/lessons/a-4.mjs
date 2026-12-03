@@ -236,22 +236,25 @@ export function callHints(argv) {
   // --tools sets what the run can use at all; --allowedTools what it may
   // use without asking. A review reads files and searches them, and the
   // kit's own settings allow `npm test`, so --tools is what keeps every
-  // other tool out of the run.
+  // other tool out of the run. In dontAsk mode file reads inside the
+  // working directories run without a rule (permission-modes), so the call
+  // needs no --allowedTools; when it has one, it lists only read tools,
+  // and a bare flag with no list after it still lists no tool.
   /**
    * @param {string} flag
    * @param {unknown} value
    * @param {string[]} names
-   * @param {string} why
+   * @param {string | null} why what to say when the flag is missing, or null when it may be
    */
   const readOnly = (flag, value, names, why) => {
-    if (value === undefined) return `${why}${spelling(flag)}`;
+    if (value === undefined) return why ? `${why}${spelling(flag)}` : spelling(flag).trim() || null;
     if (!names.length && !(Array.isArray(value) && value.some((v) => v !== null && ruleList([v]).length))) return `\`${flag}\` lists no tool: write \`${flag} "Read,Grep,Glob"\`.`;
     const others = [...new Set(names.filter((t) => !READ_TOOLS.includes(t)))];
     if (others.length) return `\`${flag}\` names ${and(others.slice(0, 3).map(code))}${others.length > 3 ? ` and ${others.length - 3} more` : ''}: list only read tools there, \`Read\`, \`Grep\` and \`Glob\`. Claude gets the diff on stdin, and a review only reads.`;
     return null;
   };
   const toolsProblem = readOnly('--tools', tools, kept.names, 'It doesn\'t set the tools the run has: add `--tools "Read,Grep,Glob"`. Without it the run has every tool, and the kit\'s settings let it run `npm test` without asking.');
-  const allowedProblem = readOnly('--allowedTools', allowedTools, allowed.names, 'It pre-approves no tools: add `--allowedTools "Read,Grep,Glob"`, so the review can read without anyone there to say yes.');
+  const allowedProblem = readOnly('--allowedTools', allowedTools, allowed.names, null);
   if (toolsProblem) problems.push(toolsProblem);
   if (allowedProblem) problems.push(allowedProblem);
   if (dangerouslySkipPermissions) problems.push('Drop `--dangerously-skip-permissions`: with nobody at the keyboard it lets the run do anything its tools can.');
@@ -338,7 +341,7 @@ export function committedScript(script, guide = 'Your turn step 1') {
  */
 export function scriptCall(script) {
   return {
-    text: 'it pipes the staged diff to one `claude -p` run that keeps and allows only read tools, asks for JSON, and caps its turns and its spend',
+    text: 'it pipes the staged diff to one `claude -p` run that has only read tools and allows no other, asks for JSON, and caps its turns and its spend',
     check(repo) {
       const run = scenario(repo, script, 'review');
       const skipped = notRun(run, script);

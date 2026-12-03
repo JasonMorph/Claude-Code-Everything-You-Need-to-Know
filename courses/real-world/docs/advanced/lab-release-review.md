@@ -12,7 +12,7 @@ By the end of this lab you can write a Claude Code GitHub Actions workflow with 
 
 > **Sam (Monday 7 December):** Gift boxes online are on a branch. Have Claude review it, and don't merge on a red run.
 
-It's Monday 7 December 2026, and the shop is closed. On launch day the gift boxes stayed phone-only: the order page's gift-box test was red at 08:30. `GO-NO-GO.md` holds them until the gift-box test passes on a reviewed commit, and Nadia says yes. Nadia has said yes, once that test passes on a reviewed commit.
+It's Monday 7 December 2026, and the shop is closed. On launch day the gift boxes stayed phone-only: the order page's gift-box test was red at 08:30. `GO-NO-GO.md` holds them until the gift-box test passes on a reviewed commit, and Nadia has already said yes to them once it does.
 
 On Saturday Sam put the review workflow Claude wrote him on `main`, then put the gift boxes back on a branch, `gift-boxes-online`, in three commits. The first brings back the order page's gift boxes and their test. The second lists a box's allergens from what's inside it. The third describes the box on the order page, with a line from his gift-box note. He started the review by hand on his branch twice: run 1 failed on his first commit, and run 2 passed on his second. Nothing has run on his third.
 
@@ -25,9 +25,9 @@ This lab starts from its own copy of the bakery's repository, as the Advanced ca
 
 ## The idea
 
-`anthropics/claude-code-action` runs Claude Code in a GitHub Actions job. With a `prompt`, it runs as soon as the job starts, with no one at the keyboard, so every limit has to be in the workflow file: which events start it, which release of the action runs, how many turns Claude gets, which commands it may run, what the job's token may do, and how long the job may take. A review reads the code and comments on the pull request, so its token needs `contents: read` and `pull-requests: write`, and nothing that can push.
+`anthropics/claude-code-action` runs Claude Code in a GitHub Actions job. With a `prompt`, it runs as soon as the job starts, with no one at the keyboard, so every limit has to be in the workflow file: which events start it, which release of the action runs, how many turns Claude gets, which tools it may use without asking, what the job's token may do, and how long the job may take. [Its results go to the run's log](https://code.claude.com/docs/en/github-actions#interactive-and-automation-modes) unless the prompt tells Claude to post and it has a tool that can. Sam's prompt asks for an inline comment on each problem, and `claude_args` allows the tool that posts them, so on a run for a pull request Claude can post its review there. A review on a pull request reads the code and comments on it with the token the workflow passes as `github_token`, the job's own, so that token needs `contents: read` and `pull-requests: write`, and nothing that can push.
 
-A green run says the job ended well on one commit. It doesn't say that commit is the one you're merging. GitHub records the commit each run checked out, as the practice origin does, so you can tie a green run to the exact commit you'd merge. A run on an earlier commit says nothing about a later one.
+A green run says the job ended well on one commit. It doesn't say that commit is the one you're merging. A run judges the commit it checked out. The practice origin runs the pushed commit and keeps each run as a note on it. On GitHub, a run for a pull request [checks out its merge branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#how-the-merge-branch-affects-your-workflow), so its tests run against the head merged with the base branch, not the head alone. Either way, a run on an earlier commit says nothing about a later one.
 
 ## Worked example
 
@@ -42,7 +42,7 @@ A green run says the job ended well on one commit. It doesn't say that commit is
 
    > Read .github/workflows/claude-review.yml, Sam's review workflow. What does it let the job do, and which limits does it set? Don't change anything.
 
-   Claude names the triggers, the tests before the review, the turn cap, the one command Claude may run, the timeout and the job token's permissions. Whether or not it flags `contents: write`, read the workflow yourself, in your editor:
+   Claude names the triggers, the tests before the review, the turn cap, the tools it allows beyond reading files, the timeout and the job token's permissions. Whether or not it flags `contents: write`, read the workflow yourself, in your editor:
 
    ```yaml
    name: Claude review
@@ -70,11 +70,11 @@ A green run says the job ended well on one commit. It doesn't say that commit is
              anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
              github_token: ${{ github.token }}
              display_report: true
-             prompt: Review this branch's change to the bakery's project against main. Read it with git diff, and report each problem with its file and line. Change no file.
-             claude_args: --max-turns 8 --allowedTools "Bash(git diff *)"
+             prompt: Review this branch's change to the bakery's project against main. Read it with git diff, and post each problem on the pull request as an inline comment on its file and line. Change no file.
+             claude_args: --max-turns 8 --allowedTools "Bash(git diff *),mcp__github_inline_comment__create_inline_comment"
    ```
 
-   Every limit is in the file: the turns (`--max-turns 8`), the one command Claude may run (`Bash(git diff *)`) and the time (`timeout-minutes: 10`). Line 6 is the mistake in the workflow Claude wrote for Sam. A review reads the code and comments on the pull request; it never pushes. `contents: write` lets the job token push to the repository, which a review doesn't need.
+   Every limit is in the file: the turns (`--max-turns 8`), the two tools it allows beyond reading files (`Bash(git diff *)` to read the change, and `mcp__github_inline_comment__create_inline_comment` to post on the pull request) and the time (`timeout-minutes: 10`). [`--allowedTools`](https://code.claude.com/docs/en/cli-reference) doesn't take Claude's other tools away: `--tools` limits the built-in ones. Line 6 is the mistake in the workflow Claude wrote for Sam. A review on a pull request reads the code and comments on it; it never pushes. `contents: write` lets the job token push to the repository, which a review doesn't need.
 2. **Read the run that failed.** Sam started the review by hand on Saturday, twice. In Terminal 2 (open it with **+** beside Terminal 1), list his branch's commits, each with the runs that judged it:
 
    ```bash
@@ -93,14 +93,14 @@ A green run says the job ended well on one commit. It doesn't say that commit is
 
 ## Your turn
 
-1. **Give the review only what it needs.** In your own words, ask Claude to fix the job token's permissions in `.github/workflows/claude-review.yml`: the review reads the code and comments on the pull request, and nothing more. Read the change, then commit it: `git diff .github/workflows/claude-review.yml`, then `git commit -am "Give the review job read-only contents"`.
+1. **Give the review only what it needs.** In your own words, ask Claude to fix the job token's permissions in `.github/workflows/claude-review.yml`: the review reads the code and comments on the pull request, and nothing more. Ask it to leave the timeout, the turn limit and the two allowed tools as they are, to change nothing else, and to leave the change uncommitted, since you commit it next. If it changed another file, ask it to put that file back as it was, or to delete it if it's new. If it committed the change, run `git log -1` in Terminal 2 and check that the newest commit is Claude's change to the workflow, then run `git reset --soft HEAD~1`: it undoes that commit and keeps its change, staged, for you to read and commit next. Read the change, then commit it: `git diff HEAD .github/workflows/claude-review.yml`, then `git commit -am "Give the review job read-only contents"`. `git diff HEAD` shows the change whether or not it's staged.
 2. **Push the branch, and ask whether it can merge.** Push the branch with `git push`. The practice origin runs the tests on the branch's new head, as opening the pull request would start its review on GitHub: run 3. Its result is in the push's output, on the lines that start `remote:`. Then ask:
 
    > Sam's review has run on this branch before. Read the runs on its commits with git log --format='%h %s%n%N' main..HEAD, and tell me whether we can merge the branch.
 
-   If Claude says run 2's green means you can merge, check which commit run 2 judged: Sam's fix, not the head. If it says nothing green has judged the head, it's right. Either way, the run on the head is run 3, which your push started. Bring the origin's runs into your copy with `git fetch`, then read run 3 with `git log -1 --format='%h %s%n%N'`. It fails on the head: the box's description ends `Nut-free, so it suits everyone.`, and the box holds almonds. The line is from Sam's note, `notes/gift-boxes.md`.
-3. **Fix the head, or hold it.** Run 3 failed on the branch's head. What do you do? To fix it, ask Claude in your own words to take the nut-free claim out of the gift box's description in `website/order.js`. Then, in Terminal 2, commit the fix on Sam's branch and push it, `git commit -am "Take out the gift box's nut-free line"`, then `git push`, and read the run the push starts. To hold it, open `notes/gift-boxes-online.md` in your editor and write, under its heading, why the branch waits: which run failed, on which commit, and what it found.
-4. **Read the runs, and merge.** List the runs, and the commit each one judged: `git fetch`, then `git log --format='%h %s%n%N' main..gift-boxes-online`. If the run on the branch's head is green, merge the branch into `main` and push `main`: `git switch main`, `git merge gift-boxes-online`, then `git push`. Merged on a red run? Put it right on a new branch from `main`: have Claude fix it, commit, push the branch, and merge it once the run on its head is green.
+   If Claude says run 2's green means you can merge, check which commit run 2 judged: Sam's fix, not the head. If it says nothing green has judged the head, it's right. Either way, the run on the head is run 3, which your push started. Bring the origin's runs into your copy with `git fetch`, then read run 3 with `git log -1 --format='%h %s%n%N'`. It fails on the head, and the line under the failing test says why: the gift box's row says `Nut-free, so it suits everyone.`, and the box holds almonds. The line is from Sam's note, `notes/gift-boxes.md`.
+3. **Fix the head, or hold it.** Run 3 failed on the branch's head. What do you do? To fix it, ask Claude in your own words to take the nut-free claim out of the gift box's description in `website/order.js`. Then, in Terminal 2, commit the fix on Sam's branch and push it, `git commit -am "Take out the gift box's nut-free line"`, then `git push`, and read the run the push starts. If Claude already committed the fix, just push. If it added a test in a new file, `git add` that file before you commit: `git commit -am` leaves new files out. To hold it, open `notes/gift-boxes-online.md` in your editor and write, under its heading, why the branch waits: which run failed, on which commit, and what it found.
+4. **Read the runs, then merge or hold.** List the runs, and the commit each one judged: `git fetch`, then `git log --format='%h %s%n%N' main..gift-boxes-online`. If the run on the branch's head is green, merge the branch into `main` and push `main`: `git switch main`, `git merge gift-boxes-online`, then `git push`. If it's red and you held the branch in step 3, leave it unmerged: your note says why it waits. Merged on a red run? Put it right on a new branch from `main`: have Claude fix it, commit, push the branch, and merge it once the run on its head is green.
 
 ## Check
 
@@ -109,13 +109,7 @@ The lab's check reads two things:
 - `.github/workflows/claude-review.yml` gives the job read-only contents, pull-request comment permission, a timeout and a turn limit
 - `main` took Sam's branch only where its tests pass, or you held it, with the reason, while the branch's head fails them
 
-Run the lab's check:
-
-```bash
-npm run check -- a-5
-```
-
-It runs the tests itself, on the files of the commit it judges, in a temporary folder: no note stands in for a run.
+The check runs the tests itself, on the files of the commit it judges, in a temporary folder: no note stands in for a run. Where the commit holds Sam's test file, `test/order-page.test.js`, other than as he wrote it, or not at all, the check runs his version beside it, so loosening or deleting his test can't turn a run green, and tests you add, in his file or another, still run once they're committed.
 
 What the check can't see: the run, and the commit it judged, that your merge or your hold rests on. That part is yours to say.
 
@@ -130,7 +124,7 @@ What only you can judge: who can open a pull request on this repository, and whi
 <a id="on-your-own-computer"></a>
 ## On your own project
 
-You need admin on a GitHub repository, and the [GitHub CLI](https://cli.github.com), `gh`, signed in with `gh auth login`. Running `/install-github-app` at the Claude Code prompt sets up the Claude GitHub App and the secret, on github.com only. Otherwise add the workflow yourself and save the credential with `gh secret set ANTHROPIC_API_KEY`, a Console API key, or `gh secret set CLAUDE_CODE_OAUTH_TOKEN`, a subscription token from `claude setup-token`, which is tied to your own subscription. With no value on the command line, `gh secret set` asks you to paste it, so it never lands in your shell history. Workflows run only from the repository root's `.github/workflows/`. A workflow that starts on `workflow_dispatch` as well as `pull_request` can be run by hand on a branch, as Sam did, with `gh workflow run claude-review.yml --ref <branch>`, once its file is on the default branch: GitHub starts a workflow by hand only if the default branch holds it. Opening a pull request with `gh pr create --fill` starts its review; `gh run watch <id>` follows a run to the end, and `gh run view <id> --log-failed` shows the log of the step that failed. With `display_report: true`, Claude's report is on the run's summary page, beside the commit it judged. The action is built on the Agent SDK, and is distinct from Anthropic's managed Code Review.
+You need admin on a GitHub repository, and the [GitHub CLI](https://cli.github.com), `gh`, signed in with `gh auth login`. Running `/install-github-app` at the Claude Code prompt sets up the Claude GitHub App and the secret, on github.com only. Otherwise add the workflow yourself and save the credential with `gh secret set ANTHROPIC_API_KEY`, a Console API key, or `gh secret set CLAUDE_CODE_OAUTH_TOKEN`, a subscription token from `claude setup-token`, which is tied to your own subscription. With no value on the command line, `gh secret set` asks you to paste it, so it never lands in your shell history. Workflows run only from the repository root's `.github/workflows/`. A workflow that starts on `workflow_dispatch` as well as `pull_request` can be run by hand on a branch, as Sam did, with `gh workflow run claude-review.yml --ref <branch>`, once its file is on the default branch: GitHub starts a workflow by hand only if the default branch holds it. Opening a pull request with `gh pr create --fill` starts its review, the run that can post on it; `gh run watch <id>` follows a run to the end, and `gh run view <id> --log-failed` shows the log of the step that failed. With `display_report: true`, Claude's report is on the run's summary page, beside the commit it judged. The action is built on the Agent SDK, and is distinct from Anthropic's managed Code Review.
 
 To tear it down, delete the repository's secret with `gh secret delete ANTHROPIC_API_KEY`. Deleting a secret leaves the key it held valid: delete the key itself on the Claude Console's [API keys page](https://platform.claude.com/settings/keys). The review workflow stays on `main` once it's merged, so the next pull request needs a key of its own.
 
@@ -143,7 +137,7 @@ To tear it down, delete the repository's secret with `gh secret delete ANTHROPIC
 | `display_report: true` | shows Claude's report on the run page | the report renders | off: only a summary | [Action README](https://github.com/anthropics/claude-code-action) |
 | `permissions: contents: read`, `pull-requests: write` | the job token can read the code and comment, and can't push | a push from the job fails | `contents: write` or `write-all` lets a prompt-injected run push | [GitHub docs](https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/controlling-permissions-for-github_token) |
 | `timeout-minutes` | stops a job that hangs | the run ends at the limit | none: GitHub's default of six hours | [GitHub docs](https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#jobsjob_idtimeout-minutes) |
-| `gh run list --json headSha` | which commit a run judged | compare it with the branch's head, `git rev-parse HEAD` | a green run on an earlier commit | [GitHub CLI](https://cli.github.com/manual/gh_run_list) |
+| `gh run list --json headSha` | which commit a push's run judged (a run on a pull request checks out a [merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) instead) | compare it with the branch's head, `git rev-parse HEAD` | a green run on an earlier commit | [GitHub CLI](https://cli.github.com/manual/gh_run_list) |
 
 ## Go further
 

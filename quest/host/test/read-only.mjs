@@ -116,13 +116,87 @@ export function valuesOnly(text) {
 // The lesson folders (live Local, L5) lay a Lesson's starting files: the
 // one file besides the store that may write, and the one that may run git
 // other than read-only, with init, add and commit only, through
-// execFileSync("git", ...) and its own git() helper.
+// execFileSync("git", ...) and its own git() helper, and Node on the
+// course's lay-origin.mjs once (LAY_ORIGIN).
 const LAY_IMPORT =
   /import\s*\{\s*execFileSync\s*\}\s*from\s*["']node:child_process["']/g;
 const LAY_GIT = /(?<![.\w$])execFileSync\s*\(\s*["']git["']/g;
 const LAY_PROCESS = /(?<![.\w$])execFileSync\b/g;
 const LAY_COMMANDS = /(?<![.\w$])git\(\s*["']([^"']+)["']/g;
 const LAY_ALLOWED = new Set(["init", "add", "commit"]);
+// One more program, once: Node on the course's own lay-origin.mjs beside
+// the lessons it lays from (practice-template/origin), which lays a
+// Lesson's local practice origin. The host can't run it in-process (its
+// path is the copy's, and a computed import is a loader), and the course's
+// tests lay the same origin with the same script.
+//
+// A pinned shape: `code`'s pieces, split on spaces, in order with any
+// whitespace between; a ",?" piece is an optional trailing comma.
+const shape = (code) =>
+  new RegExp(
+    code
+      .split(" ")
+      .map((piece) =>
+        piece === ",?" ? ",?" : piece.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+      )
+      .join(String.raw`\s*`),
+    "g",
+  );
+// The call is pinned whole: the program, the script, its two arguments and
+// its options, so no shell, NODE_OPTIONS or other variable rides along.
+const LAY_ORIGIN = new RegExp(
+  String.raw`(?<![.\w$])` +
+    shape(
+      'execFileSync( process.execPath , [ join( source , ".." , "origin" , "lay-origin.mjs" ) , project , join( source , lesson ) ,? ] , { cwd: project , env , stdio: [ "ignore" , "pipe" , "pipe" ] ,? } ,? )',
+    ).source,
+  "g",
+);
+// Every name the call reads keeps the value lesson-folders.ts gives it. A
+// name's uses are its tokens, a spread's (`...x`) included but not a
+// property's (`a.x`); each must be one of `allowed`, or it is a stray.
+const token = (name) =>
+  new RegExp(String.raw`(?<![\w$])(?<!(?<!\.)\.)${name}(?![\w$])`, "g");
+const strays = (text, name, allowed) =>
+  count(
+    token(name),
+    allowed.reduce((t, re) => t.replace(re, " "), text),
+  );
+// `source`: the function's own parameter, read by join() and existsSync()
+// with plain arguments (never a definition, which a `{`, `:` or `=>` would
+// follow), and named in a comment.
+const SOURCE_PARAM = shape(
+  "export function lessonFolders( root: string , source: string ,? )",
+);
+const SOURCE_USES = [
+  SOURCE_PARAM,
+  /(?<![.\w$])(?:join|existsSync)\(\s*source\s*(?:,\s*(?:[\w$]+|"[^"\\\n]*")\s*)*,?\s*\)(?=\s*[,;)\]])/g,
+  /`source`/g,
+];
+// `join`: path's own, called with plain arguments.
+const JOIN_USES = [
+  /\bimport\s*\{[^}]*[{,]\s*join\s*[,}][^}]*from\s*["']node:path["']/g,
+  /(?<!\bfunction\s*\*?\s*)(?<![.\w$])join\([^()]*\)(?=\s*[,;)\]])/g,
+];
+// `env`: layEnv()'s, handed to git and Node as `{ cwd: project, env, stdio }`,
+// and layEnv() and GIT_ENV as they stand.
+const ENV_CONST = shape("const env = layEnv( ) ;");
+const LAY_ENV = shape(
+  "const layEnv = ( ) => ( { ...Object.fromEntries( Object.entries( childEnv( ) ).filter( ( [ name ] ) => !/^(GIT|NODE)_/.test( name ) ) ,? ) , ...GIT_ENV ,? } ) ;",
+);
+const GIT_ENV = shape(
+  'const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null" , GIT_CONFIG_NOSYSTEM: "1" , GIT_AUTHOR_NAME: "Practice Learner" , GIT_AUTHOR_EMAIL: "learner@example.invalid" , GIT_COMMITTER_NAME: "Practice Learner" , GIT_COMMITTER_EMAIL: "learner@example.invalid" ,? } ;',
+);
+const ENV_USES = [ENV_CONST, shape('{ cwd: project , env , stdio: [ "ignore"')];
+const LAY_ENV_USES = [LAY_ENV, ENV_CONST];
+const GIT_ENV_USES = [GIT_ENV, LAY_ENV];
+// `process`, a global, so a property too (`globalThis.process`): only in
+// the call.
+const PROCESS_TOKEN = /(?<![\w$])process(?![\w$])/g;
+// Ways around a name: an escape that spells it (`source`), code run
+// from a string, and Node's own variables.
+const NAME_ESCAPE = /\\u/;
+const EVAL = /(?<![.\w$])eval\s*\(|(?<![.\w$])Function\s*\(/;
+const NODE_VARIABLE = /\bNODE_[A-Z0-9_]*/;
 
 function layFindings(text, say) {
   if (LOADERS.test(text)) say("loads a module by a name it computes");
@@ -130,9 +204,33 @@ function layFindings(text, say) {
     say("reaches child_process another way than execFileSync by name");
   if (
     count(LAY_PROCESS, text) !==
-    count(LAY_IMPORT, text) + count(LAY_GIT, text)
+    count(LAY_IMPORT, text) +
+      count(LAY_GIT, text) +
+      Math.min(count(LAY_ORIGIN, text), 1)
   )
     say("runs execFileSync with another program than git");
+  if (count(LAY_ORIGIN, text) > 1) say("runs lay-origin.mjs more than once");
+  if (count(SOURCE_PARAM, text) !== 1)
+    say("takes source another way than lessonFolders(root, source)");
+  if (strays(text, "source", SOURCE_USES))
+    say("binds or uses source another way than reading it");
+  if (strays(text, "join", JOIN_USES))
+    say("binds or uses join another way than path's");
+  if (count(ENV_CONST, text) !== 1 || strays(text, "env", ENV_USES))
+    say("gives env another value than layEnv()'s");
+  if (
+    count(LAY_ENV, text) !== 1 ||
+    count(GIT_ENV, text) !== 1 ||
+    strays(text, "layEnv", LAY_ENV_USES) ||
+    strays(text, "GIT_ENV", GIT_ENV_USES)
+  )
+    say("changes the environment git and Node run with");
+  if (count(PROCESS_TOKEN, text) !== count(LAY_ORIGIN, text))
+    say("names process outside the lay-origin.mjs call");
+  if (NAME_ESCAPE.test(text))
+    say("writes a \\u escape, which can spell a name");
+  if (EVAL.test(text)) say("runs code from a string");
+  if (NODE_VARIABLE.test(text)) say("names a NODE_ variable");
   if (
     /(?<![.\w$])(spawn|spawnSync|execSync|exec|execFile|fork)\s*\(/.test(text)
   )

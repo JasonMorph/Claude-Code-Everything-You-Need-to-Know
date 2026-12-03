@@ -199,19 +199,35 @@ test('valid: CRLF line ends in the stylesheet and README.md pass', () => {
   passes(dir);
 });
 
-test('the near miss: both merged but a worktree left behind fails the worktrees item, by name, and a running session in it by its /exit', () => {
+// The lock reason Claude Code v2.1.311 wrote on the worktree of a `claude -p --worktree` run,
+// ctime-style time and all; the lock stayed after the run's process exited.
+const sessionLock = (name) => `claude session ${name} (pid 7717 start Thu Dec  3 12:19:19 2026)`;
+const LOCKED_HINT = /^`\.claude\/worktrees\/gift-boxes` is still there, locked by the Claude Code session started in it\. If that session is still open, run `\/exit` in it and choose to remove the worktree\. If it has already ended, a later Claude Code session releases the lock when it sweeps for stale ones; to remove the worktree now, run `git worktree unlock \.claude\/worktrees\/gift-boxes`, then `git worktree remove \.claude\/worktrees\/gift-boxes` from your main checkout\.$/;
+
+test('the near miss: both merged but a worktree left behind fails the worktrees item, by name, and a session-locked one by its /exit or unlock', () => {
   const dir = bothJobs();
   mergeBoth(dir);
   git(dir, 'worktree', 'remove', wt(dir, 'print-view'));
   passes(dir, [merged]);
   says(removed, dir, /^`\.claude\/worktrees\/gift-boxes` is still there: run `git worktree remove \.claude\/worktrees\/gift-boxes` from your main checkout\.$/);
-  git(dir, 'worktree', 'lock', '--reason', 'claude session gift-boxes (pid 7 start 2026-12-05T09:00:00.000Z)', wt(dir, 'gift-boxes'));
-  says(removed, dir, /gift-boxes` is still there, and the Claude Code session in it is still running: run `\/exit` in that session and choose to remove the worktree/);
+  git(dir, 'worktree', 'lock', '--reason', sessionLock('gift-boxes'), wt(dir, 'gift-boxes'));
+  says(removed, dir, LOCKED_HINT);
   rmSync(wt(dir, 'gift-boxes'), { recursive: true, force: true });
   git(dir, 'worktree', 'unlock', wt(dir, 'gift-boxes'));
   says(removed, dir, /whose folder is gone: run `git worktree prune`/);
   git(dir, 'worktree', 'prune');
   passes(dir, [removed]);
+});
+
+test('a session-locked worktree whose session has ended passes once it is unlocked and removed, as the hint says', () => {
+  const dir = bothJobs();
+  mergeBoth(dir);
+  git(dir, 'worktree', 'remove', wt(dir, 'print-view'));
+  git(dir, 'worktree', 'lock', '--reason', sessionLock('gift-boxes'), wt(dir, 'gift-boxes'));
+  says(removed, dir, LOCKED_HINT);
+  git(dir, 'worktree', 'unlock', '.claude/worktrees/gift-boxes');
+  git(dir, 'worktree', 'remove', '.claude/worktrees/gift-boxes');
+  passes(dir);
 });
 
 test("Claude's first merge, which keeps only the endpoint's README line, fails on the print view's line, and putting it back passes", () => {

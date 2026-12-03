@@ -218,6 +218,30 @@ const walk = (dir, rel = "") =>
     return e.isDirectory() ? [path, ...walk(dir, path)] : [path];
   });
 
+test("no NODE_ variable of the Learner's reaches the Node that lays the origin", () => {
+  const root = temp("copy-");
+  const elsewhere = temp("elsewhere-");
+  const marker = join(elsewhere, "loaded");
+  const extra = join(elsewhere, "extra.cjs");
+  writeFileSync(
+    extra,
+    `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "");\n`,
+  );
+  const keep = { ...process.env };
+  process.env.NODE_OPTIONS = `--require ${extra}`;
+  try {
+    lessonFolders(root, FIX_IT).show("a-5");
+  } finally {
+    for (const name of Object.keys(process.env))
+      if (!(name in keep)) delete process.env[name];
+    Object.assign(process.env, keep);
+  }
+  expect(git(project(root), "rev-parse", "--abbrev-ref", "origin/HEAD")).toBe(
+    "origin/main",
+  );
+  expect(existsSync(marker)).toBe(false);
+});
+
 test("every Fix-It Lesson lays clean, live-named, and ignoring .practice/ and node_modules/", () => {
   const lessons = readdirSync(FIX_IT).filter((id) =>
     existsSync(join(FIX_IT, id, "project")),

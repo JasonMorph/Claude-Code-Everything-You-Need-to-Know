@@ -78,7 +78,7 @@ The project's `CLAUDE.md` asks every change to add a line at the end of `README.
    ```
 
    The first merge moves `main` forward, since it hasn't moved since both worktrees started. If both branches added a line in the same place in `README.md`, the second stops there, and Git won't choose between them. Otherwise it finishes on its own. The print view's session is done now, so leave it with `/exit` and remove its worktree when Claude Code asks. Removing a worktree deletes its folder and its branch, with any commit on it that `main` doesn't have, so remove one only once its branch is merged. Start Claude Code again in terminal 1, in your main checkout, since a session in a worktree can't change files there, and if the merge stopped, ask it in your own words to settle the conflict in `README.md` and finish the merge. Then run `npm test` on `main` and press Check.
-5. **Remove the last worktree.** The endpoint's branch is merged too, so leave the second session with `/exit` and choose to remove its worktree. If you kept one, run `git worktree remove <path>` from your main checkout.
+5. **Remove the last worktree.** The endpoint's branch is merged too, so leave the second session with `/exit` and choose to remove its worktree. If you kept one, run `git worktree remove <path>` from your main checkout. If Git refuses because the worktree is locked, run `git worktree unlock <path>` first ([Worktrees](https://code.claude.com/docs/en/worktrees#worktree-locks-and-manual-removal)).
 
 ## Check
 
