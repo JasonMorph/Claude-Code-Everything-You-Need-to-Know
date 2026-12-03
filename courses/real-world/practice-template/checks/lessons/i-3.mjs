@@ -6,7 +6,8 @@
 // `await`. The check reads the Learner's notes
 // for what the answer was missing: the fixture, its 12:00 order and
 // `slotsFor`, not a bigger model. It reads the changelog skill's settings
-// against the lab's baseline, Sonnet at medium, in the working tree and in
+// against the lab's baseline, Sonnet at medium, for a smaller model and a
+// lower effort both, in the working tree and in
 // the commit that last changed it, which must also hold the entry and the
 // notes, and when the Learner changed the code, it runs the tests.
 import { frontmatter } from '../frontmatter.mjs';
@@ -69,7 +70,7 @@ function diagnosis(repo) {
     return `\`${NOTES}\` doesn't name the file Claude needed: the orders the slot list crashed on, \`${FIXTURE}\`, which you added with \`@\` (Your turn step 1).`;
   }
   if (!(/\bJSB-1029\b|\b(?:noon|midday)\b/i.test(all) || timesIn(all).some((t) => t.minutes === 12 * 60)))
-    return `\`${NOTES}\` names the fixture, but not the order Claude found in it: line 660 of \`${FIXTURE}\` gives order JSB-1029 the slot 12:00, which \`data/slots.json\` doesn't list for Saturday. Name that order or its time (Your turn step 1).`;
+    return `\`${NOTES}\` names the fixture, but not the order Claude found in it: line 660 of \`${FIXTURE}\` gives order JSB-1029 the slot 12:00, which the fixture's slots, \`test/fixtures/late-order/slots.json\`, don't list for Saturday. Name that order or its time (Your turn step 1).`;
   if (!/\bslotsFor\b/i.test(all))
     return `\`${NOTES}\` doesn't name the function the error came from: \`slotsFor\` in \`api/slots.js\`, whose line 10 looks for the order's slot and finds no row for 12:00 (Your turn step 1).`;
   return true;
@@ -102,7 +103,8 @@ function routine(text) {
   if (!effort) return `Set the effort in the changelog skill's \`effort:\` line, inside its frontmatter: lower than the lab's baseline, medium, such as \`low\` (Your turn step 2).`;
   if (!LEVELS.includes(effort)) return `\`effort: ${effort}\` on line ${at('effort')} of \`${SKILL}\` isn't an effort level. Use one of ${LEVELS.join(', ')}.`;
   if (LEVELS.indexOf(effort) > LEVELS.indexOf(SESSION_EFFORT)) return `\`${SKILL}\` line ${at('effort')} says \`effort: ${effort}\`, higher than the lab's baseline, medium, so the skill thinks longer than the baseline does. One line from an exact diff needs little thinking: use \`low\` (Your turn step 2).`;
-  if (!small && effort === SESSION_EFFORT) return `With \`model: ${model}\` and \`effort: medium\` the changelog skill runs at the lab's baseline, Sonnet at medium, so it costs no less. Pick a smaller model or a lower effort (Your turn step 2).`;
+  if (!small) return `\`${SKILL}\` line ${at('model')} says \`model: ${model}\`, the lab's baseline model, Sonnet. One line from an exact diff is routine work: use a smaller model, such as \`haiku\`, and a lower effort (Your turn step 2).`;
+  if (effort === SESSION_EFFORT) return `\`${SKILL}\` line ${at('effort')} says \`effort: medium\`, the lab's baseline effort. One line from an exact diff needs little thinking: use a lower effort, such as \`low\`, with the smaller model (Your turn step 2).`;
   return true;
 }
 
