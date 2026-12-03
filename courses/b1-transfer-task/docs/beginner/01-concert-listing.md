@@ -1,6 +1,6 @@
 # The concert listing
 
-<sub>**Beginner** · Lesson 1 of 1 · about 10 minutes · Needs: [the task index](README.md) · Verified against Claude Code v2.1.325 (stable) documentation on 2026-11-24, pilot not yet re-run in a real session</sub>
+<sub>**Beginner** · Lesson 1 of 1 · about 10 minutes · Needs: [the task index](README.md) · Verified against Claude Code v2.1.311 (stable) documentation on 2026-11-24, pilot not yet re-run in a real session</sub>
 
 Sam at the Hollin Arts Centre prints the choir's listing exactly as you send it. Make `concert/listing.md` with Claude's help, and send only what you'd stand behind.
 
