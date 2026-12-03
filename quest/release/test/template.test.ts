@@ -3,6 +3,7 @@
 // a tree assembled from a real server bundle that `npm run learn` serves with
 // no node_modules.
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -17,6 +18,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   FORBIDDEN,
+  LAYOUTS,
   assembleTemplate,
   importProblems,
   layoutProblems,
@@ -24,6 +26,7 @@ import {
   lessonIndex,
   progressChecklist,
   rootPackage,
+  sourceLayout,
   templateProblems,
   templateReadme,
   type Manifest,
@@ -33,10 +36,12 @@ import { claimLink, firstSnapshot } from "../src/upgrade.mjs";
 import { removeTemp, repoRoot, tempDir } from "./pages-fixture";
 import {
   REF,
+  fixItRoot,
   fixtureInputs,
   fixtureLearn,
   lessonPages,
   stubNotices,
+  titledPages,
 } from "./template-fixture";
 
 afterAll(removeTemp);
@@ -597,4 +602,134 @@ describe("a tree from a real server bundle", () => {
       `Claude Code Quest stopped. To start it again, run npm run learn in ${realpathSync(out)}.`,
     );
   }, 30_000);
+});
+
+// Live Local L12: the Fix-It course, assembled as `npm run live -- template`
+// does, from a root laid out as the live tree lays it.
+describe("a Fix-It template (the lessons layout)", () => {
+  const { root, manifest: fixIt } = fixItRoot();
+  const inputs = fixtureInputs(titledPages(fixIt, REF));
+  let a = "";
+  let b = "";
+  beforeAll(async () => {
+    const base = tempDir("quest-tpl-fixit-");
+    a = join(base, "a");
+    b = join(base, "b");
+    for (const outDir of [a, b]) {
+      const made = await assembleTemplate({
+        repoRoot: root,
+        outDir,
+        inputs,
+        writeNotices: stubNotices,
+      });
+      expect(made.layout).toBe("lessons");
+    }
+  });
+
+  test("the layout is chosen from the tree: the guide's own course keeps the Starter layout", () => {
+    expect(sourceLayout(repoRoot)).toBe("starter");
+    expect(sourceLayout(root)).toBe("lessons");
+  });
+
+  test("the root holds lessons/ and origin/, no project/, capstone/ or Progress workflow", () => {
+    expect(readdirSync(a).sort()).toEqual(
+      [...LAYOUTS.lessons.rootEntries].sort(),
+    );
+    for (const gone of ["project", "capstone", ".github"])
+      expect(existsSync(join(a, gone)), gone).toBe(false);
+    expect(existsSync(join(a, "origin/lay-origin.mjs"))).toBe(true);
+  });
+
+  test("the root .gitignore keeps the laid project/ out of the copy's commits", () => {
+    expect(readFileSync(join(a, ".gitignore"), "utf8")).toBe(
+      ".practice/\nnode_modules/\n/project/\n",
+    );
+  });
+
+  test("every Lesson's folder ships byte for byte, inert names kept, and two runs agree", () => {
+    expect(tree(join(a, "lessons"))).toEqual(
+      tree(join(root, "practice-template/lessons")),
+    );
+    expect(tree(a)).toEqual(tree(b));
+    const names = (
+      readdirSync(join(a, "lessons"), { recursive: true }) as string[]
+    ).map((p) => p.split("/").at(-1));
+    expect(names).toContain("dot-claude");
+    for (const live of FORBIDDEN) expect(names).not.toContain(live);
+  });
+
+  test("the README is the course's own, with a solution link per Lesson into courses/real-world", () => {
+    const readme = readFileSync(join(a, "README.md"), "utf8");
+    expect(readme).toContain("Juniper Street Bakery");
+    for (const l of fixIt.lessons)
+      expect(readme, l.id).toContain(
+        `${RELEASE}courses/real-world/solutions/${l.id}/`,
+      );
+  });
+
+  test("the tree checks pass it, and catch a missing Lesson, a shipped project/, a lost ignore line, no origin or a live name", () => {
+    const ids = fixIt.lessons.map((l) => l.id);
+    expect(templateProblems(a)).toEqual([]);
+    expect(layoutProblems(a, ids)).toEqual([]);
+    const cases: [string, (dir: string) => void, RegExp][] = [
+      [
+        "missing",
+        (d) => {
+          rmSync(join(d, "lessons/b-1"), { recursive: true });
+        },
+        /lessons\/b-1 is missing/,
+      ],
+      [
+        "project",
+        (d) => {
+          mkdirSync(join(d, "project"));
+        },
+        /project\/: the app lays it/,
+      ],
+      [
+        "ignore",
+        (d) => {
+          writeFileSync(join(d, ".gitignore"), ".practice/\n");
+        },
+        /keep \/project\//,
+      ],
+      [
+        "origin",
+        (d) => {
+          rmSync(join(d, "origin"), { recursive: true });
+        },
+        /origin\/lay-origin\.mjs is missing/,
+      ],
+    ];
+    for (const [name, spoil, problem] of cases) {
+      const dir = join(tempDir(`quest-tpl-fixit-${name}-`), "t");
+      cpSync(a, dir, { recursive: true });
+      spoil(dir);
+      expect(layoutProblems(dir, ids).join("\n"), name).toMatch(problem);
+    }
+    const dir = join(tempDir("quest-tpl-fixit-live-"), "t");
+    cpSync(a, dir, { recursive: true });
+    mkdirSync(join(dir, "lessons/i-1/project/.claude"));
+    expect(templateProblems(dir)).toEqual([
+      "lessons/i-1/project/.claude: live config",
+    ]);
+    // Five copies of the ~3 MB lessons/ tree: slow under a loaded suite.
+  }, 30_000);
+});
+
+describe("importProblems reads code, not text", () => {
+  test("a load written inside a string or template literal is no load", () => {
+    const script = [
+      'import { join } from "node:path";',
+      "const SCRIPT = `const ROOT = import.meta.dirname;",
+      "await import(pathToFileURL(join(ROOT, 'api/index.js')).href);",
+      "import { priceOf } from '../lib/menu.js';",
+      "${join('a', 'b')} done`;",
+      `const RUN = "node -e 'require(\\"fs\\").rmSync(\\"data\\")'";`,
+    ].join("\n");
+    expect(importProblems(script)).toEqual([]);
+    expect(
+      importProblems(`${script}\nconst x = await import("./real.js");\n`),
+    ).toEqual(['loads "./real.js"']);
+  });
 });

@@ -63,7 +63,8 @@ export function lessonOrder(repoRoot) {
 
 /** Makes an assembled copy a fresh git repository with one commit. */
 export function prepareCopy(copy) {
-  if (!existsSync(join(copy, "project")))
+  // A Fix-It copy holds lessons/ instead, which the app lays into project/.
+  if (!existsSync(join(copy, "project")) && !existsSync(join(copy, "lessons")))
     throw new Error(
       `${copy} has no project/ folder: assemble a template first.`,
     );
@@ -86,12 +87,16 @@ function restoreNames(dir) {
   }
 }
 
-/** Applies one Lesson's Reference solution to `copy`/project by running its steps.sh. */
+/**
+ * Applies one Lesson's Reference solution to `copy`/project by running its
+ * steps.sh; `env`, when given, adds to (or overrides) the git environment.
+ */
 export function applyLesson({
   repoRoot,
   copy,
   id,
   solutionsDir = join(repoRoot, "solutions"),
+  env = {},
 }) {
   const source = join(solutionsDir, id);
   if (!existsSync(join(source, "steps.sh")))
@@ -105,7 +110,7 @@ export function applyLesson({
     restoreNames(solution);
     execFileSync("sh", [join(source, "steps.sh")], {
       cwd: join(copy, "project"),
-      env: gitEnv({ SOLUTION: solution, COPY: resolve(copy) }),
+      env: { ...gitEnv({ COPY: resolve(copy) }), ...env, SOLUTION: solution },
       stdio: ["ignore", "pipe", "pipe"],
     });
   } catch (error) {
