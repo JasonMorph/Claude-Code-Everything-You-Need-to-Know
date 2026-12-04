@@ -2,7 +2,7 @@
 <div align="center">
 
 <!-- Rendered on 2026-11-05 from Pip's rig (quest/client/pip/pip.riv) in Claude Code Quest's web runtime: his Greeting, then a look down at the button below. -->
-<img src="assets/readme/pip-hello.gif" width="640" alt="Pip, Claude Code Quest's mascot, a small blocky orange robot with two antennas, waves hello under floating pixel crosses, then looks down at the Play free button below him." />
+<img src="assets/readme/pip-hello.gif" width="560" alt="Pip, Claude Code Quest's mascot, a small blocky orange robot with two antennas, waves hello under floating pixel crosses, then looks down at the Play free button below him." />
 
 <a id="claude-code-everything-you-need-to-know"></a>
 # Claude Code Quest
@@ -10,40 +10,32 @@
 **Learn Claude Code by doing it, one small step at a time, with Pip cheering you on.**
 
 <a id="start-in-3-steps"></a>
-<a href="https://questerm.com"><img src="assets/readme/play-free-hero.svg" width="387" height="81" alt="Play free in your browser, nothing to install, on questerm.com" /></a>
+<a href="https://questerm.com"><img src="assets/readme/play-free-hero.svg" width="471" height="77" alt="Play free in your browser, nothing to install, on questerm.com" /></a>
 
-<a href="#play-on-your-machine"><img src="assets/readme/play-local.svg" width="278" height="64" alt="Play on your machine, with your Claude subscription" /></a>&nbsp;&nbsp;<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee.svg" width="201" height="64" alt="Buy Pip a coffee, to keep Questerm free" /></a>
-
-<sub><a href="#meet-pip">How it works</a> &nbsp;·&nbsp; <a href="#two-ways-to-play">Two ways to play</a> &nbsp;·&nbsp; <a href="#pick-your-level">The three levels</a> &nbsp;·&nbsp; <a href="#everything-in-the-guide">Every page</a></sub>
+<a href="#play-on-your-machine"><img src="assets/readme/play-local.svg" width="235.6" height="60" alt="Play on your machine, with your Claude subscription" /></a> <a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee.svg" width="235.6" height="60" alt="Buy Pip a coffee, to keep Questerm free" /></a>
 
 </div>
 
 <a id="help-that-fades-as-you-learn"></a>
 ## Meet Pip
 
-Juniper Street Bakery needs a website, a back office and online ordering, and you build all three with Claude Code. Read a step, try it in the terminal beside it, and the app checks your work. When it passes, Pip cheers.
+Juniper Street Bakery needs a website, a back office and online ordering, and you build all three with Claude Code. Read a step, try it in the terminal beside it, and the app checks your work. When it passes, Pip cheers. Miss one, and he helps you try again, with help that fades as you get the hang of each skill.
 
 <p align="center">
   <!-- Captured on 2026-11-02 from the Claude Code Quest app on its practice stream, against the guide baseline Claude Code v2.1.309 (stable). -->
   <img src="assets/readme/pip-step-done.gif" width="640" alt="In Claude Code Quest, the Learner corrects the claim in step 9 of Beginner lesson 1: the step's check passes, its progress dash turns green, Pip, a small blocky robot with two antennas, throws his arms up with sparks around him, and his speech bubble says That step is done." />
-  <br />
-  <sub><b>Do a step, and when it passes, Pip cheers with you.</b></sub>
 </p>
-
-Miss one, and he encourages you to try again. The help fades as you get the hang of each skill, from every command, to hints, to only the goal, until you do it on your own.
 
 ## Two ways to play
 
-Both play the same course, with the same lessons and Badges, and Pip beside you. Start in your browser, and move to your machine when you want your real Claude Code. Progress doesn't carry over from one to the other.
-
 ### Play in your browser
 
-**[Open questerm.com](https://questerm.com)** and start the first lesson. It's free and there's nothing to install. Claude there is simulated, so you need no Claude account: every reply is written in advance, and you practise the moves where a mistake costs nothing. The Beginner level needs no sign-up, and a free account opens Intermediate and Advanced and keeps your progress on every device.
+**[Open questerm.com](https://questerm.com)** and start the first lesson. It's free, with nothing to install and no Claude account: Claude there is simulated, so a mistake costs nothing. The Beginner level needs no sign-up, and a free account opens Intermediate and Advanced and keeps your progress on every device. Progress there doesn't carry over to your machine.
 
-<a id="install"></a><a id="try-it-now"></a>
+<a id="install"></a><a id="try-it-now"></a><a id="already-have-a-practice-copy"></a>
 ### Play on your machine
 
-The Local app plays the same lessons against your real Claude Code, in a terminal built into the app, and checks your own work on your machine. You need a Claude subscription (Pro, Max, Ultra, Team or Enterprise), a Claude Console account, or access through a supported cloud provider ([Quickstart](https://code.claude.com/docs/en/quickstart)), plus Node.js 22 or later and git.
+The same lessons, against your real Claude Code, in a terminal built into the app. You need a Claude subscription (Pro, Max, Ultra, Team or Enterprise), a Claude Console account, or access through a supported cloud provider ([Quickstart](https://code.claude.com/docs/en/quickstart)), plus Node.js 22 or later and git.
 
 1. **Make your practice copy.** Open [claude-code-practice](https://github.com/wesammustafa/claude-code-practice), select **Use this template** > **Create a new repository**, and clone your copy. Or open your copy in a Codespace.
 2. **Start the app** at the root of your copy:
@@ -52,22 +44,14 @@ The Local app plays the same lessons against your real Claude Code, in a termina
    npm run learn
    ```
 
-3. **Start Claude Code in its terminal.** Claude Code Quest opens in your browser (in a Codespace, open the link it prints). Each lesson lays its starting files in `project/` and opens the app's terminal there: type `claude`, and follow the step.
+3. **Start Claude Code in its terminal.** Each lesson opens the app's terminal in `project/`: type `claude`, and follow the step.
 
-The app itself has no AI in it, never runs Claude Code for you, and makes no request over the internet. Prefer to read? Every lesson works from its page alone.
-
-<a id="already-have-a-practice-copy"></a>
-<details>
-<summary>Already have a practice copy?</summary>
-
-A copy you made before the bakery course keeps its own lessons and app: run `npm run learn` in it as before. To play the bakery course on your machine, make a new copy from the template.
-
-</details>
+The app itself has no AI in it, never runs Claude Code for you, and makes no request over the internet.
 
 <a id="-choose-your-path"></a>
 ## Pick your level
 
-One bakery, three levels, three pieces of real software. Start where you are and climb: every lesson earns a Badge, each level ends with a capstone that puts it all together, and optional labs go deeper. Not sure where you fit? Each level page opens with a "You're ready for this level if you can" list.
+One bakery, three levels. Every lesson earns a Badge, and each level ends with a capstone that puts it all together.
 
 <!-- Pip's three portraits were rendered on 2026-11-05 from his rig (quest/client/pip/pip.riv) in Claude Code Quest's web runtime: Curious, Explaining and Success. -->
 <img src="assets/readme/pip-curious.png" align="left" width="88" height="88" alt="Pip tilts his head under a pixel question mark, curious." />
@@ -75,11 +59,8 @@ One bakery, three levels, three pieces of real software. Start where you are and
 ### Beginner
 **Start here if** you're new to Claude Code.<br clear="left" />
 
-**You'll build** the bakery's website, and make it true before its address goes on the shop window.\
-**You'll learn to** start Claude Code and check what it tells you, give it a clear job, check every claim, steer and undo, and show your work is ready.\
-**You'll finish by** launching the website, with every fact on it backed by a source.\
-**Badges:** Explorer&nbsp;· Planner&nbsp;· Checker&nbsp;· Navigator&nbsp;· Keeper&nbsp;· Beginner, and Builder in the lab\
-<sub>5 lessons&nbsp;· a capstone&nbsp;· a lab&nbsp;· about 2 hours 15 minutes</sub>\
+Make the bakery's website true before its address goes on the window: brief Claude, check every claim, steer and undo, then launch.\
+<sub>5 lessons&nbsp;· a capstone&nbsp;· a lab&nbsp;· 7 Badges&nbsp;· about 2 hours 15 minutes</sub>\
 **[Start Beginner](courses/real-world/docs/beginner/README.md)**
 
 <img src="assets/readme/pip-explaining.png" align="left" width="88" height="88" alt="Pip points a little stick at the Intermediate level, explaining." />
@@ -87,11 +68,8 @@ One bakery, three levels, three pieces of real software. Start where you are and
 ### Intermediate
 **Start here if** you can do what Beginner teaches.<br clear="left" />
 
-**You'll build** a back office another developer can extend.\
-**You'll learn to** decide what Claude remembers, turn a repeated job into a skill, decide what each part may touch, bring in a second reviewer, and connect an outside tool when it earns its place.\
-**You'll finish by** handing the back office to Sam, who extends it with your kit in a fresh session.\
-**Badges:** Organizer&nbsp;· Crafter&nbsp;· Guardian&nbsp;· Delegator&nbsp;· Connector&nbsp;· Intermediate, and Tuner, Enforcer and Curator in the labs\
-<sub>5 lessons&nbsp;· a capstone&nbsp;· 3 labs&nbsp;· about 3 hours</sub>\
+Build a back office another developer can extend: memory, a skill, access rules, a second reviewer and an outside tool, then hand it to Sam.\
+<sub>5 lessons&nbsp;· a capstone&nbsp;· 3 labs&nbsp;· 9 Badges&nbsp;· about 3 hours</sub>\
 **[Start Intermediate](courses/real-world/docs/intermediate/README.md)**
 
 <img src="assets/readme/pip-success.png" align="left" width="88" height="88" alt="Pip throws both arms up in a burst of sparks." />
@@ -99,30 +77,18 @@ One bakery, three levels, three pieces of real software. Start where you are and
 ### Advanced
 **Start here if** you can do what Intermediate teaches.<br clear="left" />
 
-**You'll build** an online ordering system you can release.\
-**You'll learn to** split the work, reconcile findings that disagree, bound an unattended run, recover from a partial failure, and share a workflow with its limits.\
-**You'll finish by** calling go or no-go on launch day for online ordering, with the evidence.\
-**Badges:** Strategist&nbsp;· Arbiter&nbsp;· Warden&nbsp;· Mender&nbsp;· Steward&nbsp;· Advanced, and Brancher, Orchestrator, Scripter and Automator in the labs\
-<sub>5 lessons&nbsp;· a capstone&nbsp;· 4 labs&nbsp;· about 3 hours 30 minutes</sub>\
+Release online ordering: split the work, settle reviews that disagree, bound and recover unattended runs, then make the launch-day call.\
+<sub>5 lessons&nbsp;· a capstone&nbsp;· 4 labs&nbsp;· 10 Badges&nbsp;· about 3 hours 30 minutes</sub>\
 **[Start Advanced](courses/real-world/docs/advanced/README.md)**
-
-<p align="center">
-  <!-- Captured on 2026-11-02 from the Claude Code Quest app on its practice stream, against the guide baseline Claude Code v2.1.309 (stable); trimmed and re-encoded on 2026-11-05. -->
-  <img src="assets/readme/pip-level-done.gif" width="320" alt="On Beginner level complete, Pip throws his arms up in a burst of sparks above the level's six badges and the Start the Intermediate level button." />
-  <br />
-  <sub><b>Finish a level, and Pip throws a party.</b></sub>
-</p>
 
 ## Keep Pip awake
 
 <!-- Rendered on 2026-11-05 from Pip's rig (quest/client/pip/pip.riv) in Claude Code Quest's web runtime: his Sleep mode. -->
-<img src="assets/readme/pip-asleep.gif" align="right" width="180" alt="Pip dozes, slumped low, his eyelids drooping halfway now and then while a small pixel z and then a big Z drift up above his head." />
+<img src="assets/readme/pip-asleep.gif" align="right" width="160" alt="Pip dozes, slumped low, his eyelids drooping halfway now and then while a small pixel z and then a big Z drift up above his head." />
 
-Claude Code Quest is free, and so is Questerm. They stay that way because the people who enjoy them chip in: every coffee goes toward keeping Questerm online and building the next lesson.
+Claude Code Quest and Questerm are free, and they stay free because the people who enjoy them chip in. Every coffee goes toward keeping Questerm online and building the next lesson. If Pip helped you, buy him one.
 
-If Pip helped you learn something, buy him one. He'll be wide awake for the next learner.
-
-<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee-big.svg" width="309" height="77" alt="Buy Pip a coffee on buymeacoffee.com/questerm" /></a>
+<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee-big.svg" width="263" height="64" alt="Buy Pip a coffee on buymeacoffee.com/questerm" /></a>
 <br clear="right" />
 
 <a id="-whats-inside"></a><a id="-reading-tips"></a>
@@ -136,6 +102,7 @@ If Pip helped you learn something, buy him one. He'll be wide awake for the next
 **Intermediate:** [Level index](courses/real-world/docs/intermediate/README.md) · [Decide what Claude should remember](courses/real-world/docs/intermediate/01-decide-what-to-remember.md) · [Turn a repeated job into a skill](courses/real-world/docs/intermediate/02-turn-a-repeated-job-into-a-skill.md) · [Decide what each part may touch](courses/real-world/docs/intermediate/03-decide-what-each-part-may-touch.md) · [Bring in a second reviewer](courses/real-world/docs/intermediate/04-bring-in-a-second-reviewer.md) · [Connect an outside tool when it earns its place](courses/real-world/docs/intermediate/05-connect-an-outside-tool.md) · [Capstone](courses/real-world/docs/intermediate/capstone.md) · Labs: [Model and effort, one variable at a time](courses/real-world/docs/intermediate/lab-model-and-effort.md) · [Hooks that fail closed](courses/real-world/docs/intermediate/lab-hooks-fail-closed.md) · [Evaluate, trial and share a plugin](courses/real-world/docs/intermediate/lab-evaluate-and-share-a-plugin.md)
 
 **Advanced:** [Level index](courses/real-world/docs/advanced/README.md) · [Choose how to split the work](courses/real-world/docs/advanced/01-split-the-work.md) · [Reconcile conflicting findings](courses/real-world/docs/advanced/02-reconcile-findings.md) · [Bound an unattended run](courses/real-world/docs/advanced/03-bound-an-unattended-run.md) · [Recover from a partial failure](courses/real-world/docs/advanced/04-recover-from-a-partial-failure.md) · [Share the workflow with its limits](courses/real-world/docs/advanced/05-share-the-workflow.md) · [Capstone](courses/real-world/docs/advanced/capstone.md) · Labs: [Parallel worktrees and real merges](courses/real-world/docs/advanced/lab-parallel-worktrees.md) · [Goals and saved workflows](courses/real-world/docs/advanced/lab-goals-and-workflows.md) · [Script Claude Code with `claude -p`](courses/real-world/docs/advanced/lab-script-claude-code.md) · [Claude review on a pull request](courses/real-world/docs/advanced/lab-release-review.md)
+
 
 </details>
 
