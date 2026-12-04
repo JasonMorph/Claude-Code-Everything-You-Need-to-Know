@@ -1,8 +1,21 @@
-<!-- The source of the practice copy's README for the Build real software course. Assembly (npm run live -- template) writes it to the copy as README.md and replaces each "quest-release:" link prefix with the guide repository's address at the release tag. Edit this file, not the generated README. -->
+<!-- The source of the practice copy's README for the Build real software course. Assembly (npm run live -- template) writes it to the copy as README.md and replaces each "quest-release:" link prefix with the guide repository's address at the release tag. Edit this file, not the generated README. Each "quest-raw:" prefix becomes the address of the file itself at the tag, so the images come from the guide repository and the copy carries none. -->
+
+<div align="center">
+
+<img src="quest-raw:assets/readme/pip-hello.gif" width="560" alt="Pip, Claude Code Quest's mascot, a small blocky orange robot with two antennas, waves hello under floating pixel crosses, then looks down at the page." />
 
 # Claude Code practice: Juniper Street Bakery
 
-Your practice copy for [Claude Code Quest](https://github.com/wesammustafa/Claude-Code-Quest)'s course Build real software with Claude Code. This copy holds the app that walks you through the lessons, each lesson's starting files, and a check for every lesson.
+Your practice copy for [Claude Code Quest](https://github.com/wesammustafa/Claude-Code-Quest)'s course Build real software with Claude Code.
+
+</div>
+
+Juniper Street Bakery needs a website, a back office and online ordering. You build all three with Claude Code, one level at a time. This copy holds the app that walks you through the lessons, each lesson's starting files, and a check for every lesson.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="quest-raw:assets/readme/questerm-course-dark.gif" />
+  <img src="quest-raw:assets/readme/questerm-course-light.gif" width="830" alt="Three course cards, one per level. Beginner, The bakery's website: four pages checked at phone and desktop width, then LAUNCH.md, which shows Nadia why every fact is right; 6 lessons and 1 lab. Intermediate, The back office: a staff tool where Theo takes phone orders into pickup slots, sees orders and stock and prints allergen labels, plus the kit that lets Sam extend it; 6 lessons and 3 labs. Advanced, Online ordering: the website's order page, the back office and the kitchen list on one API, released through CI, with dots of light carrying an order along the wires through /api/orders; 6 lessons and 4 labs. Each card ends with the level's row of Badges." />
+</picture>
 
 An independent educational project. Not affiliated with or endorsed by Anthropic.
 

@@ -22,7 +22,7 @@ A new course, set at the Juniper Street Bakery, played in Claude Code Quest with
 
 ### Changed
 
-- The practice template, [claude-code-practice](https://github.com/wesammustafa/claude-code-practice), holds the bakery course. A copy made from it before keeps the course it was made with.
+- The practice template, [claude-code-practice](https://github.com/wesammustafa/claude-code-practice), holds the bakery course, and its README opens with Pip and the course's three levels, shown from the guide repository at the release tag. A copy made from it before keeps the course it was made with.
 - The repository's license is the [PolyForm Noncommercial License 1.0.0](LICENSE).
 - The [topic pages](docs/topics/README.md), [Commands by level](docs/reference/commands.md), the [Feature map](docs/reference/feature-map.md), the [Glossary](docs/reference/glossary.md), README and the Stubs link the course's pages. A command or feature no course page uses keeps its official link and no credit.
 - [Models and effort](docs/reference/models.md) and the Feature map follow the docs on fast mode: fast mode for Opus 4.8 was removed, and fast mode on Fable 5.2 needs v2.1.321 or later. Version notes say what `best`, `sonnet` and `opus` resolve to from v2.1.321 and v2.1.332, and where `ultrathink` raises effort from v2.1.316.

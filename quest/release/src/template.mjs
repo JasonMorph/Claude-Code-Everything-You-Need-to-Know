@@ -407,7 +407,11 @@ export function progressChecklist(manifest, pagesIndex) {
   return `${lines.join("\n")}\n`;
 }
 
-/** The copy's README from practice-template/README.source.md, its links at `ref`. */
+/**
+ * The copy's README from practice-template/README.source.md, its links at
+ * `ref`: "quest-release:" a page of the guide repository, "quest-raw:" a
+ * file itself, such as an image the README shows.
+ */
 export function templateReadme(source, ref) {
   const out = source
     .split("\n")
@@ -415,8 +419,9 @@ export function templateReadme(source, ref) {
     .join("\n")
     .replace(/^\n+/, "")
     .replaceAll("quest-release:LICENSE)", `${REPO}/blob/${ref}/LICENSE)`)
-    .replaceAll("quest-release:", `${REPO}/tree/${ref}/`);
-  if (out.includes("quest-release:") || out.includes("<!--"))
+    .replaceAll("quest-release:", `${REPO}/tree/${ref}/`)
+    .replaceAll("quest-raw:", `${REPO}/raw/${ref}/`);
+  if (/quest-(release|raw):/.test(out) || out.includes("<!--"))
     throw new Error("README.source.md: a placeholder or comment survived");
   return out;
 }

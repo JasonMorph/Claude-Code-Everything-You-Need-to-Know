@@ -119,6 +119,26 @@ describe("the generated files", () => {
     expect(() => templateReadme("x\n<!-- y -->\n", REF)).toThrow(/placeholder/);
   });
 
+  test("a quest-raw: link becomes the file itself at the ref, and the course README's images exist", () => {
+    expect(
+      templateReadme('x\n<img src="quest-raw:assets/a.gif" />\n', REF),
+    ).toBe(
+      `<img src="https://github.com/wesammustafa/Claude-Code-Quest/raw/${REF}/assets/a.gif" />\n`,
+    );
+    const source = readFileSync(
+      join(repoRoot, "courses/real-world/practice-template/README.source.md"),
+      "utf8",
+    );
+    const readme = templateReadme(source, REF);
+    expect(readme).not.toMatch(/quest-(release|raw):/);
+    const images = [...source.matchAll(/quest-raw:([^"\s]+)/g)].map(
+      (m) => m[1] ?? "",
+    );
+    expect(images.length).toBeGreaterThan(0);
+    for (const path of images)
+      expect(existsSync(join(repoRoot, path))).toBe(true);
+  });
+
   test("the README says to restart Claude Code Quest from a new terminal window after a PATH change", () => {
     const readme = templateReadme(
       readFileSync(
