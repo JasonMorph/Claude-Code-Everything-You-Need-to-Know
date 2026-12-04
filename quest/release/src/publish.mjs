@@ -1,7 +1,11 @@
 // The Publish: builds the Practice template from a release tag and makes one
 // commit on the template repository's main whose tree is exactly that build.
+// The template is the Local app's, so every build step runs in the tag's live
+// tree (`npm run live`, live-tree.mjs), with the course the app plays.
 //   1 checks out the tag in a temporary git worktree, installs and builds it;
-//   2 runs the tag's own proof there, then assembles the tree a second time;
+//   2 runs the course's own tests, which the live proof leaves to the
+//     repository (its step 1), then the tag's own proof, then assembles the
+//     tree a second time;
 //   3 fetches the template's main and v* tags into a fresh repository and
 //     refuses unless main is still the commit the last Publish made (the
 //     newest v* tag), or, with --cutover, the template has no v* tag yet;
@@ -9,9 +13,11 @@
 //     deleted), with an annotated tag of the same name, and shows the change;
 //   5 only with --push, pushes the commit and the tag in one atomic push,
 //     with the machine's own git sign-in. Never forced, never retried.
-// Run it without --push first and review what it prints.
+// Run it without --push first and review what it prints. A push needs a full
+// proof; a partial one (a skipped step, or items the stub `claude` cannot
+// pass) pushes only with --accept-partial, given after reading its notes.
 //   npm run publish:template -- <tag> [--push] [--cutover] [--remote <url>]
-//     [--diff] [--skip-checks-tests] [--any-claude]
+//     [--diff] [--skip-checks-tests] [--any-claude] [--accept-partial]
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -25,6 +31,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { REPO_URL } from "./links.mjs";
+import { LIVE_COURSE } from "./live-tree.mjs";
 import { walk } from "./template.mjs";
 
 export const TEMPLATE_REMOTE =
@@ -37,7 +44,7 @@ export const TAG = /^v\d{4}\.\d{2}(\.\d+)?$/;
 const FULL_PROOF = /^proof: (\d+) of \1 passed$/;
 
 const USAGE =
-  "Usage: npm run publish:template -- <tag> [--push] [--cutover] [--remote <url>] [--diff] [--skip-checks-tests] [--any-claude]";
+  "Usage: npm run publish:template -- <tag> [--push] [--cutover] [--remote <url>] [--diff] [--skip-checks-tests] [--any-claude] [--accept-partial]";
 
 /** The options from the command line; throws a message (exit 2) on a usage error. */
 export function parsePublishArgs(argv) {
@@ -53,6 +60,7 @@ export function parsePublishArgs(argv) {
         diff: { type: "boolean" },
         "skip-checks-tests": { type: "boolean" },
         "any-claude": { type: "boolean" },
+        "accept-partial": { type: "boolean" },
       },
     });
   } catch (error) {
@@ -77,6 +85,7 @@ export function parsePublishArgs(argv) {
     diff: Boolean(values.diff),
     skipChecksTests: Boolean(values["skip-checks-tests"]),
     anyClaude: Boolean(values["any-claude"]),
+    acceptPartial: Boolean(values["accept-partial"]),
   };
 }
 
@@ -317,16 +326,41 @@ export const defaultSteps = {
     });
   },
   build({ dir, env }) {
-    npm(["run", "build"], { cwd: dir, env });
+    npm(["run", "live", "--", "build"], { cwd: dir, env });
   },
-  /** The tag's own proof, run in its checkout: its exit status and its verdict line. */
+  /**
+   * The course's own tests, then the tag's own proof in its live tree: its
+   * exit status and its verdict line. The tests' summary and any failing
+   * test are logged, not every line.
+   */
   async proof({ dir, env, skipChecksTests, anyClaude, log }) {
+    const suite = `courses/${LIVE_COURSE}/test/`;
+    const tests = await spawnLogged(
+      process.execPath,
+      ["--test", "--test-reporter=tap", suite],
+      {
+        cwd: dir,
+        env,
+        log: (line) => {
+          if (/^# (tests|pass|fail|cancelled) |^\s*not ok /.test(line))
+            log(line);
+        },
+      },
+    );
+    if (tests.status !== 0)
+      return {
+        status: tests.status,
+        verdict: `proof: FAILED (the course's own tests, node --test ${suite})`,
+      };
     const args = [
-      "quest/release/src/proof.mjs",
+      "run",
+      "live",
+      "--",
+      "proof",
       ...(skipChecksTests ? ["--skip-checks-tests"] : []),
       ...(anyClaude ? ["--any-claude"] : []),
     ];
-    const { status, lines } = await spawnLogged(process.execPath, args, {
+    const { status, lines } = await spawnLogged("npm", args, {
       cwd: dir,
       env,
       log,
@@ -336,11 +370,11 @@ export const defaultSteps = {
       .at(-1);
     return { status, verdict: verdict ?? null };
   },
-  /** The tag's own assembly into `outDir`: the ref it printed. */
+  /** The tag's own assembly into `outDir`, in its live tree: the ref it printed. */
   async assemble({ dir, outDir, env, log }) {
     const { status, lines } = await spawnLogged(
       "npm",
-      ["run", "--silent", "template", "--", outDir],
+      ["run", "--silent", "live", "--", "template", outDir],
       { cwd: dir, env, log },
     );
     if (status !== 0)
@@ -365,6 +399,7 @@ export async function publish({
   diff = false,
   skipChecksTests = false,
   anyClaude = false,
+  acceptPartial = false,
   steps = {},
   git = runGit,
   log = console.log,
@@ -422,9 +457,14 @@ export async function publish({
     const full = FULL_PROOF.test(proved.verdict);
     if (!full) {
       log(
-        `publish: warning: ${proved.verdict}, so this run may show the change but not push it`,
+        acceptPartial
+          ? `publish: warning: ${proved.verdict}, accepted with --accept-partial`
+          : `publish: warning: ${proved.verdict}, so this run may show the change but not push it without --accept-partial`,
       );
-      if (push) return refuse("--push needs a full proof (every step passed)");
+      if (push && !acceptPartial)
+        return refuse(
+          "--push needs a full proof (every step passed), or --accept-partial once the proof's SKIP and note lines are read",
+        );
     }
 
     const tree = join(scratch, "tree");
