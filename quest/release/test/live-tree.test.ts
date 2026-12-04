@@ -33,6 +33,11 @@ const git = (dir: string, ...args: string[]) =>
       "commit.gpgSign=false",
       "-c",
       "core.hooksPath=/dev/null",
+      // CI's runner has no git identity of its own.
+      "-c",
+      "user.name=Live tree test",
+      "-c",
+      "user.email=live-tree-test@quest.invalid",
       "-C",
       dir,
       ...args,
