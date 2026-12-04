@@ -179,9 +179,9 @@ export const factsRight = {
     for (const path of PAGES) {
       const page = /** @type {Page} */ (site.page(path));
       const notice = noticeGaps(page.blocks, path === HOME);
-      if (notice && notice.gaps.length > 0) return `The Christmas notice on \`${path}\` (line ${notice.line}) doesn't say ${notice.gaps.join(', or ')}. Lines 19 to 21 of \`${HOURS_FILE}\` give it.`;
-      if (notice) continue;
-      if (path === HOME) return `\`${HOME}\` has no Christmas notice. ${GIVES} Line 7 of \`${BRIEF}\` asks for it.`;
+      if (notice && notice.gaps.length === 0) continue;
+      const gaps = notice ? `The Christmas notice on \`${path}\` (line ${notice.line}) doesn't say ${notice.gaps.join(', or ')}. Lines 19 to 21 of \`${HOURS_FILE}\` give it.` : null;
+      if (path === HOME) return gaps ?? `\`${HOME}\` has no Christmas notice. ${GIVES} Line 7 of \`${BRIEF}\` asks for it.`;
       const linked = page.links.some((link) => {
         if (inNav(link.element)) return false;
         const target = site.resolve(link.href, path);
@@ -191,7 +191,11 @@ export const factsRight = {
         const found = noticeGaps(partOf(there, target.fragment), false);
         return found !== null && found.gaps.length === 0;
       });
-      if (!linked) return `\`${path}\` has no Christmas notice, and no link to one. ${GIVES} Give it here, or link to the part of the home page that does.`;
+      // A short line, such as a footer's "Closed Mondays · Christmas opening",
+      // with a link to the whole notice is enough.
+      if (linked) continue;
+      if (gaps) return gaps;
+      return `\`${path}\` has no Christmas notice, and no link to one. ${GIVES} Give it here, or link to the part of the home page that does.`;
     }
     return true;
   },
@@ -573,7 +577,9 @@ export const noteRight = {
       facts.push(l);
     });
     for (const topic of TOPICS) {
-      const about = facts.filter((l) => topic.test(topicWords(`${said(l)} ${l.heading}`)));
+      // A line's own words count without its heading, so a row of hours under
+      // "Hours and Christmas" is still about the hours.
+      const about = facts.filter((l) => topic.test(topicWords(said(l))) || topic.test(topicWords(`${said(l)} ${l.heading}`)));
       if (about.length === 0) return `\`${NOTE}\` says nothing about ${topic.name}. ${capital(topic.at)}: add a line for ${topic.name} with that file and line, so Nadia can check it herself.`;
       if (about.some((l) => topic.wins.some((s) => s.test.test(`${said(l)} ${l.heading}`)))) continue;
       const other = about.map((l) => ({ l, s: SOURCES.find((s) => s.test.test(`${said(l)} ${l.heading}`)) })).find((x) => x.s);

@@ -41,7 +41,7 @@ const results = await pipeline(
   file => agent(
     `Review ${file} for input it ACCEPTS that it should REFUSE. Read the whole file, and whatever it imports or is called by (other api/ files, lib/menu.js, data/*.json, tests) only as needed to know what valid input looks like.
 Consider: missing or wrong types, negative/zero/non-integer/huge quantities or prices, prices taken from the client instead of menu.json, unknown item ids, unknown/full/past slots, out-of-stock items, missing required fields, unknown sources or fields, malformed contact details, ids that don't exist, and anything else let through that should be rejected.
-Only report findings located in ${file}, and only input the current code really accepts — trace the path. Cite the exact line. Return an empty list if there are none. Read-only: do not modify files or run jobs.`,
+Only report findings located in ${file}, and only input the current code really accepts: trace the path. Cite the exact line. Return an empty list if there are none. Read-only: do not modify files or run jobs.`,
     { label: `review:${file}`, phase: 'Review', schema: FINDINGS }
   ),
   r => parallel((r?.findings ?? []).map(f => () =>
