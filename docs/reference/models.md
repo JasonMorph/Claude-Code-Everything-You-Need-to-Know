@@ -15,7 +15,7 @@ An alias picks the recommended model of a family, so you never need a version nu
 | `sonnet` | The latest Sonnet | Day-to-day coding |
 | `opus` | The latest Opus | Complex reasoning |
 | `fable` | The Fable model for your provider | The hardest, longest-running tasks |
-| `best` | Fable where your account has it, otherwise Opus; from v2.1.321, the same model as `opus` | You want the strongest model available to you |
+| `best` | From v2.1.321, the same model as `opus`; before that, the model `fable` resolves to, where Fable is available | You want the strongest model available to you |
 | `haiku` | The latest Haiku | Quick, simple tasks |
 | `opusplan` | Opus in plan mode, then Sonnet to carry out the plan | You want deep planning and cheaper execution |
 | `opus[1m]` | Opus with a 1 million token context window | Very long sessions, on a provider where `opus` doesn't already have that window |
