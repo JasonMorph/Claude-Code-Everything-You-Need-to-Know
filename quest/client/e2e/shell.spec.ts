@@ -575,9 +575,13 @@ test.describe("lesson nodes on the journey", () => {
             .map((a) => a.finished) ?? [],
         ),
       );
-      await node.hover();
+      // Hovered again on each poll: a screen transition still settling can
+      // move the node out from under the first hover.
       await expect
-        .poll(() => node.evaluate((el) => getComputedStyle(el).scale))
+        .poll(async () => {
+          await node.hover();
+          return node.evaluate((el) => getComputedStyle(el).scale);
+        })
         .toBe(scale);
     });
   }
