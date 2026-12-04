@@ -1,7 +1,7 @@
 {
   "rule": "images",
   "expect": "pass",
-  "about": "README's Pip GIFs: two pip-*.gif files in assets/readme/, shown by README and within their budget.",
+  "about": "README's GIFs: two pip-*.gif files and a questerm-*.gif in assets/readme/, shown by README and within their budget.",
   "output": [
     "PASS images"
   ]
