@@ -125,6 +125,7 @@ async function run(options: {
   remote: string;
   tag: string;
   push?: boolean;
+  acceptPartial?: boolean;
   cutover?: boolean;
   diff?: boolean;
   verdict?: string;
@@ -161,6 +162,7 @@ async function run(options: {
     tag: options.tag,
     remote: options.remote,
     push: options.push ?? false,
+    acceptPartial: options.acceptPartial ?? false,
     cutover: options.cutover ?? false,
     diff: options.diff ?? false,
     steps,
@@ -180,6 +182,7 @@ describe("the pure helpers", () => {
       diff: false,
       skipChecksTests: false,
       anyClaude: false,
+      acceptPartial: false,
     });
     expect(parsePublishArgs(["v2026.11.2", "--push", "--diff"]).remote).toBe(
       TEMPLATE_REMOTE,
@@ -486,6 +489,43 @@ describe("the proof decides", GIT_TIMEOUT, () => {
     });
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/--push needs a full proof/);
+    expect(r.out).toMatch(/--accept-partial/);
+    expect(refs(remote)).toBe("");
+  });
+
+  test("a PARTIAL proof pushes with --push and --accept-partial", async () => {
+    const remote = bareRemote();
+    const r = await run({
+      guide: guideRepo("v2099.01.1"),
+      remote,
+      tag: "v2099.01.1",
+      cutover: true,
+      push: true,
+      acceptPartial: true,
+      verdict: "proof: PARTIAL (not a full proof)",
+    });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toMatch(/accepted with --accept-partial/);
+    expect(git(remote, "rev-parse", "v2099.01.1^{commit}")).toBe(
+      git(remote, "rev-parse", "refs/heads/main"),
+    );
+  });
+
+  test("--accept-partial never lets a FAILED proof through", async () => {
+    const remote = bareRemote();
+    const r = await run({
+      guide: guideRepo("v2099.01.1"),
+      remote,
+      tag: "v2099.01.1",
+      cutover: true,
+      push: true,
+      acceptPartial: true,
+      verdict:
+        "proof: FAILED (the course's own tests, node --test courses/real-world/test/)",
+      status: 1,
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/nothing is committed/);
     expect(refs(remote)).toBe("");
   });
 

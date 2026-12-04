@@ -36,7 +36,7 @@ import {
   struggles,
   withCode,
 } from "./drive.mjs";
-import { project, startedLesson } from "../src/index.ts";
+import { firstAsks, project, startedLesson } from "../src/index.ts";
 import { fingerprint } from "../src/content.ts";
 import { PROBES } from "../src/probes.ts";
 import { PROBE_LINES, watchLine } from "../src/status.ts";
@@ -380,6 +380,23 @@ test("overview: the page's Windows note shows on native Windows only", () => {
   }
 });
 
+test("learner: the first look asks for Claude Code and git, and each is null until the host answers", () => {
+  const d = driver();
+  assert.deepEqual(firstAsks(d.state).at(-1), {
+    type: "commands",
+    names: ["claude", "git"],
+  });
+  assert.deepEqual(project(d.state).learner.ready, {
+    claude: null,
+    git: null,
+  });
+  d.send({ type: "commands", found: { claude: false, git: true } });
+  assert.deepEqual(project(d.state).learner.ready, {
+    claude: false,
+    git: true,
+  });
+});
+
 test("overview: every Lesson's overview lists its Check items in order, slow items kept", () => {
   const check = (id) => {
     const d = driver({
@@ -584,6 +601,10 @@ test("every probe has a Check line, worded for its arguments (ticket 265)", () =
     assert.equal(typeof PROBE_LINES[name], "function", name);
   const line = (name, ...args) => watchLine({ kind: "probe", name, args });
   assert.equal(line("merged", "a"), "a is merged into your branch");
+  assert.equal(
+    line("worktree-session", "gift-boxes"),
+    ".claude/worktrees/gift-boxes is there, on its branch worktree-gift-boxes",
+  );
   assert.equal(
     line("removed", "a.yml", "b.yml", "c.yml"),
     "a.yml, b.yml and c.yml are deleted, and the deletion is pushed",

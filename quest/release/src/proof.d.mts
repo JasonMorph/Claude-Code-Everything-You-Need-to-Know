@@ -25,6 +25,8 @@ export function stopProblems(stopped: Stopped): string[];
 
 export interface Learn {
   url: string;
+  /** The printed link with its launch code, unclaimed; null from an app without sessions. */
+  link: string | null;
   ms: number;
   stop(waitMs?: number): Promise<Stopped>;
   output(): string;
@@ -54,6 +56,20 @@ export function replayPasses(options: {
   claude?: string;
   anyClaude?: boolean;
 }): StepResult;
+export const REAL_RUN: Readonly<Record<string, readonly string[]>>;
+export function stubSandbox(): { dir: string; bin: string; home: string };
+export function lessonsFailThenPass(options: {
+  repoRoot: string;
+  copy: string;
+  solutionsDir?: string;
+  ids?: string[];
+}): Promise<{ fresh: StepResult; replay: StepResult }>;
+export function claimLink(link: string | null): Promise<string | null>;
+export function firstSnapshot(
+  url: string,
+  deadlineMs?: number,
+  secret?: string | null,
+): Promise<unknown>;
 export function startLearn(
   dir: string,
   options?: { env?: NodeJS.ProcessEnv; deadlineMs?: number },
@@ -101,6 +117,9 @@ export function runProof(options: {
     replayPasses?: Step<[Parameters<typeof replayPasses>[0]]>;
     serves?: Step<[string, { chromium?: boolean }]>;
     treeProblems?: (dir: string) => string[];
+    lessonsFailThenPass?: (
+      options: Parameters<typeof lessonsFailThenPass>[0],
+    ) => Promise<{ fresh: StepResult; replay: StepResult }>;
   };
   log?: (line: string) => void;
 }): Promise<ProofResult[]>;

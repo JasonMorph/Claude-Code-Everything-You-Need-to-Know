@@ -5,8 +5,10 @@
 // with Advanced's special cases: a Work folder for Intermediate, the new copy
 // for a-5 and this practice copy refused for it, i-capstone pinned, and
 // --dir at start-up.
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
+  expect,
+  test,
   practiceCopy,
   type PracticeCopy,
   type PracticeCopyOptions,

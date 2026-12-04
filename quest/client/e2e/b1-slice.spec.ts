@@ -1,10 +1,16 @@
 // The b-1 slice in the browser (221): the built app run in a fresh Practice
 // copy (practice-copy.ts), driven from Welcome to Lesson complete on the real
 // engine, host and server. One copy per test, each on its own free port.
-import { expect, test as base, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { actionsOf, bar, heading, playTo } from "./play.ts";
-import { practiceCopy, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  practiceCopy,
+  test as base,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 import { watch } from "./watch.ts";
+import { startFirstLesson } from "./first-run.ts";
 
 const test = base.extend<{ copy: PracticeCopy }>({
   copy: [
@@ -32,7 +38,7 @@ const CORRECTED =
 /** From Welcome to the b-1 overview. */
 async function openB1(page: Page, copy: PracticeCopy) {
   await page.goto(copy.url);
-  await page.getByRole("button", { name: "Start the first lesson" }).click();
+  await startFirstLesson(page);
   await expect(heading(page)).toHaveText("Install, sign in and look around");
 }
 
@@ -53,7 +59,7 @@ async function failThenPass(page: Page, copy: PracticeCopy, note: string) {
   // In flight, the button holds its pressed state; a double click posts once.
   await page.route("**/api/actions", async (route) => {
     await new Promise((done) => setTimeout(done, 400));
-    await route.continue();
+    await route.fallback();
   });
   const before = sent.filter((a) => a.type === "check.run").length;
   await check.dblclick();
@@ -76,7 +82,7 @@ async function failThenPass(page: Page, copy: PracticeCopy, note: string) {
   const written = Promise.withResolvers<undefined>();
   await page.route("**/api/actions", async (route) => {
     await written.promise;
-    await route.continue();
+    await route.fallback();
   });
   const asked = sent.length;
   await check.click();
@@ -126,10 +132,19 @@ test.describe("a clean first launch", () => {
     // The first screen never waits for Pip's rig.
     await expect(heading(page)).toHaveText("Learn Claude Code by using it.");
     await expect(page.getByText("Hi Ali!")).toBeVisible();
-    await expect(page.getByText("This page", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText("Your terminal", { exact: true }),
-    ).toBeVisible();
+    await page.getByRole("link", { name: "See how it works" }).click();
+    for (const name of ["Your computer", "Your Claude Code"]) {
+      await expect(heading(page)).toHaveText(name);
+      await page.getByRole("button", { name: "Next" }).click();
+    }
+    await expect(heading(page)).toHaveText("How a step plays");
+    // What the real host found on this machine's PATH: git, and Claude Code
+    // or the line that Lesson 1 installs it.
+    const ready = page.getByRole("list", { name: "On this computer" });
+    await expect(ready.getByRole("listitem")).toHaveText([
+      /^Claude Code (is on this computer\.|isn't on this computer yet: Lesson 1 helps you install it\.)$/,
+      "git is on this computer.",
+    ]);
     await page.getByRole("button", { name: "Start the first lesson" }).click();
     await expect(heading(page)).toHaveText("Install, sign in and look around");
     expect(page.url()).toMatch(/#\/lesson\/b-1$/);

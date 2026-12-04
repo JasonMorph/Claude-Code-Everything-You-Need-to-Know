@@ -1,0 +1,34 @@
+{
+  "claudeCode": "2.1.311 (Claude Code)",
+  "conflict": true,
+  "readme": {
+    "print-view": {
+      "startLines": 20,
+      "hunks": [
+        {
+          "afterOldLine": 20,
+          "removed": 0,
+          "atEnd": true,
+          "added": [
+            "",
+            "When you print the kitchen list, each pickup slot starts on a new page, after the totals on the first page."
+          ]
+        }
+      ]
+    },
+    "gift-boxes": {
+      "startLines": 20,
+      "hunks": [
+        {
+          "afterOldLine": 20,
+          "removed": 0,
+          "atEnd": true,
+          "added": [
+            "",
+            "`GET /api/gift-boxes` gives each gift box on the menu with its contents, its price in pence and its allergens."
+          ]
+        }
+      ]
+    }
+  }
+}

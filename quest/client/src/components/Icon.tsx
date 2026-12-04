@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
+import type { IconName } from "./icon-name";
+
+export type { IconName };
 
 // One stroke family on a 24 grid, drawn in currentColor.
-const PATHS = {
+const PATHS: Readonly<Record<IconName, ReactNode>> = {
   arrow: <path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5" />,
   back: <path d="M19 12H5m5.5 5.5L5 12l5.5-5.5" />,
   book: (
@@ -34,6 +37,13 @@ const PATHS = {
     </>
   ),
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  // Settings: a toothed wheel, distinct from the sun.
+  cog: (
+    <>
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
   copy: (
     <>
       <rect x="9" y="9" width="11" height="11" rx="2.5" />
@@ -41,18 +51,13 @@ const PATHS = {
     </>
   ),
   editor: <path d="M4 20h4L19 9l-4-4L4 16z" />,
-  gear: (
-    <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" />
-    </>
-  ),
   map: (
     <>
       <path d="m3 6.5 6-3 6 3 6-3v14l-6 3-6-3-6 3z" />
       <path d="M9 3.5v14M15 6.5v14" />
     </>
   ),
+  moon: <path d="M20.5 13.2A8.5 8.5 0 1 1 10.8 3.5a6.6 6.6 0 0 0 9.7 9.7z" />,
   pause: <path d="M9 5v14M15 5v14" />,
   progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   refresh: (
@@ -67,6 +72,18 @@ const PATHS = {
       <path d="M7 10h2.5M7 14h7" />
     </>
   ),
+  sound: (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.3a8 8 0 0 1 0 11.4" />
+    </>
+  ),
+  "sound-off": (
+    <>
+      <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+      <path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </>
+  ),
   sparkle: (
     <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
   ),
@@ -78,15 +95,19 @@ const PATHS = {
       <circle cx="4.5" cy="18" r="1.2" fill="currentColor" />
     </>
   ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+    </>
+  ),
   terminal: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2.5" />
       <path d="m7 9 3 3-3 3M12 15h5" />
     </>
   ),
-} satisfies Record<string, ReactNode>;
-
-export type IconName = keyof typeof PATHS;
+} satisfies Record<IconName, ReactNode>;
 
 const SIZES = {
   sm: "size-3.5",

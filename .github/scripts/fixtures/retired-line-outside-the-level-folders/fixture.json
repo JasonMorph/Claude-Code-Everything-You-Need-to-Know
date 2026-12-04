@@ -1,0 +1,10 @@
+{
+  "rule": "edition-gate",
+  "expect": "fail",
+  "mode": "release",
+  "tag": "v2026.10",
+  "tags": { "v2026.10": "head" },
+  "today": "2026-10-20",
+  "output": ["docs/topics/hooks.md: stamped v2.1.285"],
+  "about": "Only a page in a level folder can be retired: a Topic page that says Retired still needs the edition's Stamp."
+}

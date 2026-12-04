@@ -1,4 +1,13 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useParams } from "react-router";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import type {
   BeatKey,
   BeatLine,
@@ -27,6 +36,12 @@ import { Where } from "../components/Where";
 import { LEVEL_NAMES, lessonEyebrow } from "../course/labels";
 import { useAct, useActionsEnabled } from "../live/LiveProvider";
 import { useActionProps, useSend } from "../live/useAction";
+import {
+  CommandTargetContext,
+  useExternal,
+  useLessonAccess,
+  useSlots,
+} from "../mount/context";
 import { ReadLesson } from "../pages/ReadLesson";
 import {
   useHelpShowing,
@@ -38,7 +53,7 @@ import { ActionBar } from "../shell/ActionBar";
 import { Pip } from "../pip/Pip";
 import { PageTitle } from "../shell/PageTitle";
 import { LessonGate } from "./LessonGate";
-import { EYEBROW, MOMENT, WORKSPACE_COLUMN } from "./layout";
+import { EYEBROW, MOMENT, PANE_COLUMN, WORKSPACE_COLUMN } from "./layout";
 import {
   answerMarks,
   checkLines,
@@ -52,6 +67,7 @@ import {
   type BeatCheckLine,
 } from "./beat";
 import { summaryOf, useActiveLesson } from "./lesson";
+import { Tour } from "./tour/Tour";
 import { useCheckClock } from "./useCheckClock";
 
 type Status = BeatView["status"];
@@ -63,6 +79,7 @@ const WHERE: Record<NonNullable<StepView["where"]>["kind"], string> = {
   shell: "A shell",
   editor: "Your editor",
   browser: "Your browser",
+  preview: "The Preview tab",
 };
 
 /** The Tear down steps' opening line, while they are still to do. */
@@ -85,6 +102,7 @@ const UNAVAILABLE: Record<
 > = {
   "run-check": "Hints open once you have run Check again.",
   "pick-answer": "Hints open once you have tried an answer.",
+  "first-try": "Hints open once you have had a first try.",
 };
 
 /**
@@ -102,8 +120,23 @@ const WARMUP_EXPLAINER =
 const beatKey = (lesson: LessonId, step: StepId, index: number): BeatKey =>
   `${lesson}:${step}:${String(index)}`;
 
-/** A hint rung: the page's words, or the exact command with Copy. */
+/** A hint rung: the page's words, a choice's options, or the exact command with Copy. */
 function hintRung(hint: HintView, where: string | null): ReactNode {
+  if (hint.kind === "choice")
+    return (
+      <div className="grid gap-2">
+        <p>
+          <InlineText text={hint.legend} />
+        </p>
+        <ul className="grid gap-1">
+          {hint.options.map((option, i) => (
+            <li key={i}>
+              <InlineText text={option.text} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
   if (hint.kind !== "exact") return hint.text;
   return hint.commands.map((command, i) => (
     <div key={i} className="grid gap-2">
@@ -138,24 +171,45 @@ function useRunKey(status: Status): number {
  */
 export function Workspace() {
   const active = useActiveLesson("playing", "step-down");
+  const access = useLessonAccess(useParams().lessonId ?? "");
+  const Offer = useSlots().lessonAccess?.Offer;
   if (!active) return <LessonGate />;
   const { lesson } = active;
-  const number = active.summary?.number ?? null;
+  // The eyebrow's "Beginner · Lesson 2", "Capstone" or "Optional lab".
+  const place = lessonEyebrow(
+    lesson.level,
+    active.summary?.number ?? null,
+    lesson.capstone,
+    active.summary?.optional ?? false,
+  );
+  // The step route is gated as Start is: a resume from Welcome or a deep
+  // link to a Lesson the mount keeps closed meets the same offer.
+  if (access !== "open" && Offer)
+    return (
+      <main className={MOMENT} data-lesson-closed={access}>
+        <span className={EYEBROW}>{place}</span>
+        <PageTitle title={lesson.title} className="text-3xl max-sm:text-2xl" />
+        <Offer lesson={lesson.id} offer={access} />
+      </main>
+    );
   if (lesson.phase === "step-down")
-    return <StepDown lesson={lesson} number={number} />;
+    return <StepDown lesson={lesson} place={place} />;
   if (lesson.step === null || lesson.beat === null)
     // A resume with no beat open: the shell sends lesson.open for it.
     return <LessonGate />;
   return (
-    <Play
-      lesson={lesson}
-      step={lesson.step}
-      beat={lesson.beat}
-      number={number}
-      tearDownLeft={active.summary?.tearDownLeft ?? false}
-      ownRepo={active.summary?.folder.kind === "work"}
-      snapshot={active.snapshot}
-    />
+    <>
+      <Play
+        lesson={lesson}
+        step={lesson.step}
+        beat={lesson.beat}
+        place={place}
+        tearDownLeft={active.summary?.tearDownLeft ?? false}
+        ownRepo={active.summary?.folder.kind === "work"}
+        snapshot={active.snapshot}
+      />
+      <Tour />
+    </>
   );
 }
 
@@ -163,7 +217,7 @@ function Play({
   lesson,
   step,
   beat,
-  number,
+  place,
   tearDownLeft,
   ownRepo,
   snapshot,
@@ -171,7 +225,8 @@ function Play({
   lesson: PlayingLesson;
   step: StepView;
   beat: BeatView;
-  number: number | null;
+  /** The Lesson's place in its Level, as the eyebrow says it. */
+  place: string;
   tearDownLeft: boolean;
   /** The Lesson runs in its Level's Work folder, the Learner's own repository. */
   ownRepo: boolean;
@@ -220,9 +275,18 @@ function Play({
     main.current?.querySelector<HTMLElement>("[data-page-title]")?.focus();
   };
 
+  const slots = useSlots();
+  const checkWaiting = useExternal(slots.checkWaiting, null);
+  const [more, setMore] = useState(false);
+  const collapse = useCallback(() => {
+    setMore(false);
+  }, []);
   const runKey = useRunKey(beat.status);
   const seconds = useCheckClock(beat.status);
   const status = statusOf(beat, step.part === "Check");
+  // The mount's words in place of a pending Check's running line.
+  const waitingWords =
+    beat.status === "checking" && checkWaiting !== null ? checkWaiting : null;
   const at = lesson.steps.findIndex((s) => s.id === step.id);
   const hints = lesson.hints.shown.map((hint) =>
     hintRung(hint, step.where?.kind ?? null),
@@ -252,10 +316,18 @@ function Play({
     ? `Tear down, step ${String(tearDowns.findIndex((s) => s.id === step.id) + 1)} of ${String(tearDowns.length)}`
     : `Step ${String(at + 1)} of ${String(lesson.steps.length)}`;
   const priorNote = cardNote(step, lesson.capstone);
+  const Pane = slots.practicePane;
+  const ExtraLines = slots.checkLinesExtra;
+  const LineSlot = slots.checkLine;
+  const whereSlot = slots.where;
+  const target = {
+    where: where?.kind ?? null,
+    terminal: where?.terminal ?? null,
+  };
 
-  return (
-    <>
-      <main ref={main} className={WORKSPACE_COLUMN}>
+  const column = (
+    <CommandTargetContext value={target}>
+      <main ref={main} className={Pane ? PANE_COLUMN : WORKSPACE_COLUMN}>
         <StepDots
           steps={lesson.steps.map((s) => s.title)}
           at={Math.max(at, 0)}
@@ -267,7 +339,7 @@ function Play({
             the offer under it, so its buttons are never said with them. */}
         <Says
           tone={offering ? "offer" : status.tone}
-          textKey={status.key}
+          textKey={waitingWords !== null ? "check-waiting" : status.key}
           aside={
             seconds !== null && (
               <span
@@ -294,7 +366,7 @@ function Play({
                 aria-hidden="true"
               />
             )}
-            {status.words}
+            {waitingWords ?? status.words}
           </span>
         </Says>
         <article
@@ -305,9 +377,7 @@ function Play({
           className="grid gap-5 rounded-xl border border-line bg-surface p-6.5 shadow-md max-sm:p-5 [&>*]:min-w-0"
         >
           <header className="grid gap-1.5">
-            <span className={EYEBROW}>
-              {`${lessonEyebrow(lesson.level, number, lesson.capstone)} · ${eyebrow}`}
-            </span>
+            <span className={EYEBROW}>{`${place} · ${eyebrow}`}</span>
             <PageTitle
               title={`${step.title}: ${lesson.title}`}
               className="text-2xl"
@@ -317,7 +387,22 @@ function Play({
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-sm text-muted">{step.part}</span>
               <Tier tier={step.tier} />
-              {where && (
+              {where && whereSlot && (
+                // The mount's label carries the number itself.
+                <Where
+                  kind={where.kind}
+                  label={whereSlot.labels[where.kind]}
+                  {...(whereSlot.focus
+                    ? {
+                        onPress: () => {
+                          whereSlot.focus?.(where.kind, where.terminal);
+                        },
+                      }
+                    : {})}
+                  {...(where.folder ? { note: `in ${where.folder}` } : {})}
+                />
+              )}
+              {where && !whereSlot && (
                 <Where
                   kind={where.kind}
                   label={WHERE[where.kind]}
@@ -331,7 +416,9 @@ function Play({
                   {...(where.folder ? { note: `in ${where.folder}` } : {})}
                 />
               )}
-              <ReadLesson size="sm" className="ml-auto" />
+              {slots.stepReadLesson !== false && (
+                <ReadLesson size="sm" className="ml-auto" />
+              )}
             </div>
             {step.warmup && <Warmup warmup={step.warmup} snapshot={snapshot} />}
             {priorNote && (
@@ -358,7 +445,7 @@ function Play({
           {lines.length > 0 && (
             <CheckLines
               key={runKey}
-              lines={lines.map((line) => ({
+              lines={lines.map((line, index) => ({
                 text: <InlineText text={line.text} />,
                 ok: line.state === "pass",
                 state: line.state,
@@ -367,7 +454,26 @@ function Play({
                 line.evidence !== undefined
                   ? { evidence: <Evidence line={line} /> }
                   : {}),
+                ...(LineSlot
+                  ? {
+                      extra: (
+                        <LineSlot
+                          beat={beatKey(lesson.id, step.id, beat.index)}
+                          index={index}
+                          state={line.state}
+                          text={line.text}
+                          evidence={evidenceWords(line)}
+                        />
+                      ),
+                    }
+                  : {}),
               }))}
+            />
+          )}
+          {lines.length > 0 && ExtraLines && (
+            <ExtraLines
+              beat={beatKey(lesson.id, step.id, beat.index)}
+              pass={passed}
             />
           )}
           {passed && runItToo && <p data-ran-in="">{RUN_IT_TOO}</p>}
@@ -409,8 +515,50 @@ function Play({
         )}
         <Offers lesson={lesson} />
       </main>
-      <Actions lesson={lesson} step={step} beat={beat} />
-    </>
+    </CommandTargetContext>
+  );
+
+  if (!Pane)
+    return (
+      <>
+        {column}
+        <Actions lesson={lesson} step={step} beat={beat} />
+      </>
+    );
+  // Two regions: the Lesson column, its action bar inside it, beside the
+  // practice pane (app.css lays them out). On a narrow screen the column is
+  // a strip above the pane that scrolls in itself; More lets it grow, and
+  // the pane's onInput (it sent input to the terminal) puts it back.
+  return (
+    <div data-lesson-regions="">
+      <div data-lesson-column="" {...(more ? { "data-expanded": "" } : {})}>
+        <div data-lesson-strip="">{column}</div>
+        <button
+          type="button"
+          data-strip-more=""
+          aria-expanded={more}
+          onClick={() => {
+            setMore(!more);
+          }}
+          className="mx-auto cursor-pointer rounded-sm px-2 py-1 text-sm text-muted hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus regions-side:hidden"
+        >
+          {more ? "Less" : "More"}
+        </button>
+        <Actions lesson={lesson} step={step} beat={beat} inline />
+      </div>
+      <div data-practice-pane="" data-pip-target="work">
+        <Pane
+          beat={{
+            lesson: lesson.id,
+            step: step.id,
+            beat: beat.index,
+            where: target.where,
+            terminal: target.terminal,
+          }}
+          onInput={collapse}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -451,6 +599,15 @@ function Evidence({ line }: { line: BeatCheckLine }) {
       )}
     </>
   );
+}
+
+/** What Evidence shows under a line, as the `checkLine` slot is told it. */
+function evidenceWords(line: BeatCheckLine): string[] {
+  const words: string[] = [];
+  if (line.fail !== undefined) words.push(line.fail);
+  if (line.found !== undefined) words.push(`Found \`${line.found}\`.`);
+  if (line.evidence !== undefined) words.push(line.evidence);
+  return words;
 }
 
 const BACK_NOTE = "workspace-back-note";
@@ -934,11 +1091,14 @@ function Actions({
   lesson,
   step,
   beat,
+  inline = false,
 }: {
   lesson: PlayingLesson;
   step: StepView;
   beat: BeatView;
+  inline?: boolean;
 }) {
+  const { stepActionsStart: Start, onStepNext } = useSlots();
   const revisit = useActionProps("step.revisit", { type: "step.revisit" });
   // Each press that moves past or acts on the beat carries the beat it was
   // pressed on, so one from a tab showing an earlier beat changes nothing.
@@ -950,10 +1110,22 @@ function Actions({
     beat: key,
   });
   const ended = useActionProps("session.ended", { type: "session.ended" });
-  const next = useActionProps("step.continue", {
+  const sendNext = useActionProps("step.continue", {
     type: "step.continue",
     beat: key,
   });
+  // The mount hears Next step (the step's last beat, not Continue between
+  // its beats) inside the click itself, and only when it sends.
+  const next =
+    onStepNext && beat.last
+      ? {
+          ...sendNext,
+          onClick: (event: MouseEvent<HTMLButtonElement>) => {
+            if (sendNext["aria-disabled"] !== true) onStepNext(step.id);
+            sendNext.onClick(event);
+          },
+        }
+      : sendNext;
   const props = {
     "step.continue": next,
     "check.run": check,
@@ -961,19 +1133,28 @@ function Actions({
     "session.ended": ended,
   };
   const action = primaryAction(beat);
+  const back = lesson.offers.back && (
+    <Button
+      variant="ghost"
+      icon="back"
+      aria-describedby={BACK_NOTE}
+      {...revisit}
+    >
+      Back
+    </Button>
+  );
 
   return (
     <ActionBar
+      inline={inline}
       start={
-        lesson.offers.back && (
-          <Button
-            variant="ghost"
-            icon="back"
-            aria-describedby={BACK_NOTE}
-            {...revisit}
-          >
-            Back
-          </Button>
+        Start ? (
+          <>
+            <Start />
+            {back}
+          </>
+        ) : (
+          back
         )
       }
     >
@@ -1010,10 +1191,10 @@ const MORE_HELP: Record<StepDownLesson["from"], string> = {
 /** A Step-down: the next steps give less help. Calm, one choice. */
 function StepDown({
   lesson,
-  number,
+  place,
 }: {
   lesson: StepDownLesson;
-  number: number | null;
+  place: string;
 }) {
   const accept = useActionProps("stepDown.accept", { type: "stepDown.accept" });
   const moreHelp = useActionProps("stepDown.moreHelp", {
@@ -1023,9 +1204,7 @@ function StepDown({
   return (
     <main className={MOMENT}>
       <Pip size="hero" className="mb-2" />
-      <span className={EYEBROW}>
-        {lessonEyebrow(lesson.level, number, lesson.capstone)}
-      </span>
+      <span className={EYEBROW}>{place}</span>
       <PageTitle
         title={`Less help from here: ${lesson.title}`}
         className="text-3xl max-sm:text-2xl"

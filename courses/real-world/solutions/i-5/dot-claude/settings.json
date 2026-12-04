@@ -1,0 +1,56 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "mcp__till__issue_refund",
+      "Edit(./package-lock.json)"
+    ],
+    "ask": [
+      "Bash(npm install)",
+      "Bash(npm install *)"
+    ],
+    "allow": [
+      "Bash(npm test)",
+      "mcp__till__get_stock",
+      "mcp__till__get_sales"
+    ]
+  },
+  "sandbox": {
+    "enabled": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/no-private-numbers.sh",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/protect-files.sh",
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/test-gate.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

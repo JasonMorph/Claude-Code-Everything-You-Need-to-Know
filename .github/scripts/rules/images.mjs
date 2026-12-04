@@ -4,9 +4,10 @@
 // - files under assets/ have kebab-case names, an allowed type, fit the size
 //   budget, and are referenced by a page (the brand sources, the social card
 //   and its rig-rendered Pip are the only allowed orphans);
-// - the only animation is README's Pip GIFs: assets/readme/pip-*.gif, each
-//   shown by README alone and within PIP_GIF_BUDGET, so a PNG or WebP that is
-//   animated (APNG, animated WebP) fails too;
+// - the only animation is README's GIFs, Pip's (assets/readme/pip-*.gif) and
+//   Questerm's (assets/readme/questerm-*.gif), each shown by README alone and
+//   within GIF_BUDGET, so a PNG or WebP that is animated (APNG, animated WebP)
+//   fails too;
 // - a capture named for a theme (-light or -dark) comes as a pair.
 import { readFileSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
@@ -17,17 +18,19 @@ export const modes = ['pr', 'release'];
 
 const KB = 1024;
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+)*$/;
-// README's Pip GIFs, captured from the app or rendered from Pip's rig.
-const PIP_GIF = /^assets\/readme\/pip-[^/]+\.gif$/;
+// README's GIFs: Pip's, captured from the app or rendered from Pip's rig, and
+// Questerm's, captured from its pages.
+const README_GIF = /^assets\/readme\/(?:pip|questerm)-[^/]+\.gif$/;
+const README_GIFS = "README's GIFs, assets/readme/pip-*.gif and questerm-*.gif";
 // The largest measured Pip GIF plus about 15%, set with CONTRIBUTING's image rules.
-const PIP_GIF_BUDGET = 800 * KB;
-const isPipGif = (asset) => PIP_GIF.test(asset);
+const GIF_BUDGET = 800 * KB;
+const isReadmeGif = (asset) => README_GIF.test(asset);
 const THEMED = /^(assets\/(?:lessons|readme)\/.+)-(light|dark)\.(png|jpe?g|webp)$/;
 const BUDGET = [
   [/\.svg$/, 50 * KB, 'an SVG may be up to 50 KB'],
   [/^assets\/(lessons|readme)\/.+\.(png|jpe?g|webp)$/, 200 * KB, 'a capture may be up to 200 KB'],
   [/^assets\/brand\/social-card(?:-pip)?\.png$/, 1000 * KB, 'the social card and its Pip must each be under 1 MB'],
-  [{ test: isPipGif }, PIP_GIF_BUDGET, `a Pip GIF may be up to ${PIP_GIF_BUDGET / KB} KB`],
+  [{ test: isReadmeGif }, GIF_BUDGET, `a README GIF may be up to ${GIF_BUDGET / KB} KB`],
 ];
 const ALLOWED_ORPHANS = [/^assets\/brand\/[^/]+\.svg$/, /^assets\/brand\/social-card(?:-pip)?\.png$/];
 
@@ -148,8 +151,8 @@ export function run(ctx) {
   for (const asset of assets) {
     const bad = asset.split('/').slice(1).find((part) => !KEBAB.test(part));
     if (bad) problems.push(`${asset}: "${bad}" is not kebab-case`);
-    if (!/\.(svg|png|jpe?g|webp)$/.test(asset) && !isPipGif(asset)) problems.push(`${asset}: only SVG, PNG, JPEG and WebP files belong under assets/; the only animation is README's Pip GIFs, assets/readme/pip-*.gif`);
-    if (isAnimated(ctx.root, asset)) problems.push(`${asset}: an animated image; the only animation is README's Pip GIFs, assets/readme/pip-*.gif`);
+    if (!/\.(svg|png|jpe?g|webp)$/.test(asset) && !isReadmeGif(asset)) problems.push(`${asset}: only SVG, PNG, JPEG and WebP files belong under assets/; the only animation is ${README_GIFS}`);
+    if (isAnimated(ctx.root, asset)) problems.push(`${asset}: an animated image; the only animation is ${README_GIFS}`);
     const size = statSync(join(ctx.root, asset)).size;
     for (const [pattern, limit, rule] of BUDGET) {
       if (pattern.test(asset) && size > limit) problems.push(`${asset}: ${Math.ceil(size / KB)} KB; ${rule}`);
@@ -159,7 +162,7 @@ export function run(ctx) {
     }
   }
 
-  for (const [gif, at] of gifPages) problems.push(`${at}: shows ${gif}; only README shows the Pip GIFs`);
+  for (const [gif, at] of gifPages) problems.push(`${at}: shows ${gif}; only README shows its GIFs`);
 
   const present = new Set(assets);
   for (const asset of assets) {

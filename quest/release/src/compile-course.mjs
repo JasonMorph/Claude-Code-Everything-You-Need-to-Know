@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compileCourse, generateCheckIndex } from "../../engine/src/content.ts";
@@ -10,9 +10,13 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const manifest = JSON.parse(
   readFileSync(join(root, "course/manifest.json"), "utf8"),
 );
-const legacy = JSON.parse(
-  readFileSync(join(root, "course/legacy-fingerprints.json"), "utf8"),
-);
+// A course with no template published before fingerprints (Fix-It, laid
+// by npm run live) has no legacy file: each Lesson's legacy fingerprint is
+// then its own.
+const legacyFile = join(root, "course/legacy-fingerprints.json");
+const legacy = existsSync(legacyFile)
+  ? JSON.parse(readFileSync(legacyFile, "utf8"))
+  : undefined;
 const stepFiles = Object.fromEntries(
   manifest.lessons.map((lesson) => [
     lesson.steps,

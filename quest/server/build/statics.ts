@@ -36,8 +36,10 @@ export const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
+  ".glb": "model/gltf-binary",
   ".riv": "application/octet-stream",
   ".json": "application/json",
 };

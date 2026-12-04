@@ -26,7 +26,7 @@
   - a blend state's exit names the timeline that times it (exitBlendAnimationId);
   - the Body layer never keys what the Turn and Pitch timelines key (the head's
     projection, face, ears, antennas and torso), so the gaze and poses add up.
-  The Blink layer alone keys the Blink node's height (a later layer wins). The
+  The Blink layer alone keys the Blink node's height and y (a later layer wins). The
   eyes' expression goes on Glance Eyes, Blink's parent, which every Body
   timeline keys (its scaleY, the eye bars' height, and its x and y), so a blink
   still plays on top of any expression.
@@ -307,18 +307,20 @@
                                                             </Stroke>
                                                             <ClippingShape sourceId="0:603" fillRule="evenOdd"/>
                                                         </Shape>
-                                                        <!-- The lids: a clip over both eyes. Moving a lid down cuts the eye's top
-                                                             (a soft, thoughtful look); raising an arch carves its bottom into a
-                                                             smile. Even-odd, so an arch inside a lid is a hole. At rest neither
-                                                             touches the eye or its rim. The rims clip to the lids as the eyes do,
-                                                             so a cut eye never leaves its pale outline standing on the face. -->
-                                                        <Shape name="Lids" id="0:603">
-                                                            <Rectangle x="-100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Left" id="0:604"/>
-                                                            <Rectangle x="100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Right" id="0:605"/>
-                                                            <Ellipse x="-100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Left" id="0:606"/>
-                                                            <Ellipse x="100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Right" id="0:607"/>
-                                                        </Shape>
                                                     </Node>
+                                                    <!-- The lids: a clip over both eyes. Moving a lid down cuts the eye's top
+                                                         (a soft, thoughtful look); raising an arch carves its bottom into a
+                                                         smile. Even-odd, so an arch inside a lid is a hole. At rest neither
+                                                         touches the eye or its rim. The rims clip to the lids as the eyes do,
+                                                         so a cut eye never leaves its pale outline standing on the face.
+                                                         The lids sit outside the Blink node: a blink closes the eyes under them
+                                                         and never carries an arch's smile or a lid's cut down with it. -->
+                                                    <Shape name="Lids" id="0:603">
+                                                        <Rectangle x="-100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Left" id="0:604"/>
+                                                        <Rectangle x="100" y="0" originX="0.5" originY="0.5" width="96" height="190" name="Lid Right" id="0:605"/>
+                                                        <Ellipse x="-100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Left" id="0:606"/>
+                                                        <Ellipse x="100" y="190" originX="0.5" originY="0.5" width="120" height="160" name="Arch Right" id="0:607"/>
+                                                    </Shape>
                                                 </Node>
                                             </Node>
                                         </Node>
@@ -4301,9 +4303,15 @@
                     <KeyFrameDouble value="0.0" frame="70"/>
                 </KeyedProperty>
             </KeyedObject>
-            <KeyedObject objectId="0:132"> <!-- Arm Right -->
+            <KeyedObject objectId="0:132"> <!-- Arm Right: follows the wave lightly, lifting a little away from the body and swaying a beat behind the waving hand, then settling as it lowers -->
                 <KeyedProperty property="rotation">
-                    <KeyFrameDouble value="0" frame="0"/>
+                    <KeyFrameDouble value="0" frame="0" interpolationType="cubic" interpolatorId="0:780"/>
+                    <KeyFrameDouble value="-0.12" frame="14" interpolationType="cubic" interpolatorId="0:780"/>
+                    <KeyFrameDouble value="-0.17" frame="25" interpolationType="cubic" interpolatorId="0:780"/>
+                    <KeyFrameDouble value="-0.11" frame="35" interpolationType="cubic" interpolatorId="0:780"/>
+                    <KeyFrameDouble value="-0.17" frame="45" interpolationType="cubic" interpolatorId="0:780"/>
+                    <KeyFrameDouble value="-0.12" frame="54" interpolationType="cubic" interpolatorId="0:780"/>
+                    <KeyFrameDouble value="0" frame="72"/>
                 </KeyedProperty>
             </KeyedObject>
             <KeyedObject objectId="0:750"> <!-- Hand Left Reach: the hand carried out along the arm -->
@@ -5941,32 +5949,59 @@
             </KeyedObject>
         </LinearAnimation>
 
-        <!-- The Blink layer's timelines. They alone key the eyes' height, so no Body timeline may. -->
-        <!-- Blinking: at uneven gaps over 863 frames, once twice. 863 is prime, so the
-             loop never lines up with Idle's 720 and the blinks fall at new points
-             against the glances each time round: the pattern repeats only after
-             hours. -->
-        <LinearAnimation loopValue="loop" duration="863" name="Blink" id="0:22">
+        <!-- The Blink layer's timelines. They alone key the eyes' height and y, so no Body timeline may. -->
+        <!-- Blinking: at uneven gaps of 3 to 6 s over 1093 frames, once twice
+             (frames 600 and 618). The eyes close top-down: the height shrinks while
+             y moves down by 78 times the closed share (half an eye's 156), so each
+             eye's bottom stays put and its top comes down, in 4 frames on an
+             ease-in, holds a frame, and reopens softly over 8 on the settle curve.
+             1093 is prime, so the loop never lines up with Idle's 720 and the
+             blinks fall at new points against the glances each time round. -->
+        <LinearAnimation loopValue="loop" duration="1093" name="Blink" id="0:22">
             <KeyedObject objectId="0:121"> <!-- Blink: the eyes' height -->
                 <KeyedProperty property="scaleY">
                     <KeyFrameDouble value="1" frame="180" interpolationType="cubic" interpolatorId="0:792"/>
-                    <KeyFrameDouble value="0.08" frame="184" interpolationType="cubic" interpolatorId="0:785"/>
-                    <KeyFrameDouble value="1" frame="190" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="360" interpolationType="cubic" interpolatorId="0:792"/>
-                    <KeyFrameDouble value="0.08" frame="364" interpolationType="cubic" interpolatorId="0:785"/>
-                    <KeyFrameDouble value="1" frame="370" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="504" interpolationType="cubic" interpolatorId="0:792"/>
-                    <KeyFrameDouble value="0.08" frame="508" interpolationType="cubic" interpolatorId="0:785"/>
-                    <KeyFrameDouble value="1" frame="514" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="672" interpolationType="cubic" interpolatorId="0:792"/>
-                    <KeyFrameDouble value="0.08" frame="676" interpolationType="cubic" interpolatorId="0:785"/>
-                    <KeyFrameDouble value="1" frame="682" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="688" interpolationType="cubic" interpolatorId="0:792"/>
-                    <KeyFrameDouble value="0.08" frame="692" interpolationType="cubic" interpolatorId="0:785"/>
-                    <KeyFrameDouble value="1" frame="698" interpolationType="linear"/>
-                    <KeyFrameDouble value="1" frame="840" interpolationType="cubic" interpolatorId="0:792"/>
-                    <KeyFrameDouble value="0.08" frame="844" interpolationType="cubic" interpolatorId="0:785"/>
-                    <KeyFrameDouble value="1" frame="850" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.06" frame="184" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.06" frame="185" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="1" frame="193" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="420" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="0.06" frame="424" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.06" frame="425" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="1" frame="433" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="600" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="0.06" frame="604" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.06" frame="605" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="1" frame="613" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="618" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="0.06" frame="622" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.06" frame="623" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="1" frame="631" interpolationType="linear"/>
+                    <KeyFrameDouble value="1" frame="930" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="0.06" frame="934" interpolationType="linear"/>
+                    <KeyFrameDouble value="0.06" frame="935" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="1" frame="943" interpolationType="linear"/>
+                </KeyedProperty>
+                <KeyedProperty property="y">
+                    <KeyFrameDouble value="0" frame="180" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="73.32" frame="184" interpolationType="linear"/>
+                    <KeyFrameDouble value="73.32" frame="185" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="0" frame="193" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="420" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="73.32" frame="424" interpolationType="linear"/>
+                    <KeyFrameDouble value="73.32" frame="425" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="0" frame="433" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="600" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="73.32" frame="604" interpolationType="linear"/>
+                    <KeyFrameDouble value="73.32" frame="605" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="0" frame="613" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="618" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="73.32" frame="622" interpolationType="linear"/>
+                    <KeyFrameDouble value="73.32" frame="623" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="0" frame="631" interpolationType="linear"/>
+                    <KeyFrameDouble value="0" frame="930" interpolationType="cubic" interpolatorId="0:792"/>
+                    <KeyFrameDouble value="73.32" frame="934" interpolationType="linear"/>
+                    <KeyFrameDouble value="73.32" frame="935" interpolationType="cubic" interpolatorId="0:789"/>
+                    <KeyFrameDouble value="0" frame="943" interpolationType="linear"/>
                 </KeyedProperty>
             </KeyedObject>
         </LinearAnimation>
@@ -5974,6 +6009,7 @@
         <LinearAnimation loopValue="loop" duration="60" name="Eyes Open" id="0:29">
             <KeyedObject objectId="0:121"> <!-- Blink: the eyes' height -->
                 <KeyedProperty property="scaleY"><KeyFrameDouble value="1" frame="0"/></KeyedProperty>
+                <KeyedProperty property="y"><KeyFrameDouble value="0" frame="0"/></KeyedProperty>
             </KeyedObject>
         </LinearAnimation>
 

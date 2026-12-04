@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "mcp__till__issue_refund"
+    ],
+    "ask": [
+      "Bash(npm install)",
+      "Bash(npm install *)"
+    ],
+    "allow": [
+      "Bash(npm test)",
+      "mcp__till__get_stock",
+      "mcp__till__get_sales"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/no-private-numbers.sh\""
+          }
+        ]
+      }
+    ]
+  },
+  "sandbox": {
+    "enabled": true
+  }
+}

@@ -5,9 +5,15 @@
 // resume.
 import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { bar, heading, move, playTo, saveAt, saveBefore } from "./play.ts";
-import { practiceCopy, repoRoot, type PracticeCopy } from "./practice-copy.ts";
+import {
+  expect,
+  test,
+  practiceCopy,
+  repoRoot,
+  type PracticeCopy,
+} from "./practice-copy.ts";
 import {
   courseLessons,
   expectStill,
@@ -16,6 +22,7 @@ import {
   takeOutFresh,
   walkLesson,
 } from "./walk.ts";
+import { startFirstLesson } from "./first-run.ts";
 
 test.describe.configure({ mode: "parallel" });
 test.use({ viewport: { width: 1280, height: 900 } });
@@ -132,10 +139,18 @@ test("progress migration: a Terminal app save resumes in place", async ({
   );
 });
 
-/** Tabs forward until the focused control's name matches `name`. */
-async function tabTo(page: Page, name: RegExp) {
+/**
+ * Tabs (forward, or back with Shift+Tab) until the focused control's name
+ * matches `name`. The terminal keeps Tab for its shell, so the walk leaves
+ * it as a Learner does, with F6, which goes back to the step
+ * (TerminalPane.tsx).
+ */
+async function tabTo(page: Page, name: RegExp, key = "Tab") {
   for (let presses = 0; presses < 60; presses += 1) {
-    await page.keyboard.press("Tab");
+    const inTerminal = await page.evaluate(
+      () => document.activeElement?.closest("[data-terminal]") != null,
+    );
+    await page.keyboard.press(inTerminal ? "F6" : key);
     const label = await page.evaluate(() => {
       const at = document.activeElement as HTMLElement | null;
       return (at?.getAttribute("aria-label") ?? at?.innerText ?? "").trim();
@@ -187,8 +202,15 @@ test("keyboard navigation: b-1 from Welcome to a passed Check with only the keyb
   await withCopy({}, async (copy) => {
     await page.goto(copy.url);
     await expect(
-      page.getByRole("button", { name: "Start the first lesson" }),
+      page.getByRole("link", { name: "See how it works" }),
     ).toBeVisible();
+    await tabTo(page, /^See how it works$/);
+    await focusShows(page);
+    await page.keyboard.press("Enter");
+    await expect(heading(page)).toHaveText("Your computer");
+    await tabTo(page, /^Skip$/);
+    await focusShows(page);
+    await page.keyboard.press("Enter");
     await tabTo(page, /^Start the first lesson$/);
     await focusShows(page);
     await page.keyboard.press("Enter");
@@ -199,10 +221,20 @@ test("keyboard navigation: b-1 from Welcome to a passed Check with only the keyb
     await tabTo(page, /^Start$/);
     await focusShows(page);
     await page.keyboard.press("Space");
+    // A first run's first step opens with its tour, focus on Next; Escape
+    // ends it and gives the step's heading focus.
+    const tour = page.getByRole("dialog", { name: "The step" });
+    await expect(tour).toBeVisible();
+    await expect(tour.getByRole("button", { name: "Next" })).toBeFocused();
+    await focusShows(page);
+    await page.keyboard.press("Escape");
+    await expect(tour).toHaveCount(0);
     // Start lands on the first step: the Tab walk below is on its screen.
     await expect(heading(page)).toHaveText("Run the installer");
-    // The steps list opens, and Escape closes it.
-    await tabTo(page, /^Steps$/);
+    await expect(heading(page)).toBeFocused();
+    // The steps list opens, and Escape closes it. The top bar is before the
+    // step.
+    await tabTo(page, /^Steps$/, "Shift+Tab");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
@@ -250,7 +282,7 @@ test("every screen and panel of b-1, then a restart that resumes in place", asyn
 }) => {
   await withCopy({}, async (copy) => {
     await page.goto(copy.url);
-    await page.getByRole("button", { name: "Start the first lesson" }).click();
+    await startFirstLesson(page);
     await page.getByRole("button", { name: "Start", exact: true }).click();
     await playTo(page, stepTitle("b-1", "W3"));
     // The page panel, from the card.
@@ -280,7 +312,7 @@ async function playUnsaved(page: Page, copy: PracticeCopy) {
   await expect(notice).toHaveText(
     "Progress is not being saved. If your practice copy has no .practice folder, run mkdir .practice there.",
   );
-  await page.getByRole("button", { name: "Start the first lesson" }).click();
+  await startFirstLesson(page);
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await expect(bar(page)).toBeVisible();
   const first = await heading(page).innerText();

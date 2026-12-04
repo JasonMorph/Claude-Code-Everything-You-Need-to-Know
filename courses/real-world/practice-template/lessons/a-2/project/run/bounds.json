@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(./**)",
+      "Bash(node jobs/confirmations.js 2026-12-24)",
+      "Bash(node jobs/prep-report.js 2026-12-24)",
+      "Bash(npm test)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Edit(./data/**)",
+      "Bash(git push *)",
+      "WebFetch",
+      "mcp__till__issue_refund"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": false
+  }
+}

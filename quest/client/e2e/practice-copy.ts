@@ -19,9 +19,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { expect, test as base, type BrowserContext } from "@playwright/test";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyLesson, lessonOrder } from "../../release/src/replay.mjs";
+import { fakeTerminals } from "./terminal-fake.ts";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 /** The repository's root: course/, practice-template/ and solutions/. */
@@ -34,6 +36,82 @@ export const STUB_VERSION = "2.1.308 (Claude Code)";
 export const LEARNER = { name: "Ali Learner", email: "ali@example.com" };
 
 const START_MS = 15_000;
+
+/**
+ * The session secret of each running copy, by port: `test` below gives it
+ * to every API request a context makes, so a spec opens the bare address.
+ */
+export const SECRETS = new Map<number, string>();
+
+// Presses Enter in the app's terminal and returns the fresh link it prints.
+async function pressEnter(
+  run: ChildProcess,
+  printed: () => string,
+): Promise<string> {
+  const from = printed().length;
+  run.stdin?.write("\n");
+  const deadline = Date.now() + START_MS;
+  for (;;) {
+    const link = /A fresh link: (http:\/\/127\.0\.0\.1:\d+\/#k-[\w-]{22})/.exec(
+      printed().slice(from),
+    )?.[1];
+    if (link !== undefined) return link;
+    if (Date.now() > deadline)
+      throw new Error(
+        `No fresh link within ${String(START_MS)} ms:\n${printed()}`,
+      );
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}
+
+// Claims a fresh link's code as a page would, leaving the first link
+// unclaimed for a spec to open.
+async function claimFresh(
+  run: ChildProcess,
+  origin: string,
+  printed: () => string,
+): Promise<string> {
+  const code = /#k-([\w-]{22})$/.exec(await pressEnter(run, printed))?.[1];
+  const response = await fetch(`${origin}/api/session/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ code }),
+  });
+  const body = (await response.json()) as { secret?: string };
+  if (typeof body.secret !== "string")
+    throw new Error(`The claim was refused: ${JSON.stringify(body)}`);
+  return body.secret;
+}
+
+/**
+ * Playwright's test, with every context's API requests carrying the
+ * running copy's session secret, as a page that claimed its link would.
+ */
+export async function authorize(context: BrowserContext): Promise<void> {
+  await fakeTerminals(context);
+  // A kept secret, so the page starts unlocked; the header below is the one
+  // the app reads.
+  await context.addInitScript(() => {
+    if (localStorage.getItem("quest.session") === null)
+      localStorage.setItem("quest.session", "e2e");
+  });
+  await context.route("**/api/**", async (route) => {
+    const request = route.request();
+    const secret = SECRETS.get(Number(new URL(request.url()).port));
+    if (secret === undefined) return route.continue();
+    return route.continue({
+      headers: { ...request.headers(), authorization: `Bearer ${secret}` },
+    });
+  });
+}
+
+export const test = base.extend({
+  context: async ({ context }, provide) => {
+    await authorize(context);
+    await provide(context);
+  },
+});
+export { expect };
 const STOP_MS = 10_000;
 
 export interface PracticeCopy {
@@ -44,6 +122,16 @@ export interface PracticeCopy {
   /** The app's address, once started. */
   url: string;
   port: number;
+  /** The link the app printed, launch code and all (session.ts), unclaimed. */
+  link: string;
+  /** The session secret claimed for this run's tests, with a second printed link. */
+  secret: string;
+  /**
+   * A fresh, unclaimed link (Enter in the app's terminal), for a page that
+   * should hold a secret of its own: the built-in terminal's socket takes
+   * the page's own, which no request route can add.
+   */
+  freshLink: () => Promise<string>;
   /** Everything the app printed to stdout and stderr. */
   output: () => string;
   start: () => Promise<void>;
@@ -158,6 +246,12 @@ export function practiceCopy({
     home,
     url: "",
     port: 0,
+    link: "",
+    secret: "",
+    freshLink: () => {
+      if (child === null) throw new Error("The app is not running.");
+      return pressEnter(child, () => printed);
+    },
     output: () => printed,
     async start() {
       const base = copy.port;
@@ -167,7 +261,8 @@ export function practiceCopy({
         cwd: dir,
         // npm run learn in the copy: a relative --dir is from there.
         env: { ...env, INIT_CWD: dir, QUEST_BASE_PORT: String(base) },
-        stdio: ["ignore", "pipe", "pipe"],
+        // stdin: Enter there prints a fresh link (claimFresh).
+        stdio: ["pipe", "pipe", "pipe"],
       });
       child = run;
       exited = new Promise((done) => {
@@ -184,7 +279,9 @@ export function practiceCopy({
         }, START_MS);
         run.stdout.on("data", (chunk: Buffer) => {
           printed += String(chunk);
-          const match = /http:\/\/127\.0\.0\.1:(\d+)/.exec(printed.slice(from));
+          const match = /http:\/\/127\.0\.0\.1:\d+\/#k-[\w-]{22}/.exec(
+            printed.slice(from),
+          );
           if (match) {
             clearTimeout(timer);
             resolve(match[0]);
@@ -204,7 +301,10 @@ export function practiceCopy({
           `Port ${String(base)} was taken: the app moved to ${String(port)}.`,
         );
       copy.port = port;
-      copy.url = address;
+      copy.url = new URL(address).origin;
+      copy.link = address;
+      copy.secret = await claimFresh(run, copy.url, () => printed);
+      SECRETS.set(port, copy.secret);
     },
     async stop() {
       const run = child;
@@ -265,7 +365,13 @@ export function practiceCopy({
         child = null;
         await exited;
       }
-      rmSync(tmp, { recursive: true, force: true });
+      // A shell the app hung up may still be writing its history to HOME.
+      rmSync(tmp, {
+        recursive: true,
+        force: true,
+        maxRetries: 10,
+        retryDelay: 100,
+      });
     },
   };
   return copy;

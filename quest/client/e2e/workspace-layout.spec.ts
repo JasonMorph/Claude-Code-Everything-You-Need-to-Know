@@ -35,8 +35,9 @@ for (const width of [720, 1440]) {
         name: "I've read the settings page and tried it",
       }),
     ).toBeVisible();
-    await page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
+    // The Lesson strip scrolls in itself above the bar; the page never does.
+    await page.locator("[data-lesson-strip]").evaluate((strip) => {
+      strip.scrollTo(0, strip.scrollHeight);
     });
     const seen = await page.evaluate(() => {
       const card = document.querySelector("[data-step-card]");

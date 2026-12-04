@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { githubBlob } from "../pages/fetch";
 import { usePagePanel } from "../pages/PagePanel";
 
-// Spaces inside code show as written, so ` *` keeps its space even after a
-// space in the text before it (d265-a7).
+// Inline code: spaces show as written, so ` *` keeps its space even after a
+// space in the text before it (d265-a7), and a long path breaks where it must
+// rather than widen its box.
 export const CODE =
-  "rounded-sm border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-code font-normal tracking-normal whitespace-break-spaces";
+  "rounded-sm border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-code font-normal tracking-normal whitespace-break-spaces wrap-anywhere";
 
 /**
  * A code span's words as CommonMark reads them: one space comes off each end

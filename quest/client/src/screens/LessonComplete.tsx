@@ -1,21 +1,32 @@
 import { Fragment, useEffect, useState } from "react";
-import { Link } from "react-router";
 import type { CompleteLesson, LevelId } from "@quest/contract";
 import { NEW_BADGE } from "../components/Badge";
 import { Button, ButtonLink } from "../components/Button";
 import { CheckLines } from "../components/CheckLines";
 import { InlineText } from "../components/InlineText";
 import { Tier } from "../components/Tier";
-import { LessonBadge } from "../components/badges";
 import { LEVEL_NAMES, lessonLabel } from "../course/labels";
+import { cx } from "../lib/cx";
+import { useSceneNarrow } from "../lib/media";
+import { useSlots } from "../mount/context";
+import { Link } from "../mount/links";
 import { githubTree, pageIndex } from "../pages/fetch";
 import { ReadLesson } from "../pages/ReadLesson";
 import { Pip } from "../pip/Pip";
+import { SceneBadge } from "../scene/SceneBadge";
 import { PageTitle } from "../shell/PageTitle";
 import { LessonGate } from "./LessonGate";
-import { BOX, EYEBROW, MOMENT, QUIET_LINK } from "./layout";
+import {
+  BOX,
+  CAPTION_ON_SURFACE,
+  EYEBROW,
+  MOMENT,
+  QUIET_LINK,
+  SURFACE,
+} from "./layout";
 import { useActiveLesson, useCourseSnapshot, useOpenLesson } from "./lesson";
 import { celebratable, levelPath, useClaimMilestone } from "./milestones";
+import { PANEL_SURFACE, PanelMain, useOverScene } from "./OverScene";
 
 /**
  * Whether this tab reveals the Lesson's Badge: only on its first
@@ -80,22 +91,31 @@ const NOTCH_HARDER = "A notch harder: it starts with less help.";
 const PRACTISED_HELP =
   "Beside each: the help on its latest step, counting any hint or exact command you opened.";
 
-/** Lesson complete: Pip, the Badge, the check result, the skills practised and the next Lesson. */
+/**
+ * Lesson complete: Pip, the Badge, the check result, the skills practised
+ * and the next Lesson. Over the Scene it is a panel beside the room: the
+ * heading and the rest each on a surface, and the Badge between them on
+ * none, so the Scene's 3D Badge drawn behind it shows.
+ */
 export function LessonComplete() {
   const active = useActiveLesson("complete");
   const reveal = useReveal(active?.lesson ?? null);
   const levelPending = useLevelPending(active?.lesson ?? null);
   const ref = useReleaseRef();
+  const { lessonCompleteExtra: Extra, lessonCompleteReference: Reference } =
+    useSlots();
+  const over = useOverScene();
+  const narrow = useSceneNarrow();
   if (!active) return <LessonGate />;
   const { lesson, summary } = active;
   const passed = lesson.checkSummary.filter((line) => line.pass).length;
   const total = lesson.checkSummary.length;
 
-  return (
-    <main className={MOMENT}>
+  const head = (
+    <>
       <Pip size="hero" className="mb-2" />
       <span className={EYEBROW}>
-        {`${lessonLabel(summary?.number ?? null, lesson.capstone)} complete`}
+        {`${lessonLabel(summary?.number ?? null, lesson.capstone, summary?.optional ?? false)} complete`}
       </span>
       <PageTitle
         title={`Complete: ${lesson.title}`}
@@ -103,16 +123,25 @@ export function LessonComplete() {
       >
         <InlineText text={lesson.title} />
       </PageTitle>
-      <LessonBadge
+    </>
+  );
+  const badge = (
+    <>
+      <SceneBadge
         lesson={lesson.id}
         name={lesson.badge}
         earned
         size="lg"
         reveal={reveal}
+        lights={passed}
       />
       <span role="status" className="sr-only">
         {reveal && lesson.badge !== null ? `${NEW_BADGE}: ${lesson.badge}` : ""}
       </span>
+    </>
+  );
+  const rest = (
+    <>
       {!lesson.firstTime && lesson.badge !== null && (
         <p className="text-sm text-muted">You already earned this badge.</p>
       )}
@@ -161,40 +190,109 @@ export function LessonComplete() {
         </section>
       )}
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <ReadLesson size="sm" />
-        {ref !== null && (
-          <a
-            href={githubTree(ref, `solutions/${lesson.id}`)}
-            target="_blank"
-            rel="noreferrer"
-            className={QUIET_LINK}
-          >
-            Compare with a reference solution
-          </a>
+        {/* A touch-sized target where the panel sits under the room, and
+            wherever the page is touched. */}
+        <ReadLesson
+          size="sm"
+          className={narrow ? "min-h-11" : "pointer-coarse:min-h-11"}
+        />
+        {Reference ? (
+          <Reference lesson={lesson.id} />
+        ) : (
+          ref !== null && (
+            <a
+              href={githubTree(ref, `solutions/${lesson.id}`)}
+              target="_blank"
+              rel="noreferrer"
+              className={QUIET_LINK}
+            >
+              Compare with a reference solution
+            </a>
+          )
         )}
       </div>
+      {Extra && <Extra lesson={lesson.id} />}
+    </>
+  );
+  const onward = (
+    <>
       {levelPending !== null ? (
         <ButtonLink
           to={levelPath(levelPending)}
           variant="primary"
           size="lg"
           iconEnd="arrow"
-          className="mt-2"
+          className={cx("mt-2", over && WRAPS)}
         >
           {`See the ${LEVEL_NAMES[levelPending]} level complete`}
         </ButtonLink>
       ) : (
-        lesson.next && <NextLesson next={lesson.next} />
+        lesson.next && <NextLesson next={lesson.next} wraps={over} />
       )}
       <Link to="/journey" className={QUIET_LINK}>
         Back to the learning journey
       </Link>
-    </main>
+    </>
+  );
+
+  if (!over)
+    return (
+      <main className={MOMENT}>
+        {head}
+        {badge}
+        {rest}
+        {onward}
+      </main>
+    );
+  const way = (
+    <div className={cx(SURFACE, MOMENT_CARD, "shrink-0 px-6 py-4")}>
+      {onward}
+    </div>
+  );
+  // The way on stays in view below the part that scrolls, but on a narrow
+  // page, where the panel is short, it would take the Check's room: there
+  // it follows the Badge and the Check in the flow.
+  return (
+    <PanelMain
+      column={MOMENT}
+      panel="@container"
+      frame="gap-5"
+      foot={narrow ? undefined : way}
+    >
+      <div className={cx(PANEL_SURFACE, MOMENT_CARD)}>{head}</div>
+      {/* No surface behind the Badge, so the Scene's 3D Badge shows; its name on one of its own. */}
+      <div className={cx("grid justify-items-center py-2", CAPTION_ON_SURFACE)}>
+        {badge}
+      </div>
+      <div className={cx(PANEL_SURFACE, MOMENT_CARD)}>{rest}</div>
+      {narrow && way}
+    </PanelMain>
   );
 }
 
+/** The way on's button in the panel's foot: a long Lesson title wraps inside it. */
+const WRAPS =
+  "h-auto! min-h-12 max-w-full py-2.5 text-center whitespace-normal!";
+
+/**
+ * A card of Lesson complete's panel: centred, as the moment is; one column
+ * the card's width, so no line of it widens the card past its panel. In a
+ * cramped panel (a phone's with large text) the card and the boxes in it
+ * keep less padding, so a box's button, whose words wrap only between
+ * words, still fits in it.
+ */
+const MOMENT_CARD =
+  "grid grid-cols-1 justify-items-center gap-4 text-center cramped:p-2 cramped:[&>section]:px-2";
+
 /** Opens the next Lesson: it sends lesson.open, as browsing to it would not. */
-function NextLesson({ next }: { next: NonNullable<CompleteLesson["next"]> }) {
+function NextLesson({
+  next,
+  wraps,
+}: {
+  next: NonNullable<CompleteLesson["next"]>;
+  /** In the panel's narrower foot, a long title wraps rather than overflows. */
+  wraps: boolean;
+}) {
   const open = useOpenLesson(next.id);
   return (
     <div className="grid justify-items-center gap-2">
@@ -203,7 +301,7 @@ function NextLesson({ next }: { next: NonNullable<CompleteLesson["next"]> }) {
         variant="primary"
         size="lg"
         iconEnd="arrow"
-        className="mt-2"
+        className={cx("mt-2", wraps && WRAPS)}
         {...open}
       >
         <span>

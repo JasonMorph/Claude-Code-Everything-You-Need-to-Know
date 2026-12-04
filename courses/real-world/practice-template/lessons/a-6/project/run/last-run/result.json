@@ -1,0 +1,1 @@
+{"type":"result","subtype":"success","is_error":false,"duration_ms":4000,"duration_api_ms":4000,"num_turns":2,"result":"I ran `node jobs/confirmations.js 2026-12-24 --gift-boxes` for the orders with a gift box. It reported: 12 confirmations sent for 2026-12-24, gift-box orders.\n","session_id":"3f8a1c52-9d4e-4b7a-8e21-6c0d5b9f2a17","total_cost_usd":0.03,"permission_denials":[]}

@@ -15,7 +15,9 @@
     "e2e",
     "build",
     "pip",
+    "src/scene/renderer/pip/load.ts",
+    "src/tokens/tokens.ts",
     "../release/src/licenses.ts"
   ],
-  "exclude": ["pip/contract-page"]
+  "exclude": ["pip/contract-page", "build/scene-stills/harness"]
 }

@@ -1,5 +1,12 @@
 // The engine's own types (ticket 214): types and type imports only, so the
 // import walks that read this file find no code in it.
+export type {
+  CheckItem,
+  ChoiceOption,
+  HostJudgedBeat,
+  HostRung,
+  JudgedInput,
+} from "./judged.ts";
 import type {
   EngineAction,
   FolderKey,
@@ -9,6 +16,12 @@ import type {
   Mastery,
   StepId,
 } from "@quest/contract";
+import type {
+  CheckItem,
+  ChoiceOption,
+  HostJudgedBeat,
+  JudgedInput,
+} from "./judged.ts";
 import type {
   Bottom,
   CodeLine,
@@ -30,6 +43,8 @@ export interface PathEntry {
   root?: true;
   // A lesson of a level that practises in a work folder.
   work?: true;
+  // An optional lesson (a lab), beside its level's core path.
+  optional?: true;
 }
 
 // A Lesson of the course the engine plays: its path entry, its page's
@@ -45,6 +60,7 @@ export interface CourseEntry {
   newCopy?: true;
   root?: true;
   work?: true;
+  optional?: true;
   title?: string;
   url?: string;
   items: string[];
@@ -54,6 +70,9 @@ export interface CourseEntry {
   // read on its own.
   fingerprint?: string;
   legacyFingerprint?: string;
+  // The beats a host judges (seam S6), by "<step>.<index>" as answerKey has
+  // it. Absent for every beat the engine verifies itself.
+  judged?: Record<string, HostJudgedBeat>;
 }
 
 // ---- the engine's state (ticket 214) -------------------------------------------
@@ -113,22 +132,16 @@ export interface Facts {
   codespace?: boolean;
   practiceDir?: boolean;
   saveKept?: boolean;
+  // The Starter project sits at the copy's root, not in its project/: a
+  // host that lays the practice copy as the project itself (Questerm's
+  // ~/juniper-bakery). A new copy is the template's, with its project/.
+  projectAtRoot?: boolean;
 }
 
 // A beat's status: waiting for work, a run going ("opening"), done (or done
 // already when the beat opened), a FAIL, or a Check that could not run.
 export type BeatStatus =
   "waiting" | "opening" | "done" | "already" | "fail" | "broken";
-
-// A Check item as a run reports it.
-export interface CheckItem {
-  index: number;
-  text: string;
-  pass: boolean;
-  hint: string;
-  slow?: boolean;
-  local?: boolean;
-}
 
 // What a beat's FAIL is about: a Check item's message, a file's or git's
 // not-yet line, or the paths a git-clean beat still finds.
@@ -201,6 +214,12 @@ export interface BeatState {
   asked?: number;
   running?: { n: number; m: number } | null;
   before?: BeatStatus | undefined;
+  // The Not yets in a row on this beat visit (seam S5).
+  notYets?: number;
+  // A host-judged beat's last verdict items, and the note under a pass
+  // (seam S6).
+  judged?: CheckItem[];
+  note?: string;
 }
 
 // What the host found at a folder.
@@ -270,6 +289,34 @@ export interface EngineState {
   // The help each step used in this play of its lesson: "<lesson> <step>".
   stepHelp: Record<string, HelpUsed>;
   changed: LessonId[];
+  // The in-Step state a restart brought (seam S5), until the first openBeat
+  // or startLesson takes or drops it.
+  resume?: EngineInStep;
+}
+
+// What the engine keeps only in memory about the unfinished Step (seam S5),
+// as plain JSON so a store can keep it opaque.
+export interface EngineInStep {
+  v: 1;
+  lesson: LessonId;
+  // The help each step used in this play of its lesson, by lesson and step
+  // id: every lesson's, as stepHelp keeps them while another lesson is open.
+  help: Record<LessonId, Record<StepId, HelpUsed>>;
+  // The beat on the card, not done, and its help; null off a card.
+  at: {
+    step: StepId;
+    beat: number;
+    rung: number;
+    confirm: boolean;
+    unlocked: boolean;
+    notYets: number;
+    // The Not yet on screen, else null.
+    fail: Failing | Dirty | null;
+    // A host-judged beat's last verdict items, else null.
+    items: CheckItem[] | null;
+  } | null;
+  // A Step-down on screen and not yet taken.
+  stepDown: { step: StepId; from: HelpTier | null; to: HelpTier } | null;
 }
 
 // ---- inputs and effects ----------------------------------------------------------
@@ -353,6 +400,7 @@ export type HostInput = ResultFields &
       }
     // A result about another folder than its lesson's, as apply hands it on.
     | { type: "stale" }
+    | JudgedInput
   );
 
 // The host input of one type.
@@ -448,7 +496,13 @@ export type CardState = EngineState & { beat: BeatState };
 // message, a hint, or the bottom lines with the exact commands.
 export type HintRung =
   | { kind: "ask" | "check" | "quote"; text: string }
-  | { kind: "bottom"; lines: (Bottom | CodeLine)[] };
+  | { kind: "bottom"; lines: (Bottom | CodeLine)[] }
+  | {
+      kind: "choice";
+      legend: string;
+      unlockAfterNotYets: number;
+      options: ChoiceOption[];
+    };
 
 // What a result says, as the beat's verdict reads it: the file it is
 // about, that file's state, the evidence a pass shows, the file a glob

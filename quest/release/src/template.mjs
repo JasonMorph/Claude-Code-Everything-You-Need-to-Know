@@ -1,6 +1,9 @@
 // Assembles the Practice template a Learner copies: project/ (the Starter
 // project), checks/ and capstone/ outside it, learn/ (the server bundle, the
 // client, the release course and the rendered pages), and the root files.
+// A course whose Lessons each start from their own files (Fix-It, built in
+// the live tree) ships lessons/ and origin/ in place of project/ and
+// capstone/: the app lays each Lesson into project/, which the copy ignores.
 // Reads the built learn/ folder, pages/index.json and the release course, so
 // `npm run build` comes first. The output is deterministic: sorted writes, no
 // timestamps, no absolute paths; and it is checked before it returns.
@@ -14,8 +17,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { isMain } from "./is-main.mjs";
 import { REPO_URL as REPO } from "./links.mjs";
 
@@ -31,7 +36,7 @@ export const FORBIDDEN = [
 ];
 
 // Everything the template's root may hold; anything else is a stray file.
-const ROOT_ENTRIES = [
+const STARTER_ROOT_ENTRIES = [
   ".devcontainer",
   ".gitattributes",
   ".github",
@@ -66,10 +71,58 @@ const ROOT_FILES = [
   "package.json",
   "learn/app.mjs",
   "learn/run-check.mjs",
+  "learn/pty-bridge.py",
   ".github/workflows/progress.yml",
   ".github/ISSUE_TEMPLATE/track-my-progress.md",
   ".devcontainer/devcontainer.json",
 ];
+
+const LESSONS_ROOT_ENTRIES = [
+  ".devcontainer",
+  ".gitattributes",
+  ".gitignore",
+  "README.md",
+  "checks",
+  "learn",
+  "lessons",
+  "origin",
+  "package.json",
+];
+
+/**
+ * The two layouts a template can have. `starter`: the guide's own course,
+ * one Starter project every Lesson shares, and the Progress workflow that
+ * checks it on each push. `lessons`: each Lesson's own starting files in
+ * lessons/<id>/project/, the origin tooling some of them lay beside, and
+ * project/ ignored, since the app lays it as a repository of its own (so a
+ * push has no project to check, and the Progress workflow stays out).
+ */
+export const LAYOUTS = {
+  starter: {
+    rootEntries: STARTER_ROOT_ENTRIES,
+    rootFiles: ROOT_FILES,
+    required: ["checks", "capstone"],
+    gitignore: ".practice/\nnode_modules/\n",
+  },
+  lessons: {
+    rootEntries: LESSONS_ROOT_ENTRIES,
+    rootFiles: ROOT_FILES.filter((f) => !f.startsWith(".github/")),
+    required: ["checks", "lessons", "origin/lay-origin.mjs"],
+    gitignore: ".practice/\nnode_modules/\n/project/\n",
+  },
+};
+
+/** The layout of the course in the repository at `repoRoot`: `lessons` when its Lessons have their own folders. */
+export function sourceLayout(repoRoot) {
+  return existsSync(join(repoRoot, "practice-template/lessons"))
+    ? "lessons"
+    : "starter";
+}
+
+/** The layout of an assembled tree: `lessons` when it holds lessons/. */
+export function treeLayout(dir) {
+  return existsSync(join(dir, "lessons")) ? "lessons" : "starter";
+}
 
 const LEARN_MODULES = ["app.mjs", "run-check.mjs"];
 
@@ -125,8 +178,14 @@ export function templateProblems(dir) {
   return problems;
 }
 
-/** Where the tree's parts sit: the Starter project wholly in project/, the answers outside it. */
-export function layoutProblems(dir) {
+/**
+ * Where the tree's parts sit: the Starter project wholly in project/, the
+ * answers outside it; or, for the lessons layout, every Lesson's own folder
+ * (each of `lessonIds`, when given) in lessons/<id>/project/.
+ */
+export function layoutProblems(dir, lessonIds) {
+  if (treeLayout(dir) === "lessons")
+    return lessonsLayoutProblems(dir, lessonIds);
   const problems = [];
   const project = join(dir, "project");
   if (!existsSync(project)) return ["project/ is missing"];
@@ -144,10 +203,37 @@ export function layoutProblems(dir) {
     problems.push(`project/package.json scripts are ${scripts.join(", ")}`);
   if (projectPkg?.scripts?.check !== "node ../checks/run.mjs")
     problems.push("project/package.json check does not run ../checks/run.mjs");
+  problems.push(...rootProblems(dir, LAYOUTS.starter));
+  return problems;
+}
+
+function lessonsLayoutProblems(dir, lessonIds) {
+  const problems = [];
+  if (existsSync(join(dir, "project")))
+    problems.push("project/: the app lays it, so the template holds none");
+  const lessons = join(dir, "lessons");
+  const found = readdirSync(lessons).sort();
+  for (const name of found)
+    if (!existsSync(join(lessons, name, "project")))
+      problems.push(`lessons/${name} has no project/`);
+  for (const id of lessonIds ?? [])
+    if (!found.includes(id)) problems.push(`lessons/${id} is missing`);
+  const ignore = existsSync(join(dir, ".gitignore"))
+    ? readFileSync(join(dir, ".gitignore"), "utf8").split("\n")
+    : [];
+  if (!ignore.includes("/project/"))
+    problems.push(".gitignore must keep /project/ out of the copy's commits");
+  problems.push(...rootProblems(dir, LAYOUTS.lessons));
+  return problems;
+}
+
+// The root's entries, required files and package.json, for either layout.
+function rootProblems(dir, layout) {
+  const problems = [];
   for (const name of readdirSync(dir))
-    if (!ROOT_ENTRIES.includes(name))
+    if (!layout.rootEntries.includes(name))
       problems.push(`${name}: not a template root entry`);
-  for (const at of ["checks", "capstone", ...ROOT_FILES])
+  for (const at of [...layout.required, ...layout.rootFiles])
     if (!existsSync(join(dir, at))) problems.push(`${at} is missing`);
   const pkg = readJson(join(dir, "package.json"));
   if (pkg) {
@@ -170,32 +256,97 @@ function readJson(file) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : undefined;
 }
 
+// The bundler's own loader for a CommonJS package's require() calls (ws):
+// a createRequire of the bundle's own URL, used as __require.
+const BUNDLER_REQUIRE = [
+  /^import \{ createRequire \} from "node:module";$/m,
+  /^var __require =\s*\(\(\) => createRequire\(import\.meta\.url\)\)\(\);$/m,
+];
+
 // Import and export statements, dynamic imports and CommonJS loads, with
-// block comments (JSDoc's import() types) left out. Copied from
-// quest/server/test/bundle.test.ts.
+// block comments (JSDoc's import() types) left out. A load through the
+// bundler's __require counts as `node:<name>` only when <name> is a Node
+// built-in; anything else it loads, or a createRequire of another kind,
+// is listed as it is. Copied from quest/server/test/bundle.test.ts.
 function loads(code) {
-  const text = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  let text = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const line of BUNDLER_REQUIRE) text = text.replace(line, "");
   return [
-    ...text.matchAll(
-      /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
-    ),
-    ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
-    ...text.matchAll(/\bimport\s*\(\s*([^)]*)\)/g),
-    ...text.matchAll(/\brequire\s*\(\s*([^)]*)\)/g),
-    ...text.matchAll(/\b(createRequire)\b/g),
-  ].map((m) => m[1] ?? "");
+    ...[
+      ...text.matchAll(
+        /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
+      ),
+      ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
+      ...text.matchAll(/\bimport\s*\(\s*([^)]*)\)/g),
+      ...text.matchAll(/\brequire\s*\(\s*([^)]*)\)/g),
+      ...text.matchAll(/\b(createRequire)\b/g),
+    ].map((m) => m[1] ?? ""),
+    ...[...text.matchAll(/\b__require\b(?:\s*\(\s*([^)]*)\))?/g)].map((m) => {
+      const name = /^"((?:node:)?[\w/]+)"$/.exec(m[1] ?? "")?.[1];
+      return name !== undefined && isBuiltin(name)
+        ? `node:${name.replace(/^node:/, "")}`
+        : `__require(${m[1] ?? ""})`;
+    }),
+  ];
 }
 
 /** Every load in `code` that is not a node: built-in, and every API not in every Node the copy.s engines (>=22) allow. */
 export function importProblems(code) {
+  const text = codeOnly(code);
   return [
-    ...loads(code)
+    ...loads(text)
       .filter((spec) => !/^["']?node:/.test(spec))
       .map((spec) => `loads ${spec}`),
-    ...[...code.matchAll(/\bimport\.meta\.main\b|\bstyleText\b/g)].map(
+    ...[...text.matchAll(/\bimport\.meta\.main\b|\bstyleText\b/g)].map(
       (m) => `uses ${m[0]}, not in every Node >=22`,
     ),
   ];
+}
+
+// `code` with the text of every string and template literal blanked, but a
+// load's specifier (an import, export, import(), require(), __require() or
+// createRequire() argument), so a script a Check writes as text (Fix-It's
+// Checks hold `import(...)` lines in template literals) reads as no load.
+// Newlines stay, so a match keeps its line.
+function codeOnly(code) {
+  const file = ts.createSourceFile(
+    "app.mjs",
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.JS,
+  );
+  const LOADERS = ["require", "__require", "createRequire"];
+  const isSpecifier = (node) => {
+    const p = node.parent;
+    if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p))
+      return p.moduleSpecifier === node;
+    return (
+      ts.isCallExpression(p) &&
+      p.arguments[0] === node &&
+      (p.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(p.expression) && LOADERS.includes(p.expression.text)))
+    );
+  };
+  const blank = [];
+  const visit = (node) => {
+    if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      !isSpecifier(node)
+    )
+      blank.push([node.getStart(file) + 1, node.end - 1]);
+    else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node))
+      blank.push([node.getStart(file) + 1, node.end - 2]);
+    else if (ts.isTemplateTail(node))
+      blank.push([node.getStart(file) + 1, node.end - 1]);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  // TypeScript's positions count UTF-16 units, as split("") does.
+  const out = code.split("");
+  for (const [from, to] of blank)
+    for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
+  return out.join("");
 }
 
 const camel = (id) => id.replace(/-(\w)/g, (_, c) => c.toUpperCase());
@@ -256,7 +407,11 @@ export function progressChecklist(manifest, pagesIndex) {
   return `${lines.join("\n")}\n`;
 }
 
-/** The copy's README from practice-template/README.source.md, its links at `ref`. */
+/**
+ * The copy's README from practice-template/README.source.md, its links at
+ * `ref`: "quest-release:" a page of the guide repository, "quest-raw:" a
+ * file itself, such as an image the README shows.
+ */
 export function templateReadme(source, ref) {
   const out = source
     .split("\n")
@@ -264,8 +419,9 @@ export function templateReadme(source, ref) {
     .join("\n")
     .replace(/^\n+/, "")
     .replaceAll("quest-release:LICENSE)", `${REPO}/blob/${ref}/LICENSE)`)
-    .replaceAll("quest-release:", `${REPO}/tree/${ref}/`);
-  if (out.includes("quest-release:") || out.includes("<!--"))
+    .replaceAll("quest-release:", `${REPO}/tree/${ref}/`)
+    .replaceAll("quest-raw:", `${REPO}/raw/${ref}/`);
+  if (/quest-(release|raw):/.test(out) || out.includes("<!--"))
     throw new Error("README.source.md: a placeholder or comment survived");
   return out;
 }
@@ -330,6 +486,7 @@ export async function assembleTemplate({
   const needed = [
     join(learnDir, "app.mjs"),
     join(learnDir, "run-check.mjs"),
+    join(learnDir, "pty-bridge.py"),
     join(learnDir, "course.json"),
     join(learnDir, "app/index.html"),
     pagesIndexFile,
@@ -349,7 +506,14 @@ export async function assembleTemplate({
   const pagesIndex = JSON.parse(readFileSync(pagesIndexFile, "utf8"));
   const { ref } = pagesIndex;
 
-  copyTree(join(source, "project"), join(out, "project"));
+  const layout = sourceLayout(repoRoot);
+  if (layout === "starter")
+    copyTree(join(source, "project"), join(out, "project"));
+  else {
+    // Inert names stay inert: the app restores them as it lays a Lesson.
+    copyTree(join(source, "lessons"), join(out, "lessons"));
+    copyTree(join(source, "origin"), join(out, "origin"));
+  }
   copyTree(join(source, "checks"), join(out, "checks"), (path) => {
     const parts = path.split("/");
     return (
@@ -359,25 +523,28 @@ export async function assembleTemplate({
     );
   });
   write(out, "checks/lessons/index.mjs", lessonIndex(manifest));
-  copyTree(join(source, "capstone"), join(out, "capstone"));
+  if (layout === "starter")
+    copyTree(join(source, "capstone"), join(out, "capstone"));
   copyTree(join(source, ".devcontainer"), join(out, ".devcontainer"));
-  write(
-    out,
-    ".github/workflows/progress.yml",
-    readFileSync(join(source, ".github/workflows/progress.yml")),
-  );
-  write(
-    out,
-    ".github/ISSUE_TEMPLATE/track-my-progress.md",
-    progressChecklist(manifest, pagesIndex),
-  );
+  if (layout === "starter") {
+    write(
+      out,
+      ".github/workflows/progress.yml",
+      readFileSync(join(source, ".github/workflows/progress.yml")),
+    );
+    write(
+      out,
+      ".github/ISSUE_TEMPLATE/track-my-progress.md",
+      progressChecklist(manifest, pagesIndex),
+    );
+  }
   write(
     out,
     "README.md",
     templateReadme(readFileSync(join(source, "README.source.md"), "utf8"), ref),
   );
   write(out, ".gitattributes", "learn/** linguist-generated\n");
-  write(out, ".gitignore", ".practice/\nnode_modules/\n");
+  write(out, ".gitignore", LAYOUTS[layout].gitignore);
   write(out, "package.json", `${JSON.stringify(rootPackage(), null, 2)}\n`);
 
   copyTree(learnDir, join(out, "learn"));
@@ -387,7 +554,10 @@ export async function assembleTemplate({
 
   const problems = [
     ...templateProblems(out),
-    ...layoutProblems(out),
+    ...layoutProblems(
+      out,
+      manifest.lessons.map((l) => l.id),
+    ),
     ...importProblems(readFileSync(join(out, "learn/app.mjs"), "utf8")).map(
       (p) => `learn/app.mjs ${p}`,
     ),
@@ -409,7 +579,7 @@ export async function assembleTemplate({
     throw new Error(
       `The template at ${outDir} fails its checks:\n${problems.map((p) => `  ${p}`).join("\n")}`,
     );
-  return { ref };
+  return { ref, layout };
 }
 
 async function main() {

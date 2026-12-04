@@ -72,6 +72,7 @@ for (const [name, path, snapshot] of SCREENS)
   test(`${name} settles after its entrance and keeps no animation running (row 235)`, async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     await page.goto(path);
     await connected(page, snapshot);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -79,10 +80,31 @@ for (const [name, path, snapshot] of SCREENS)
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(
         "Less help from here",
       );
-    // The entrance and any one-shot end; nothing loops after them.
+    // Over the workshop room the Scene comes in after the first paint, and
+    // Pip's arrival and his line in the room play once: wait for it to
+    // have drawn, or for its still.
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-scene]") === null ||
+        document.querySelector("[data-scene][data-scene-stopped]") !== null ||
+        document.querySelector("[data-scene] img[data-scene-still]") !== null ||
+        document.querySelector(
+          "[data-scene-canvas] canvas[data-scene-pip-mode]",
+        ) !== null,
+      undefined,
+      { timeout: 30_000 },
+    );
+    // The entrance and every one-shot end, and the page then stays quiet a
+    // whole second: nothing loops after them.
     await expect
-      .poll(() => runningOutsidePip(page), { timeout: 5_000 })
+      .poll(
+        async () => {
+          const now = await runningOutsidePip(page);
+          if (now.length > 0) return now;
+          await page.waitForTimeout(1_000);
+          return runningOutsidePip(page);
+        },
+        { timeout: 20_000 },
+      )
       .toEqual([]);
-    await page.waitForTimeout(1_000);
-    expect(await runningOutsidePip(page)).toEqual([]);
   });

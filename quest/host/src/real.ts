@@ -1,6 +1,7 @@
 // The real adapters: the Check child, read-only git, the file system as it
 // is, the watcher, the store in the practice copy and the PATH. Each host
 // gets its own registry of children, so closing it stops its own.
+import { lessonFolders } from "./lesson-folders.ts";
 import { existsSync, statSync } from "node:fs";
 import { runCheck, runProbe } from "./check-child.ts";
 import { createChildren } from "./children.ts";
@@ -42,6 +43,7 @@ export function realAdapters({
   askGit,
   runCheck: checkChild = runCheck,
   runProbe: probeChild = runProbe,
+  lessons,
 }: RealOptions): Adapters {
   const children = createChildren();
   let keep = false;
@@ -95,6 +97,7 @@ export function realAdapters({
       },
     },
     commands: { has: (name) => onPath(name, env, platform) },
+    lessons: lessons === undefined ? null : lessonFolders(root, lessons),
     stop: () => {
       children.stop();
     },

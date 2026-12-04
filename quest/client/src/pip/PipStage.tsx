@@ -7,9 +7,9 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { useLocation } from "react-router";
 import type { PipModel } from "../../pip/contract";
 import { useConnection, useLiveFeed } from "../live/LiveProvider";
+import { useRouteHandle, useScreenPath, useSlots } from "../mount/context";
 import { useCourseSnapshot } from "../screens/lesson";
 import { motionReduced, pageHidden, useReducedMotion } from "../lib/page";
 import type { DirectorInput, LookTarget } from "./director";
@@ -106,6 +106,23 @@ export function usePipStep(step: string | null, hintReady: boolean): void {
 }
 
 /**
+ * Tells the director whether Pip is travelling across the Scene. The travel
+ * ends when the caller unmounts as well as when `moving` turns false, so a
+ * renderer that stops mid-walk (the Workspace, the still image, a lost
+ * context) never leaves Pip unable to rest or sleep.
+ */
+export function usePipTravel(moving: boolean): void {
+  const send = usePipInput();
+  useEffect(() => {
+    if (!moving) return;
+    send({ type: "travel", moving: true });
+    return () => {
+      send({ type: "travel", moving: false });
+    };
+  }, [send, moving]);
+}
+
+/**
  * Has the page's Pip follow the mouse: where it moves goes to the director
  * at most once per animation frame, and nothing runs while it is still or
  * Pip holds still. The director decides whether Pip follows it.
@@ -133,20 +150,28 @@ const ACTIVITY_MS = 1000;
  * whether the connection is lost, and read by every Pip on screen.
  */
 export function PipStageProvider({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
+  const pathname = useScreenPath();
+  const handleScreen = useRouteHandle().screen;
   // A Step-down shares the step's route: the phase tells them apart.
   const phase = useCourseSnapshot()?.lesson.phase;
+  // A mount's Static (Full motion or Static) stops all animation, so there
+  // reduced motion plays no Reaction, not even a Still one.
+  const fullOrStatic = useSlots().motionModes === "full-static";
   const [stage] = useState(() =>
     createPipStage(pageClock, {
-      screen: screenFor(pathname, phase),
+      screen: screenFor(pathname, phase, handleScreen),
       reducedMotion: motionReduced(),
+      stillReactions: !fullOrStatic,
       hidden: pageHidden(),
     }),
   );
 
   useEffect(() => {
-    stage.send({ type: "screen", screen: screenFor(pathname, phase) });
-  }, [stage, pathname, phase]);
+    stage.send({
+      type: "screen",
+      screen: screenFor(pathname, phase, handleScreen),
+    });
+  }, [stage, pathname, phase, handleScreen]);
 
   const reducedMotion = useReducedMotion();
   useEffect(() => {
@@ -196,7 +221,10 @@ export function PipStageProvider({ children }: { children: ReactNode }) {
 
   // Pip rests while the connection is lost; waiting for the first snapshot is not lost.
   const connection = useConnection();
-  const lost = connection === "reconnecting" || connection === "stopped";
+  const lost =
+    connection === "reconnecting" ||
+    connection === "stopped" ||
+    connection === "locked";
   useEffect(() => {
     stage.send({ type: "connection", lost });
   }, [stage, lost]);

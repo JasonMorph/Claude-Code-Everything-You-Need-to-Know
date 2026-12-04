@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(./**)",
+      "Bash(node jobs/confirmations.js 2026-12-24)",
+      "Bash(node jobs/confirmations.js 2026-12-24 --gift-boxes)",
+      "Bash(node jobs/prep-report.js 2026-12-24)",
+      "Bash(npm test)",
+      "Edit(./menu.json)",
+      "Edit(./lib/menu.js)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Edit(./data/**)",
+      "Bash(git push *)",
+      "WebFetch",
+      "mcp__till__issue_refund",
+      "Edit(./test/**)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "autoAllowBashIfSandboxed": false
+  }
+}

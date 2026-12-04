@@ -46,6 +46,11 @@ const PAIRS: readonly (readonly [fg: string, bg: string, need: number])[] = [
   ["code-text", "code-control", TEXT],
   ["code-text", "code-control-hover", TEXT],
   ["code-muted", "code-bg", TEXT],
+  // The Preview tab's note line.
+  ["wait-on-code", "code-bg", TEXT],
+  // The selected pane tab's underline and the Preview's pressed width.
+  ["accent-mark", "code-bg", NON_TEXT],
+  ["accent-mark", "code-control", NON_TEXT],
   ["focus", "bg", NON_TEXT],
   ["focus", "surface", NON_TEXT],
   ["focus", "surface-2", NON_TEXT],

@@ -3,6 +3,7 @@
 // folder with no node_modules (smoke.mjs). Built here from a fixture client,
 // so the test needs no client build.
 import { spawnSync } from "node:child_process";
+import { isBuiltin } from "node:module";
 import {
   existsSync,
   mkdirSync,
@@ -65,19 +66,38 @@ function chunksOf(
   );
 }
 
+// The bundler's own CommonJS loader, which it writes for a dependency's
+// require() (ws's): one createRequire, bound to __require, at the top.
+const BUNDLER_REQUIRE = [
+  /^import \{ createRequire \} from "node:module";$/m,
+  /^var __require =\s*\(\(\) => createRequire\(import\.meta\.url\)\)\(\);$/m,
+];
+
 // Import and export statements, dynamic imports and CommonJS loads, with
-// block comments (JSDoc's import() types) left out.
+// block comments (JSDoc's import() types) left out. A load through the
+// bundler's __require counts as `node:<name>` only when <name> is a Node
+// built-in; anything else it loads, or a createRequire of another kind,
+// is listed as it is.
 function loads(code: string): string[] {
-  const text = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  let text = code.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const line of BUNDLER_REQUIRE) text = text.replace(line, "");
   return [
-    ...text.matchAll(
-      /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
-    ),
-    ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
-    ...text.matchAll(/\bimport\s*\(\s*([^)]*)\)/g),
-    ...text.matchAll(/\brequire\s*\(\s*([^)]*)\)/g),
-    ...text.matchAll(/\b(createRequire)\b/g),
-  ].map((m) => m[1] ?? "");
+    ...[
+      ...text.matchAll(
+        /^\s*(?:import|export)\b[^;]*?\bfrom\s*["']([^"']+)["']/gm,
+      ),
+      ...text.matchAll(/^\s*import\s*["']([^"']+)["']/gm),
+      ...text.matchAll(/\bimport\s*\(\s*([^)]*)\)/g),
+      ...text.matchAll(/\brequire\s*\(\s*([^)]*)\)/g),
+      ...text.matchAll(/\b(createRequire)\b/g),
+    ].map((m) => m[1] ?? ""),
+    ...[...text.matchAll(/\b__require\b(?:\s*\(\s*([^)]*)\))?/g)].map((m) => {
+      const name = /^"((?:node:)?[\w/]+)"$/.exec(m[1] ?? "")?.[1];
+      return name !== undefined && isBuiltin(name)
+        ? `node:${name.replace(/^node:/, "")}`
+        : `__require(${m[1] ?? ""})`;
+    }),
+  ];
 }
 
 let made = "";

@@ -1,0 +1,10 @@
+{
+  "rule": "edition-gate",
+  "expect": "pass",
+  "mode": "release",
+  "tag": "v2026.10",
+  "tags": { "v2026.10": "head" },
+  "today": "2026-10-20",
+  "output": ["1 stamped pages"],
+  "about": "On an edition tag a retired lesson keeps its older Stamp, and only the current page must name the edition's version."
+}

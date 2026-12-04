@@ -12,8 +12,13 @@
     "test",
     "e2e/snapshots.ts",
     "pip/contract.ts",
+    "pip/model/contract.ts",
+    "pip/model/glb.ts",
+    "pip/model/paint.ts",
+    "pip/model/walk.ts",
     "pip/posters.ts",
     "pip/ready.ts",
-    "pip/contract-page"
+    "pip/contract-page",
+    "build/scene-stills/harness"
   ]
 }

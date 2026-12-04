@@ -6,9 +6,22 @@ import type { BrowserContext, Page, Route } from "@playwright/test";
 import { expect, sendEvents, test } from "./live.ts";
 import { changedShare, drawnBounds, type Rgba } from "../pip/png.ts";
 import { POSTER_SCALE } from "../pip/posters.ts";
-import { RIG, RUNTIME, STEP, WASM, lessonUsable, pip } from "./pip-page.ts";
+import {
+  RIG,
+  RUNTIME,
+  STEP,
+  WASM,
+  lessonUsable,
+  pip,
+  saveData,
+} from "./pip-page.ts";
 import { overview, playing, snapshotOf } from "./snapshots.ts";
 import { watch } from "./watch.ts";
+
+// The 2D Pip where the Scene shows its still (pip-page.ts: saveData).
+test.beforeEach(async ({ context }) => {
+  await saveData(context);
+});
 
 async function rigDrawn(page: Page) {
   await expect(pip(page)).toHaveAttribute("data-pip-rendering", "rig", {
@@ -148,7 +161,7 @@ test("Pip's poster paints at once, and the rig takes over after the first paint"
   expect(seen.problems).toEqual([]);
 });
 
-test("every screen with Pip draws the rig, and Welcome greets at the hero size", async ({
+test("every screen with Pip draws the rig, and Welcome greets beside its card's words", async ({
   page,
 }) => {
   const seen = watch(page);
@@ -157,7 +170,8 @@ test("every screen with Pip draws the rig, and Welcome greets at the hero size",
   // rig however long the rig takes, as on a slow machine.
   const release = await hold(page, RUNTIME);
   await page.goto("/");
-  await expect(pip(page)).toHaveAttribute("data-pip", "hero");
+  // Over the workshop room Welcome's card holds him at the beside size.
+  await expect(pip(page)).toHaveAttribute("data-pip", "beside");
   await expect(pip(page)).toHaveAttribute("data-pip-reaction", "greeting");
   await expect(pip(page)).not.toHaveAttribute("data-pip-reaction", {
     timeout: 5_000,
@@ -173,7 +187,7 @@ test("every screen with Pip draws the rig, and Welcome greets at the hero size",
       el.offsetWidth,
       el.offsetHeight,
     ]),
-  ).toEqual([208, 208]);
+  ).toEqual([76, 76]);
   for (const path of [
     "/#/lesson/b-1",
     STEP,
@@ -323,12 +337,21 @@ for (const [screen, other] of [
   test.describe(screen, () => {
     test.use({ routedSnapshots: { other } });
 
-    test(`on ${screen} no text box moves while the Greeting plays`, async ({
+    // A Learner back mid-Lesson finds Pip asleep over the workshop room
+    // (D7), and the first activity wakes him; Welcome greets.
+    const start = screen === "Resume" ? "the doze" : "the Greeting";
+    test(`on ${screen} no text box moves while ${start} plays`, async ({
       page,
     }) => {
       await page.goto("/");
       await rigDrawn(page);
-      await expect(pip(page)).toHaveAttribute("data-pip-reaction", "greeting");
+      if (screen === "Resume")
+        await expect(pip(page)).toHaveAttribute("data-pip-mode", "sleep");
+      else
+        await expect(pip(page)).toHaveAttribute(
+          "data-pip-reaction",
+          "greeting",
+        );
       const first = await textBoxes(page);
       expect(first).not.toBe("");
       // Through the Greeting and past it, sampled every 100 ms for 3 s.
@@ -348,6 +371,10 @@ test.describe("the rig takes over in the poster's pose", () => {
     await noteHandover(page);
     const release = await hold(page, WASM);
     await page.goto("/#/progress");
+    // A page with progress over the workshop room starts Pip dozing (D7),
+    // a pose no poster shows; the first activity wakes him for the glance.
+    await page.mouse.move(4, 4);
+    await page.mouse.move(8, 8);
     await expect(pip(page)).toHaveAttribute("data-pip", "beside");
     // The glance at 600 ms comes while the poster shows Pip turned toward the content.
     await expect(pip(page)).not.toHaveAttribute("data-pip-gaze", "0.40 0.00", {
@@ -439,8 +466,10 @@ test.describe("Rive unavailable", () => {
     page,
   }) => {
     const seen = watch(page);
-    // The probe's context is the page's first WebGL2 context; every later
-    // one is refused, as a browser out of contexts or GPU memory would.
+    // The probes' contexts are the page's first two WebGL2 contexts (the
+    // Scene's tier asks as the page renders, Pip's runtime as it loads);
+    // every later one is refused, as a browser out of contexts or GPU
+    // memory would.
     await page.addInitScript(() => {
       let made = 0;
       const proto = HTMLCanvasElement.prototype;
@@ -450,7 +479,7 @@ test.describe("Rive unavailable", () => {
       Object.defineProperty(proto, "getContext", {
         ...getContext,
         value: function (this: HTMLCanvasElement, ...args: unknown[]) {
-          if (args[0] === "webgl2" && made++ > 0) return null;
+          if (args[0] === "webgl2" && made++ > 1) return null;
           const context: unknown = original.apply(this, args);
           return context;
         },
@@ -476,12 +505,16 @@ test.describe("Rive unavailable", () => {
 test("the rig pauses while Pip is scrolled off-screen or the page is hidden", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 800, height: 420 });
+  // Wide enough for the Lesson column beside the terminal, with Pip in view
+  // at the top of its strip; short enough that the strip scrolls him out.
+  await page.setViewportSize({ width: 1280, height: 420 });
   await page.goto(STEP);
   await rigDrawn(page);
   expect(await motion(page, 600)).toBeGreaterThan(0);
 
-  // Scrolled out of view: paused, and the picture holds still.
+  // The step scrolled in its strip until Pip is out of view: paused, and the
+  // picture holds still.
+  await page.locator("[data-lesson-strip]").hover();
   await page.mouse.wheel(0, 1000);
   await expect(pip(page)).toHaveAttribute("data-pip-playing", "false");
   expect(await motion(page, 600)).toBe(0);

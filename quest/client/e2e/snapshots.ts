@@ -38,6 +38,7 @@ export const course: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -53,6 +54,7 @@ export const course: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
       ],
@@ -70,6 +72,7 @@ export const learner: LearnerView = {
   card: [],
   mastery: {},
   windows: false,
+  ready: { claude: true, git: true },
   saving: true,
 };
 
@@ -614,6 +617,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -629,6 +633,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -644,6 +649,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -659,6 +665,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -674,6 +681,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -689,6 +697,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "copy",
           },
+          optional: false,
           tearDownLeft: false,
         },
       ],
@@ -712,6 +721,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -729,6 +739,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -746,6 +757,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -763,6 +775,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -780,6 +793,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -797,6 +811,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -814,6 +829,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -831,6 +847,7 @@ export const fullCourse: CourseView = {
             level: "intermediate",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -846,6 +863,7 @@ export const fullCourse: CourseView = {
           folder: {
             kind: "pinned",
           },
+          optional: false,
           tearDownLeft: false,
         },
       ],
@@ -869,6 +887,7 @@ export const fullCourse: CourseView = {
             level: "advanced",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -886,6 +905,7 @@ export const fullCourse: CourseView = {
             level: "advanced",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -903,6 +923,7 @@ export const fullCourse: CourseView = {
             level: "advanced",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -920,6 +941,7 @@ export const fullCourse: CourseView = {
             level: "advanced",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -937,6 +959,7 @@ export const fullCourse: CourseView = {
             lesson: "a-5",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -954,6 +977,7 @@ export const fullCourse: CourseView = {
             level: "advanced",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -971,6 +995,7 @@ export const fullCourse: CourseView = {
             level: "advanced",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
         {
@@ -988,6 +1013,7 @@ export const fullCourse: CourseView = {
             lesson: "a-capstone",
             set: false,
           },
+          optional: false,
           tearDownLeft: false,
         },
       ],
@@ -1201,6 +1227,18 @@ export function playingWith({
     beat: { ...playing.beat, ...beat },
   };
 }
+
+/** A revisited, passed middle step, with its completion retained. */
+export const passedMiddle = playingWith({
+  step: { id: "W3", index: 2 },
+  beat: { decidedBy: "learner", last: true, status: "done" },
+  lesson: {
+    steps: playing.steps.map((step, index) => ({
+      ...step,
+      state: index <= 2 ? ("done" as const) : ("todo" as const),
+    })),
+  },
+});
 
 /** A watched file beat (b-2 Y4's shape): its Done when line, before a look. */
 const fileBeat = {

@@ -2,8 +2,15 @@ import { expect, test } from "vitest";
 import { literalMoves } from "../../test/token-classes";
 
 // Components take colour, size, duration and easing from tokens.css only.
+// The Scene's look (local/look.ts) is the 3D room's palette, data the
+// renderer takes as values, as tokens.ts is.
 const sources = import.meta.glob<string>(
-  ["../**/*.{ts,tsx}", "!../**/*.test.{ts,tsx}", "!./tokens.ts"],
+  [
+    "../**/*.{ts,tsx}",
+    "!../**/*.test.{ts,tsx}",
+    "!./tokens.ts",
+    "!../local/look.ts",
+  ],
   {
     query: "?raw",
     import: "default",

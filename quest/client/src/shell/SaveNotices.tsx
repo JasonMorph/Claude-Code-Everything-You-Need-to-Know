@@ -8,6 +8,8 @@ import { useMilestone, useSnapshot } from "../live/LiveProvider";
 const WORDS: Record<string, string> = {
   unreadable:
     "Your saved progress could not be read, so it was moved aside in `.practice/` (as `learn.json.unreadable`) and the course starts fresh.",
+  "lesson-folder":
+    "This Lesson's starting files could not be laid in `project/`, so its Checks read the folder as it is. Nothing was deleted: earlier folders are in `.practice/lessons/`. Run `npm run learn` again to try once more.",
   "unreadable-kept":
     "Your saved progress could not be read or moved aside, so it stays as it is and nothing new is saved. Move `.practice/learn.json` out of the way, then run `npm run learn` again.",
 };

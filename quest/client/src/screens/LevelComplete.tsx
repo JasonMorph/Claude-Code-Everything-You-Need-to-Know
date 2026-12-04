@@ -1,14 +1,18 @@
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import type { LevelId, Snapshot } from "@quest/contract";
 import { ButtonLink } from "../components/Button";
 import { LessonBadge } from "../components/badges";
-import { LEVEL_NAMES } from "../course/labels";
+import { LEVEL_NAMES, levelsComplete } from "../course/labels";
+import { useMount, useSlots } from "../mount/context";
+import { Link } from "../mount/links";
+import { useProductName } from "../mount/copy";
 import { Pip } from "../pip/Pip";
 import { PageTitle } from "../shell/PageTitle";
 import { Waiting } from "./LessonGate";
 import { NotFound } from "./NotFound";
 import { OpenLessonButton } from "./OpenLessonButton";
-import { EYEBROW, MOMENT, QUIET_LINK } from "./layout";
+import { EYEBROW, QUIET_LINK } from "./layout";
+import { MomentMain } from "./OverScene";
 import { useCourseSnapshot } from "./lesson";
 import {
   COURSE_PATH,
@@ -32,24 +36,26 @@ function BackToJourney() {
 /** Not complete in the snapshot: a plain line, and the way back. */
 function NotYet({ what }: { what: string }) {
   return (
-    <main className={MOMENT}>
+    <MomentMain>
       <PageTitle title={`${what} not complete`} className={TITLE}>
         {`This ${what} is not complete yet`}
       </PageTitle>
       <BackToJourney />
-    </main>
+    </MomentMain>
   );
 }
 
 /**
- * Level complete: Pip, the Level's Badges together and the next Level. The
- * tab that wins the level.completed milestone plays Pip's Celebration; a
- * reload shows the same moment, still.
+ * Level complete: Pip, the Level's Badges together, what the mount adds
+ * (`levelCompleteExtra`) and the next Level. The tab that wins the
+ * level.completed milestone plays Pip's Celebration; a reload shows the
+ * same moment, still.
  */
 export function LevelComplete() {
   const { levelId } = useParams();
   const level = levelOfKey(levelId);
   const snapshot = useCourseSnapshot();
+  const { levelCompleteExtra: Extra } = useSlots();
   // The Badges were each revealed on their own Lesson's complete screen, so
   // none says "New badge" here: the moment is Pip's Celebration.
   useClaimMilestone((m) => m.type === "level.completed" && m.level === level);
@@ -59,7 +65,7 @@ export function LevelComplete() {
   if (moment === null) return <NotYet what="level" />;
   const name = LEVEL_NAMES[level];
   return (
-    <main className={MOMENT}>
+    <MomentMain>
       <Pip size="hero" className="mb-2" />
       <span className={EYEBROW}>Level complete</span>
       <PageTitle title={`${name} level complete`} className={TITLE} />
@@ -82,9 +88,10 @@ export function LevelComplete() {
           </li>
         ))}
       </ul>
+      {Extra && <Extra level={level} />}
       <LevelNext snapshot={snapshot} next={moment.next?.id ?? null} />
       <BackToJourney />
-    </main>
+    </MomentMain>
   );
 }
 
@@ -108,7 +115,9 @@ function LevelNext({
   const first =
     next === null
       ? undefined
-      : snapshot.course.levels.find((view) => view.id === next)?.lessons[0];
+      : snapshot.course.levels
+          .find((view) => view.id === next)
+          ?.lessons.find((lesson) => !lesson.optional);
   if (next === null || first === undefined)
     return (
       <ButtonLink to="/journey" variant="primary" size="lg" iconEnd="arrow">
@@ -128,17 +137,19 @@ function LevelNext({
  */
 export function CourseComplete() {
   const snapshot = useCourseSnapshot();
+  const product = useProductName();
+  const { courseCompleteExtra: Extra } = useSlots();
   useClaimMilestone((m) => m.type === "course.completed");
   if (!snapshot) return <Waiting />;
   const { levels } = snapshot.course;
   if (levels.length === 0 || levels.some((view) => !view.complete))
     return <NotYet what="course" />;
   return (
-    <main className={MOMENT}>
+    <MomentMain>
       <Pip size="hero" className="mb-2" />
       <span className={EYEBROW}>Course complete</span>
-      <PageTitle title="You finished Claude Code Quest" className={TITLE} />
-      <p className="text-muted">All three levels are complete.</p>
+      <PageTitle title={`You finished ${product}`} className={TITLE} />
+      <p className="text-muted">{levelsComplete(levels)}</p>
       {levels.map((view) => (
         <section
           key={view.id}
@@ -149,29 +160,27 @@ export function CourseComplete() {
             {LEVEL_NAMES[view.id]}
           </h2>
           <ul className="flex flex-wrap justify-center gap-3">
-            {view.lessons.map(
-              (lesson) =>
-                lesson.badge !== null && (
-                  <li key={lesson.id}>
-                    <LessonBadge
-                      lesson={lesson.id}
-                      name={lesson.badge}
-                      earned
-                      size="sm"
-                    />
-                  </li>
-                ),
-            )}
+            {(levelMoment(snapshot, view.id)?.badges ?? []).map((badge) => (
+              <li key={badge.lesson}>
+                <LessonBadge
+                  lesson={badge.lesson}
+                  name={badge.name}
+                  earned
+                  size="sm"
+                />
+              </li>
+            ))}
           </ul>
         </section>
       ))}
+      {Extra && <Extra />}
       <div className="flex flex-wrap items-center justify-center gap-4">
         <ButtonLink to="/progress" variant="primary" iconEnd="arrow">
           See your progress
         </ButtonLink>
         <BackToJourney />
       </div>
-    </main>
+    </MomentMain>
   );
 }
 
@@ -193,10 +202,20 @@ export function PendingMoment() {
   return null;
 }
 
+/** QUIET_LINK on a surface over the Scene, with its own padding and corners. */
+const ROOM_PENDING_LINK =
+  "inline-block rounded-lg border border-line bg-surface px-4 py-2.5 text-sm text-muted underline underline-offset-3 shadow-sm transition-colors duration-(--duration-fast) ease-out hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+
 function PendingLink({ to, children }: { to: string; children: string }) {
+  // Over the Scene the link sits on a surface, never on the room.
+  const room = useMount().scene !== null;
   return (
     <p className="mx-auto max-w-wide px-6 pt-4 text-center max-sm:px-5">
-      <Link to={to} className={QUIET_LINK} data-pending-moment="">
+      <Link
+        to={to}
+        className={room ? ROOM_PENDING_LINK : QUIET_LINK}
+        data-pending-moment=""
+      >
         {children}
       </Link>
     </p>

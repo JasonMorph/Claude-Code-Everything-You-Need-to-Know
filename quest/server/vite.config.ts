@@ -1,6 +1,7 @@
 // The server's bundle, learn/app.mjs in the template: one file that imports
 // only node: built-ins and runs on Node 22 with no node_modules, with the
 // compiled course and the client's files beside it.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, type UserConfig } from "vite";
@@ -36,6 +37,17 @@ export function serverBuild({
         clientRoot,
         checkFresh,
       }),
+      // The built-in terminal's process, beside app.mjs (terminals.ts).
+      {
+        name: "quest-pty-bridge",
+        generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "pty-bridge.py",
+            source: readFileSync(join(serverRoot, "src/pty-bridge.py")),
+          });
+        },
+      },
       // Only the server's production dependencies, and the bundler's
       // runtime, may land in the bundle.
       shippedPackagesOnly(() =>

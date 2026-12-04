@@ -24,10 +24,21 @@ for (const lesson of overviews)
     expect(shown).toBe(
       `Why: ${(words ?? "").replace(/\*\*|`/g, "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")}`,
     );
-    const { height, line } = await why.evaluate((element) => ({
-      height: element.getBoundingClientRect().height,
-      line: parseFloat(getComputedStyle(element).lineHeight),
-    }));
+    // The text's own height: over the Scene the line sits in a callout
+    // whose padding and border are not lines of text.
+    const { height, line } = await why.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const frame = [
+        style.paddingTop,
+        style.paddingBottom,
+        style.borderTopWidth,
+        style.borderBottomWidth,
+      ].reduce((sum, value) => sum + parseFloat(value), 0);
+      return {
+        height: element.getBoundingClientRect().height - frame,
+        line: parseFloat(style.lineHeight),
+      };
+    });
     expect(line).toBeGreaterThan(0);
     expect(height).toBeLessThanOrEqual(2 * line + 1);
   });

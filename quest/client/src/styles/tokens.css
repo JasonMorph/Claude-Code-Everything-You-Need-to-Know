@@ -38,9 +38,14 @@
   --*: initial;
 
   --spacing: 0.25rem;
+  /* A blinking terminal cursor, sized to the text it sits in. */
+  --spacing-cursor-h: 1.1em;
+  --spacing-cursor-w: 0.55em;
+  --spacing-cursor-drop: 0.15em;
   --breakpoint-sm: 30rem;
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
 
   /* Page widths: the lesson column fits half a laptop screen beside a terminal. */
   --container-column: 45rem;
@@ -48,9 +53,30 @@
   --container-hero: 40rem;
   --container-moment: 30rem;
   --container-sheet: 27.5rem;
+  /* The tour's card beside the part of the screen it lights. */
+  --container-tour: 22rem;
   /* The wide sheet that reads a lesson page: its own measure, not the column's. */
   --container-reading: 47.5rem;
   --container-measure: 66ch;
+  /* The window inside its gutters: a floating panel never runs past it. */
+  --container-window: calc(100vw - var(--spacing) * 8);
+  /* A Lesson screen with a practice pane (app.css): the gap around the pane,
+     the least the pane keeps on a narrow screen (55dvh, less where the strip
+     would lose Pip, never under 12rem), and how far More lets the Lesson
+     strip grow there. */
+  --practice-gutter: calc(var(--spacing) * 4);
+  --terminal-min-height: max(
+    12rem,
+    min(
+      55dvh,
+      100dvh - var(--top-height) - var(--action-bar-height) -
+        var(--strip-reserve)
+    )
+  );
+  /* What the strip keeps above the pane: the step dots, Pip beside his
+     words in full, and More. */
+  --strip-reserve: 11rem;
+  --strip-more-height: 70dvh;
 
   /* Colour, dark theme. */
   --color-bg: #0b1020;
@@ -71,6 +97,31 @@
   --color-code-bg: #070b17;
   --color-code-text: #ffe8dc;
   --color-code-muted: #8c95b3;
+  /* A wait note inside the navy terminal pane, such as the Preview tab's:
+     the dark theme's own wait; the light theme's is made for light surfaces,
+     so it is lifted toward code-text there until it reads. */
+  --color-wait-on-code: var(--color-wait);
+  /* The Preview tab's frame: a page that sets no background of its own is
+     drawn on white, as a browser draws it, in both themes. */
+  --color-preview-paper: #ffffff;
+  /* The built-in terminal's 16 colours: it stays navy in both themes, as
+     code blocks do, so these never change with the theme. Black, white and
+     bright black are the code block's own background, text and muted. */
+  --color-ansi-red: #f58a99;
+  --color-ansi-green: #47c98a;
+  --color-ansi-yellow: #f2b54a;
+  --color-ansi-blue: #7aa2f7;
+  --color-ansi-magenta: #c49bff;
+  --color-ansi-cyan: #3cc8bc;
+  --color-ansi-bright-red: #ffb0bb;
+  --color-ansi-bright-green: #7ee2ad;
+  --color-ansi-bright-yellow: #ffd27f;
+  --color-ansi-bright-blue: #a6c1ff;
+  --color-ansi-bright-magenta: #dcc2ff;
+  --color-ansi-bright-cyan: #7fe3da;
+  --color-ansi-bright-white: #ffffff;
+  --color-ansi-cursor: #ff784e;
+  --color-ansi-selection: #2b3557;
   --color-focus: #ff784e;
   /* Marks that must be seen at 3:1: a selected or current state in coral, and
      an idle mark (a step still to do, a control's only edge). */
@@ -79,6 +130,11 @@
   /* Code blocks stay navy in both themes, so a ring inside one is coral in both. */
   --color-focus-on-code: var(--color-accent);
   --color-scrim: #060810;
+  /* Pure black and white, in both themes, for a colour the mount gives (the
+     support's): the ink that reads on it, and the cup's coffee drawn on it.
+     Not "black" and "white", so no stock bg-white or text-black turns on. */
+  --color-pure-black: #000;
+  --color-pure-white: #fff;
   /* Pip's icon: the head and antenna caps, the shaded side and stalks, and
      the eyes. The head is a coral mark, so the light theme's deeper coral
      keeps it at 3:1 on every surface. In the dark theme the icon is the
@@ -157,6 +213,8 @@
   --default-font-family: var(--font-sans);
   --default-mono-font-family: var(--font-mono);
 
+  /* The miniature screen's text in How it works. */
+  --text-2xs: 0.625rem;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
   --text-sm: 0.84375rem;
@@ -227,6 +285,22 @@
   --animate-drop: drop var(--duration-base) var(--ease-out) both;
   --animate-pop: pop var(--duration-base) var(--ease-spring);
   --animate-breathe: breathe 2.4s var(--ease-in-out) infinite;
+  /*
+    Screen transitions, when a mount turns them on (seam S11): the new screen
+    rises in over --duration-base while a copy of the leaving one fades and
+    lifts away over --duration-fast, from wherever it stood. Both end within
+    the cap, --duration-slow, which a mount's own move keeps to as well.
+    The rise holds nothing once it ends: a transform held on the screen
+    would make it the box its fixed parts (Pip's bubble, the place tags)
+    are placed in, below the top bar instead of the page's top.
+  */
+  --animate-screen-in: rise var(--duration-base) var(--ease-out) backwards;
+  --animate-screen-out: screen-out var(--duration-fast) var(--ease-out) both;
+  /*
+    A Scene moment's end state shown in its place, where the moment cannot
+    play (the still tier, seam S12): a fade of at most reduced motion's 120 ms.
+  */
+  --animate-cross-fade: fade var(--duration-cross-fade) var(--ease-out) both;
 
   @keyframes rise {
     from {
@@ -267,6 +341,30 @@
       opacity: 0.55;
     }
   }
+  @keyframes screen-out {
+    from {
+      opacity: var(--screen-from-opacity, 1);
+      transform: var(--screen-from-transform, none);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(calc(var(--rise) / -2));
+    }
+  }
+}
+
+/*
+  The leaving screen's exit under reduced motion. Only the reduced variant
+  names it, and Tailwind writes a @theme keyframe only for an animation a
+  class uses, so it sits outside @theme.
+*/
+@keyframes screen-fade-out {
+  from {
+    opacity: var(--screen-from-opacity, 1);
+  }
+  to {
+    opacity: 0;
+  }
 }
 
 :root {
@@ -278,9 +376,17 @@
   --duration-moment: 560ms;
   /* A turning mark, such as a disclosure's chevron: a rotation is travel, so reduced motion snaps it. */
   --duration-turn: 220ms;
+  /* The Scene's Badge reveal, a moment outside the screen transitions' cap that any key or click skips. */
+  --duration-reveal: 1500ms;
+  /* Pip's walk between two Stations on the Journey's path: a glide on one screen, not a screen change, so outside the cap, and slow enough for his steps to read. */
+  --duration-walk: 1200ms;
+  /* A Scene moment's end state shown in its place: reduced motion's longest fade, in either setting. */
+  --duration-cross-fade: 120ms;
   --stagger: 40ms;
   /* The status words wait this long after Pip's Reaction starts (components/Says.tsx, through Motion). */
   --says-delay: 80ms;
+  /* How long a line in Pip's bubble over the Scene stays before it clears: time to read it, not motion, so reduced motion keeps it. */
+  --says-hold: 5200ms;
 
   /* Travel: the screen rise, the press, a hovered node, the copy tick. */
   --rise: 8px;
@@ -345,6 +451,11 @@
     --color-wait: #8a5700;
     --color-broken: #b02e48;
     --color-code-bg: #141b33;
+    --color-wait-on-code: color-mix(
+      in srgb,
+      var(--color-wait) 70%,
+      var(--color-code-text)
+    );
     --color-focus: #b13f1d;
     --color-accent-mark: #d95a3a;
     --color-mark: #9a866c;
@@ -374,6 +485,8 @@
     --duration-slow: 120ms;
     --duration-moment: 120ms;
     --duration-turn: 0ms;
+    --duration-reveal: 0ms;
+    --duration-walk: 120ms;
     --stagger: 0ms;
     --rise: 0px;
     --press-y: 0px;
@@ -383,5 +496,9 @@
     --pop-from: 1;
     --ease-spring: var(--ease-out);
     --animate-breathe: none;
+    /* A screen change is a cross-fade: opacity alone, no transform at all. */
+    --animate-screen-in: fade var(--duration-base) var(--ease-out) both;
+    --animate-screen-out: screen-fade-out var(--duration-fast) var(--ease-out)
+      both;
   }
 }

@@ -52,6 +52,12 @@ describe("every response", () => {
     ["POST", "/api/actions", 404],
     ["POST", "/", 404],
     ["GET", "/boom", 500],
+    // Under /preview/, only an answer the Preview makes is excepted.
+    ["GET", "/api/preview", 200],
+    ["GET", "/preview", 404],
+    ["GET", "/previews/x/", 404],
+    ["GET", "/preview%2fx/website/", 404],
+    ["POST", "/preview/x/website/", 404],
   ])(
     "%s %s carries the headers and no CORS header",
     async (method, path, status) => {
@@ -112,6 +118,21 @@ describe("every response", () => {
       expect(response.headers.get("Cache-Control")).toBe("no-store");
       expect(response.headers.get("Content-Type")).toMatch(
         /^application\/json/,
+      );
+    },
+  );
+
+  test.each(["/preview/x/", "/preview/x/website/index.html"])(
+    "%s, the Preview's answer, carries its own headers instead",
+    async (path) => {
+      const response = await send(path);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("Content-Security-Policy")).toMatch(
+        /^sandbox allow-scripts allow-forms; /,
+      );
+      expect(response.headers.get("Cross-Origin-Opener-Policy")).toBeNull();
+      expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe(
+        "cross-origin",
       );
     },
   );

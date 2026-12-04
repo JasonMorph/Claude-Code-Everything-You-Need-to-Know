@@ -10,7 +10,7 @@ import { IconButton } from "./IconButton";
 test("is named by its label and operated from the keyboard", async () => {
   const user = userEvent.setup();
   const onClick = vi.fn();
-  render(<IconButton icon="gear" label="Settings" onClick={onClick} />);
+  render(<IconButton icon="cog" label="Settings" onClick={onClick} />);
   const button = screen.getByRole("button", { name: "Settings" });
   expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
   await user.tab();

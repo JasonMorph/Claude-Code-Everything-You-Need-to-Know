@@ -1,0 +1,62 @@
+export const meta = {
+  name: 'api-input-review',
+  description: 'One reviewer per api/ file for input it accepts but should refuse; one verifier per finding; return confirmed only',
+  phases: [{ title: 'Review', detail: 'one agent per file in api/' }, { title: 'Verify', detail: 'one agent per finding' }],
+}
+
+const FILES = ['api/index.js', 'api/orders.js', 'api/slots.js', 'api/stock.js', 'api/store.js']
+
+const FINDINGS = {
+  type: 'object',
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          file: { type: 'string' },
+          line: { type: 'integer' },
+          input: { type: 'string', description: 'The concrete input that is accepted' },
+          why_refuse: { type: 'string', description: 'Why it should be refused, citing code, data or a CLAUDE.md rule' },
+          consequence: { type: 'string' },
+        },
+        required: ['file', 'line', 'input', 'why_refuse', 'consequence'],
+      },
+    },
+  },
+  required: ['findings'],
+}
+
+const VERDICT = {
+  type: 'object',
+  properties: {
+    verdict: { type: 'string', enum: ['CONFIRMED', 'REFUTED'] },
+    evidence: { type: 'string', description: 'What you saw at the cited line and along the path that settles it' },
+  },
+  required: ['verdict', 'evidence'],
+}
+
+const results = await pipeline(
+  FILES,
+  file => agent(
+    `Review ${file} for input it ACCEPTS that it should REFUSE. Read the whole file, and whatever it imports or is called by (other api/ files, lib/menu.js, data/*.json, tests) only as needed to know what valid input looks like.
+Consider: missing or wrong types, negative/zero/non-integer/huge quantities or prices, prices taken from the client instead of menu.json, unknown item ids, unknown/full/past slots, out-of-stock items, missing required fields, unknown sources or fields, malformed contact details, ids that don't exist, and anything else let through that should be rejected.
+Only report findings located in ${file}, and only input the current code really accepts: trace the path. Cite the exact line. Return an empty list if there are none. Read-only: do not modify files or run jobs.`,
+    { label: `review:${file}`, phase: 'Review', schema: FINDINGS }
+  ),
+  r => parallel((r?.findings ?? []).map(f => () =>
+    agent(
+      `A reviewer claims this input is accepted at ${f.file}:${f.line} when it should be refused:
+${JSON.stringify(f, null, 2)}
+
+Open ${f.file} at line ${f.line}, trace the real code path (including any checks elsewhere that would refuse it first), and try to refute the claim.
+Answer CONFIRMED only if the input really is accepted AND refusing it is clearly correct for this bakery. Answer REFUTED if it is already refused, unreachable, harmless, or the line doesn't say what is claimed. If uncertain, answer REFUTED. Read-only: do not modify files or run jobs.`,
+      { label: `verify:${f.file}:${f.line}`, phase: 'Verify', schema: VERDICT, effort: 'low' }
+    ).then(v => ({ ...f, verdict: v?.verdict ?? 'REFUTED', evidence: v?.evidence ?? 'no verdict' }))
+  ))
+)
+
+const all = results.filter(Boolean).flat().filter(Boolean)
+const confirmed = all.filter(f => f.verdict === 'CONFIRMED')
+log(`${confirmed.length} of ${all.length} findings confirmed`)
+return { confirmed, totalCandidates: all.length }

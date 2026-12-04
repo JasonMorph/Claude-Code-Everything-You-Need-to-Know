@@ -42,14 +42,28 @@ const TIMERS: Timers = {
   },
 };
 
-// The environment for every child: git must not hold .git/index.lock while
-// the learner or Claude Code commits, and no color codes in what we parse.
+// A variable no child gets: Claude Code's own settings and sign-in, and
+// anything named as a credential. A Check runs code Claude wrote with the
+// Learner's environment, so none of their keys or tokens may reach it.
+export const WITHHELD =
+  /^(?:ANTHROPIC_|CLAUDE_|AWS_|GOOGLE_|AZURE_)|TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|^(?:BASH_ENV|ENV)$/i;
+
+// The environment for every child: no credential (WITHHELD), git must not
+// hold .git/index.lock while the learner or Claude Code commits, no color
+// codes in what we parse, and npm never checks for its own update.
 export function childEnv(
   env: Record<string, string | undefined> = process.env,
 ): Record<string, string | undefined> {
-  const rest = { ...env };
+  const rest = Object.fromEntries(
+    Object.entries(env).filter(([name]) => !WITHHELD.test(name)),
+  );
   delete rest.NODE_TEST_CONTEXT;
-  return { ...rest, GIT_OPTIONAL_LOCKS: "0", NO_COLOR: "1" };
+  return {
+    ...rest,
+    GIT_OPTIONAL_LOCKS: "0",
+    NO_COLOR: "1",
+    npm_config_update_notifier: "false",
+  };
 }
 
 // How long the check child may run each item, from that item's start: the

@@ -1,4 +1,5 @@
 import type { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { afterEach, describe, expect, test } from "vitest";
 import {
   codespaceHost,
@@ -6,6 +7,7 @@ import {
   openBrowser,
   stopLine,
 } from "../src/launch.ts";
+import { FRESH_HINT } from "../src/start.ts";
 import { startWith, stopAll, type Kit } from "./start-kit.ts";
 
 const kits: Kit[] = [];
@@ -18,6 +20,14 @@ async function launch(...args: Parameters<typeof startWith>) {
   return kit;
 }
 const portOf = (kit: Kit) => kit.started?.port ?? -1;
+// An address with a launch code (session.ts): 16 random bytes, base64url.
+const dots = (address: string) => address.replaceAll(".", "\\.");
+const coded = (address: string) =>
+  new RegExp(`^${dots(address)}/#k-[\\w-]{22}$`);
+const announced = (address: string) =>
+  new RegExp(
+    `^Claude Code Quest is running at ${dots(address)}/#k-[\\w-]{22}\\n$`,
+  );
 
 describe("the address", () => {
   test("in a codespace is the forwarded https address alone, and nothing opens", async () => {
@@ -29,7 +39,12 @@ describe("the address", () => {
       },
     });
     expect(kit.stdout).toEqual([
-      `https://fuzzy-robot-123-${String(portOf(kit))}.app.github.dev\n`,
+      expect.stringMatching(
+        announced(
+          `https://fuzzy-robot-123-${String(portOf(kit))}.app.github.dev`,
+        ),
+      ),
+      FRESH_HINT,
     ]);
     expect(kit.opened).toEqual([]);
   });
@@ -37,20 +52,42 @@ describe("the address", () => {
   test("with only CODESPACE_NAME set is the local one, and nothing opens", async () => {
     const kit = await launch({ env: { CODESPACE_NAME: "fuzzy-robot-123" } });
     expect(kit.stdout).toEqual([
-      `Claude Code Quest is running at http://127.0.0.1:${String(portOf(kit))}\n`,
+      expect.stringMatching(
+        announced(`http://127.0.0.1:${String(portOf(kit))}`),
+      ),
+      FRESH_HINT,
     ]);
     expect(kit.opened).toEqual([]);
   });
 
   test("outside a codespace, in a terminal, opens the browser once at it", async () => {
     const kit = await launch({ isTTY: true });
-    expect(kit.opened).toEqual([`http://127.0.0.1:${String(portOf(kit))}`]);
+    expect(kit.opened).toEqual([
+      expect.stringMatching(coded(`http://127.0.0.1:${String(portOf(kit))}`)),
+    ]);
+    expect(kit.stdout[0]).toContain(kit.opened[0]);
+  });
+
+  test("Enter in the terminal prints and opens a fresh link, with a code of its own", async () => {
+    const input = new EventEmitter();
+    const kit = await launch({ isTTY: true, input });
+    input.emit("data", "x");
+    expect(kit.stdout).toHaveLength(2);
+    input.emit("data", "\n");
+    const address = `http://127.0.0.1:${String(portOf(kit))}`;
+    expect(kit.stdout).toHaveLength(3);
+    expect(kit.stdout[2]).toMatch(
+      new RegExp(`^A fresh link: ${dots(address)}/#k-[\\w-]{22}\\n$`),
+    );
+    expect(kit.opened).toHaveLength(2);
+    expect(kit.opened[1]).not.toBe(kit.opened[0]);
+    expect(kit.stdout[2]).toContain(kit.opened[1]);
   });
 
   test("without a terminal opens nothing", async () => {
     const kit = await launch({ isTTY: false });
     expect(kit.opened).toEqual([]);
-    expect(kit.stdout).toHaveLength(1);
+    expect(kit.stdout).toHaveLength(2);
   });
 
   test("codespaceHost is the name the forwarder sends, or null outside a codespace", () => {
@@ -150,6 +187,15 @@ describe("the opener", () => {
 test("the stop line names the copy, in plain text", () => {
   expect(stopLine({ copy: "/home/l/practice" })).toBe(
     "Claude Code Quest stopped. To start it again, run npm run learn in /home/l/practice.",
+  );
+});
+
+test("the stop line says when the built-in terminals closed with the app", () => {
+  expect(stopLine({ copy: "/c", terminals: 1 })).toBe(
+    "Claude Code Quest stopped. Its terminal closed with it. To start it again, run npm run learn in /c.",
+  );
+  expect(stopLine({ copy: "/c", terminals: 2 })).toContain(
+    "Its terminals closed with it.",
   );
 });
 

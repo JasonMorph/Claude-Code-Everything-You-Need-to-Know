@@ -12,6 +12,7 @@ import type {
 } from "@quest/contract";
 import {
   onceAcrossTabs,
+  shareFeed,
   type EventBatchListener,
   type EventFeed,
   type ShownEvents,
@@ -37,16 +38,19 @@ import {
 /**
  * `waiting` before the first snapshot of a connect, `connected` while the stream answers,
  * `reconnecting` once a drop has lasted NOTICE_MS, `stopped` once it has
- * lasted STOPPED_MS and a health request failed too.
+ * lasted STOPPED_MS and a health request failed too, `locked` once the
+ * transport says the app no longer knows this page (a fresh link is
+ * needed).
  */
-export type Connection = "waiting" | "connected" | "reconnecting" | "stopped";
+export type Connection =
+  "waiting" | "connected" | "reconnecting" | "stopped" | "locked";
 
 export interface LiveState {
   snapshot: Snapshot | null;
   connection: Connection;
   /** The keys of the actions in flight. */
   pending: ReadonlySet<string>;
-  /** Actions may be sent: a snapshot is held and the stream is up. */
+  /** Actions may be sent: a snapshot is held, the stream is up, and the transport has not turned them off. */
   actionsEnabled: boolean;
   /**
    * The oldest pending milestone no tab has shown, or null. A notice is
@@ -69,6 +73,21 @@ export interface LiveDeps extends Omit<StreamDeps, "EventSource"> {
   now: () => number;
   /** Opens the shown-ID ledger the page's tabs share, once per connect. */
   shown: () => ShownEvents;
+  /** Makes an id for each action request, where given (a UUID). */
+  actionId?: (() => string) | undefined;
+  /**
+   * Where given, actions are off while `get()` is true (a read-only tab,
+   * say), whatever the stream's state; re-read on each `subscribe` call.
+   */
+  actionsOff?:
+    { get(): boolean; subscribe(fn: () => void): () => void } | undefined;
+  /**
+   * Where given, the page is locked out while `get()` is true: the stream
+   * closes and stays closed, and the connection is `locked`. It never
+   * unlocks; a fresh link loads the page again.
+   */
+  locked?:
+    { get(): boolean; subscribe(fn: () => void): () => void } | undefined;
 }
 
 export interface LiveStore {
@@ -167,6 +186,7 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
         action,
         instance: snapshot.instance,
         revision: snapshot.revision,
+        ...(deps.actionId ? { id: deps.actionId() } : {}),
       }),
     });
     let body: unknown = null;
@@ -218,16 +238,26 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
       };
     },
   };
-  const feed = onceAcrossTabs(raw, shown, () => !deps.hidden(), {
-    onVisible: (visible) =>
-      deps.onVisibility(() => {
-        if (!deps.hidden()) visible();
-      }),
-    serverNow,
-    instance: () => state.snapshot?.instance ?? null,
-  });
+  const feed = shareFeed(
+    onceAcrossTabs(raw, shown, () => !deps.hidden(), {
+      onVisible: (visible) =>
+        deps.onVisibility(() => {
+          if (!deps.hidden()) visible();
+        }),
+      serverNow,
+      instance: () => state.snapshot?.instance ?? null,
+    }),
+  );
 
   // ---- the connection ----
+  // Whether the stream is up with a snapshot; actions are on while it is,
+  // unless the transport turns them off.
+  let up = false;
+  const off = () => deps.actionsOff?.get() === true;
+  const offChanged = () => {
+    const enabled = up && !off();
+    if (enabled !== state.actionsEnabled) set({ actionsEnabled: enabled });
+  };
   let droppedAt: number | null = null;
   const timers: unknown[] = [];
   const clearTimers = () => {
@@ -246,11 +276,22 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
     }
     if (!up && droppedAt !== null && !closed) set({ connection: "stopped" });
   };
+  const isLocked = () => deps.locked?.get() === true;
+  const lockedChanged = () => {
+    if (!isLocked() || state.connection === "locked") return;
+    up = false;
+    stream?.close();
+    stream = null;
+    clearTimers();
+    droppedAt = null;
+    set({ connection: "locked", actionsEnabled: false });
+  };
   const failed = () => {
     flush();
     const now = deps.now();
     if (droppedAt === null) {
       droppedAt = now;
+      up = false;
       set({ actionsEnabled: false });
       timers.push(
         // Reconnecting only once a snapshot was held: before that the page
@@ -268,13 +309,16 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
   // Parked while hidden: no stream, so no actions, but no drop either.
   const parked = () => {
     flush();
+    up = false;
     if (state.actionsEnabled) set({ actionsEnabled: false });
   };
   const connected = () => {
     droppedAt = null;
     clearTimers();
-    if (state.connection !== "connected" || !state.actionsEnabled)
-      set({ connection: "connected", actionsEnabled: true });
+    up = true;
+    const enabled = !off();
+    if (state.connection !== "connected" || state.actionsEnabled !== enabled)
+      set({ connection: "connected", actionsEnabled: enabled });
   };
 
   const frame = (name: FrameName, data: unknown, eventId: string) => {
@@ -350,12 +394,19 @@ export function createLiveStore(deps: LiveDeps): LiveStore {
       if (EventSource === null || !closed) return () => undefined;
       closed = false;
       ledger = deps.shown();
-      stream = openStream(
-        { ...deps, EventSource },
-        { after: () => lastId, frame, failed, parked },
-      );
+      const unwatch = deps.actionsOff?.subscribe(offChanged);
+      const unwatchLock = deps.locked?.subscribe(lockedChanged);
+      if (isLocked()) lockedChanged();
+      else
+        stream = openStream(
+          { ...deps, EventSource },
+          { after: () => lastId, frame, failed, parked },
+        );
       return () => {
         closed = true;
+        up = false;
+        unwatch?.();
+        unwatchLock?.();
         stream?.close();
         stream = null;
         clearTimers();

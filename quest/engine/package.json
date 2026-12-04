@@ -6,7 +6,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./content": "./src/content.ts",
-    "./course": "./src/course.ts"
+    "./course": "./src/course.ts",
+    "./course-data": "./src/course-data.ts",
+    "./judged": "./src/judged.ts"
+  },
+  "imports": {
+    "#crypto": {
+      "browser": "./src/crypto.browser.ts",
+      "default": "./src/crypto.node.ts"
+    }
   },
   "dependencies": {
     "@quest/contract": "0.0.0",

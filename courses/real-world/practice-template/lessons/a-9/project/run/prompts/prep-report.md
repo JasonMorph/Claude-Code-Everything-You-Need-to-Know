@@ -1,0 +1,1 @@
+Write the prep report for Thursday 24 December: run `node jobs/prep-report.js 2026-12-24`, then report what it wrote. Run it exactly as written, on its own, with nothing joined before or after it: the bounds allow only that exact command. Don't change any file yourself.

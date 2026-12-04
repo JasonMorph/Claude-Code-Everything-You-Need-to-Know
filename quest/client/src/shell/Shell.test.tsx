@@ -1,4 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, test } from "vitest";
@@ -8,6 +14,7 @@ import {
   fullCourse,
   overview,
   overviewAt,
+  passedMiddle,
   playing,
   snapshotOf,
   stepDown,
@@ -38,7 +45,7 @@ describe("the shell", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Start the first lesson" }),
+      screen.getByRole("link", { name: "See how it works" }),
     ).toBeInTheDocument();
   });
 
@@ -398,6 +405,175 @@ describe("the Steps outline", () => {
     expect(current[0]).toHaveTextContent(/^Check.*current$/);
   });
 
+  test("a completed step opens again from its row", async () => {
+    const user = userEvent.setup();
+    const page = renderConnected("/lesson/b-1/play", snapshotOf(playing));
+    const firstTarget = playing.steps[0];
+    if (!playing.step || !firstTarget)
+      throw new Error("the first Step is missing");
+    page.answer(
+      snapshotOf(
+        {
+          ...playing,
+          step: { ...playing.step, id: firstTarget.id, index: 0 },
+        },
+        { revision: 2 },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    const first = within(dialog).getAllByRole("listitem")[0];
+    if (!first) throw new Error("the first Step row is missing");
+    await user.click(within(first).getByRole("button"));
+    await waitFor(() => {
+      expect(page.posts).toEqual([
+        { type: "step.visit", step: firstTarget.id },
+      ]);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Steps" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  test("Previous opens the step before, while Next is disabled at the end", async () => {
+    const user = userEvent.setup();
+    const page = renderConnected("/lesson/b-1/play", snapshotOf(playing));
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    const target = playing.steps.at(-2);
+    if (!target) throw new Error("the previous Step is missing");
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "Previous" }));
+    await waitFor(() => {
+      expect(page.posts).toEqual([{ type: "step.visit", step: target.id }]);
+    });
+  });
+
+  test("a retained done step stays current, and only Next opens its unfinished successor", async () => {
+    const user = userEvent.setup();
+    renderConnected("/lesson/b-1/play", snapshotOf(passedMiddle));
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    const items = within(dialog).getAllByRole("listitem");
+    expect(items[2]).toHaveAttribute("aria-current", "step");
+    expect(items[2]).toHaveTextContent("done");
+    if (!items[3]) throw new Error("the next Step row is missing");
+    expect(within(items[3]).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  test("the exact-command confirmation disables every Step navigation", async () => {
+    const user = userEvent.setup();
+    const page = renderConnected(
+      "/lesson/b-1/play",
+      snapshotOf({
+        ...passedMiddle,
+        hints: { ...passedMiddle.hints, confirmExact: true },
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    const first = within(dialog).getAllByRole("listitem")[0];
+    if (!first) throw new Error("the first Step row is missing");
+    expect(within(first).queryByRole("button")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Previous" }),
+    ).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+    expect(page.posts).toEqual([]);
+  });
+
+  test("an answer that did not reach the requested step leaves the panel open", async () => {
+    const user = userEvent.setup();
+    const page = renderConnected("/lesson/b-1/play", snapshotOf(passedMiddle));
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    const target = passedMiddle.steps[1];
+    if (!target || !passedMiddle.step)
+      throw new Error("the previous Step is missing");
+    await user.click(within(dialog).getByRole("button", { name: "Previous" }));
+    await waitFor(() => {
+      expect(page.posts).toEqual([{ type: "step.visit", step: target.id }]);
+    });
+    await waitFor(() => {
+      expect(
+        within(dialog).getByRole("button", { name: "Previous" }),
+      ).not.toHaveAttribute("aria-disabled", "true");
+    });
+    expect(dialog).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    page.send(
+      snapshotOf(
+        {
+          ...passedMiddle,
+          step: { ...passedMiddle.step, id: target.id, index: 1 },
+        },
+        { revision: 2 },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    expect(screen.getByRole("dialog", { name: "Steps" })).toBeInTheDocument();
+  });
+
+  test("a step that opens on a later snapshot closes the panel then", async () => {
+    const user = userEvent.setup();
+    const page = renderConnected("/lesson/b-1/play", snapshotOf(passedMiddle));
+    const target = passedMiddle.steps[1];
+    if (!target || !passedMiddle.step)
+      throw new Error("the previous Step is missing");
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    await user.click(within(dialog).getByRole("button", { name: "Previous" }));
+    await waitFor(() => {
+      expect(page.posts).toEqual([{ type: "step.visit", step: target.id }]);
+    });
+    expect(dialog).toBeInTheDocument();
+    page.send(
+      snapshotOf(
+        {
+          ...passedMiddle,
+          step: { ...passedMiddle.step, id: target.id, index: 1 },
+        },
+        { revision: 2 },
+      ),
+    );
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Steps" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  test("Next opens the step after a passed current step", async () => {
+    const user = userEvent.setup();
+    const target = passedMiddle.steps[3];
+    if (!target || !passedMiddle.step)
+      throw new Error("the middle Steps are missing");
+    const page = renderConnected("/lesson/b-1/play", snapshotOf(passedMiddle));
+    page.answer(
+      snapshotOf(
+        {
+          ...passedMiddle,
+          step: { ...passedMiddle.step, id: target.id, index: 3 },
+        },
+        { revision: 2 },
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Steps" }));
+    const dialog = screen.getByRole("dialog", { name: "Steps" });
+    await user.click(within(dialog).getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      expect(page.posts).toEqual([{ type: "step.visit", step: target.id }]);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Steps" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   test("on the overview, the outline lists the steps to come", async () => {
     const user = userEvent.setup();
     renderConnected("/lesson/b-4", atB4);
@@ -544,9 +720,34 @@ describe("Settings", () => {
     return { user, page, dialog };
   }
 
-  test("the gear opens it", async () => {
+  test("the cog opens it", async () => {
     const { dialog } = await openSettings();
     expect(dialog).toBeInTheDocument();
+  });
+
+  test("the top bar's theme switch flips the shown theme, and Settings' Theme follows", async () => {
+    const user = userEvent.setup();
+    renderConnected("/lesson/b-1/play", snapshotOf(playing));
+    // jsdom has no matchMedia, so the system theme reads as light.
+    await user.click(
+      screen.getByRole("button", { name: "Switch to dark theme" }),
+    );
+    expect(root.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("quest.theme")).toBe("dark");
+    const back = screen.getByRole("button", { name: "Switch to light theme" });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const theme = within(
+      screen.getByRole("dialog", { name: "Settings" }),
+    ).getByRole("group", { name: "Theme" });
+    expect(within(theme).getByRole("radio", { name: "Dark" })).toBeChecked();
+    await user.click(within(theme).getByRole("radio", { name: "System" }));
+    await user.keyboard("{Escape}");
+    expect(back).toHaveAccessibleName("Switch to dark theme");
+    await user.click(back);
+    expect(root.dataset.theme).toBe("dark");
+    await user.click(back);
+    expect(root.dataset.theme).toBe("light");
+    expect(localStorage.getItem("quest.theme")).toBe("light");
   });
 
   test("the theme moves by keyboard and stays in this browser; System clears it", async () => {
@@ -574,6 +775,48 @@ describe("Settings", () => {
     await user.click(within(motion).getByRole("radio", { name: "Full" }));
     expect(root.dataset.motion).toBe("full");
     expect(localStorage.getItem("quest.motion")).toBe("full");
+  });
+
+  test("Help's How it works closes Settings and shows How it works again from its first scene", async () => {
+    const { user, page, dialog } = await openSettings();
+    await user.click(
+      within(dialog).getByRole("button", { name: "How it works" }),
+    );
+    await waitFor(() => {
+      expect(page.router.state.location.pathname).toBe("/how");
+    });
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your computer" }),
+    ).toBeInTheDocument();
+    // A Learner mid-Lesson goes back to it from the last scene.
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    expect(
+      screen.getByRole("button", { name: /^Continue: / }),
+    ).toBeInTheDocument();
+  });
+
+  test("Help's Show me around is on a step's screen only, and asks for its tour", async () => {
+    const user = userEvent.setup();
+    renderConnected("/lesson/b-1/step", snapshotOf(playing));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    await user.click(
+      within(screen.getByRole("dialog", { name: "Settings" })).getByRole(
+        "button",
+        { name: "Show me around" },
+      ),
+    );
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(localStorage.getItem("quest.tour")).toBe("asked");
+    cleanup();
+    renderConnected("/journey", snapshotOf(playing));
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Settings" })).queryByRole(
+        "button",
+        { name: "Show me around" },
+      ),
+    ).toBeNull();
   });
 
   test("Help opens Commands by level and the Glossary in the page panel", async () => {

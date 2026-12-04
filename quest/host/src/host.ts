@@ -6,17 +6,17 @@
 // from a client. Since ticket 212 it also holds what live delivery needs:
 // a random instance ID, the revision, each event in its envelope with an
 // ID `<instance>.<sequence>`, the recent events for a reconnect, and the
-// pending milestones, all in memory only.
-import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import { join } from "node:path";
+// pending milestones, all in memory only. It imports no node: module
+// (seam S1), so a browser can run it: `@quest/host/core` exports it, and
+// the Node entry, `@quest/host`, gives it this platform's defaults.
 import {
   ACTION_TYPES,
   altOf,
   evidence,
   folderOf,
   initialState,
-  introAsks,
+  inStepOf,
+  firstAsks,
   opensWithCheck,
   project,
   reduce,
@@ -29,8 +29,9 @@ import {
   workFolder,
 } from "./engine.ts";
 import { oneAtATime, owing, singleFlight } from "./flight.ts";
-import { folderPath } from "./folders.ts";
-import { snapshot as toSave } from "./store.ts";
+import { folderPathWith } from "./folder-path.ts";
+import { posixPaths } from "./paths.ts";
+import { snapshotWith } from "./save-shape.ts";
 import type {
   EventEnvelope,
   MilestoneShownAction,
@@ -46,6 +47,7 @@ import type {
   EngineState,
   Facts,
   HostInput,
+  JudgedInput,
   SavedProgress,
 } from "@quest/engine";
 import type { Flags } from "./flight.ts";
@@ -54,11 +56,19 @@ import type {
   FolderLook,
   Host,
   HostHeard,
+  HostInStep,
+  HostMilestone,
   HostOptions,
 } from "./types.ts";
 
 // What the host takes: an engine input, or a tab's milestone.shown.
 type Item = EngineInput | MilestoneShownAction;
+// An item in the queue, with the client's action id where a tab sent it
+// with one (seam S8): the save the item causes carries it.
+interface Queued {
+  item: Item;
+  actionId: string | null;
+}
 // A pending milestone, with the lesson it came in.
 interface Pending {
   envelope: EventEnvelope;
@@ -77,6 +87,11 @@ const dirOf = (dir: string | null) => dir as string;
 // an answer.
 const failed = (r: object): r is { error: string } =>
   "error" in r && Boolean(r.error);
+// A store's save that settles later (seam S1).
+const isThenable = (x: unknown): x is Promise<unknown> =>
+  typeof x === "object" &&
+  x !== null &&
+  typeof (x as { then?: unknown }).then === "function";
 // The host input of one type.
 type InputOf<K extends HostInput["type"]> = Extract<HostInput, { type: K }>;
 // A folder look as the engine reads it, after the fields `more` gives.
@@ -103,16 +118,39 @@ export const HOST_ACTION_TYPES: readonly QuestActionType[] = [
 ];
 
 // The moments that stay pending until a tab shows them: a Lesson's first
-// completion, a Level complete, the course complete, and the notice that
-// the saved progress could not be read (ticket 213).
-const isNotice = (e: QuestEvent) =>
-  e.type === "notice" &&
-  (e.kind === "unreadable" || e.kind === "unreadable-kept");
+// completion, a Level complete, the course complete, the notice that the
+// saved progress could not be read (ticket 213), and the one that a
+// Lesson's starting files could not be laid (live Local, L5).
+const NOTICES: ReadonlySet<string> = new Set([
+  "unreadable",
+  "unreadable-kept",
+  "lesson-folder",
+]);
+const isNotice = (e: QuestEvent) => e.type === "notice" && NOTICES.has(e.kind);
 const isMilestone = (e: QuestEvent) =>
   (e.type === "lesson.completed" && e.firstTime) ||
   e.type === "level.completed" ||
   e.type === "course.completed" ||
   isNotice(e);
+// An event without its envelope, as a store keeps a pending milestone.
+function eventOf(envelope: EventEnvelope): QuestEvent {
+  const event: Partial<EventEnvelope> = structuredClone(envelope);
+  delete event.id;
+  delete event.revision;
+  delete event.serverTime;
+  return event as QuestEvent;
+}
+// A kept milestone a restart takes back: a milestone event, with its lesson.
+function keptMilestone(m: unknown): m is HostMilestone {
+  if (typeof m !== "object" || m === null) return false;
+  const { lesson, event } = m as { lesson?: unknown; event?: unknown };
+  return (
+    typeof lesson === "string" &&
+    typeof event === "object" &&
+    event !== null &&
+    isMilestone(event as QuestEvent)
+  );
+}
 // Where the Learner is, for an action based on an older place: the lesson,
 // its phase and the step on screen.
 const placeOf = (s: EngineState) =>
@@ -136,13 +174,18 @@ export function createHost({
   engine = { reduce, initialState },
   ahead = null,
   // This process's instance: an event ID splits at its last ".".
-  instance = randomUUID(),
+  instance = globalThis.crypto.randomUUID(),
+  home: givenHome,
+  paths = posixPaths,
+  inStep: restored = null,
+  saveInStep = false,
 }: HostOptions): Host {
   if (typeof instance !== "string" || !instance || instance.includes("."))
     throw new TypeError(`not an instance ID: ${instance}`);
   const { clock, checks, probes, git, folders, files, store, commands } =
     adapters;
-  const home = env.HOME || env.USERPROFILE || homedir();
+  const home = givenHome ?? (env.HOME || env.USERPROFILE || "");
+  const join = (...parts: string[]) => paths.join(...parts);
   // A save the store could not read: moved aside, or kept where it is.
   const unreadable =
     saved && "unreadable" in saved ? saved.unreadable : undefined;
@@ -175,6 +218,9 @@ export function createHost({
   let milestones: Pending[] = [];
   let view: EngineSnapshot | null = null;
   let viewJson: string | null = null;
+  // The input being reduced, until it is published: the state before it
+  // and its events, so a save inside it holds this turn's milestones.
+  let turn: { prev: EngineState; events: QuestEvent[] } | null = null;
 
   const snapshot = (): Snapshot | null =>
     view &&
@@ -200,22 +246,27 @@ export function createHost({
     for (const l of [...listeners]) l(heard);
   };
 
-  // After a reduce: a lesson that starts playing lapses the milestones of
-  // every other lesson; the revision grows where anything a tab sees
-  // changed; and each event goes out in its envelope, kept for a reconnect,
-  // a milestone pending too.
+  // The pending milestones after a reduce from `prev` to `next`: a lesson
+  // that starts playing lapses those of every other lesson.
+  function lapsed(prev: EngineState, next: EngineState): Pending[] {
+    const started = startedLesson(prev, next);
+    return started === null
+      ? milestones
+      : milestones.filter((m) => isNotice(m.envelope) || m.lesson === started);
+  }
+
+  // After a reduce: the milestones lapse; the revision grows where anything
+  // a tab sees changed; and each event goes out in its envelope, kept for a
+  // reconnect, a milestone pending too.
   function publish(
     prev: EngineState,
     state: EngineState,
     item: Item,
     events: QuestEvent[],
   ) {
-    const started = startedLesson(prev, state);
+    turn = null;
     const before = milestones.length;
-    if (started !== null)
-      milestones = milestones.filter(
-        (m) => isNotice(m.envelope) || m.lesson === started,
-      );
+    milestones = lapsed(prev, state);
     const next = project(state);
     const json = JSON.stringify(next);
     if (events.length || milestones.length !== before || json !== viewJson)
@@ -249,44 +300,215 @@ export function createHost({
     const before = milestones.length;
     milestones = milestones.filter((m) => m.envelope.id !== item.id);
     if (milestones.length === before) return;
+    if (saveInStep) save();
     revision += 1;
     notify([], item);
   }
 
   // One input at a time, in the order they came: an input sent while one
   // is reduced (a listener's, or an adapter that answers at once) waits.
-  const queue: Item[] = [];
+  // A store whose save returns a promise (seam S1) holds the queue: the
+  // host publishes the change and takes the next input only once the save
+  // has settled, so nothing shows before it is saved.
+  const queue: Queued[] = [];
   let busy = false;
-  function input(ev: Item) {
+  // The action id of the input being reduced, for the save it causes.
+  let actionId: string | null = null;
+  // The save the input being reduced started, where it returned a promise.
+  let pendingSave: Promise<unknown> | null = null;
+  function input(ev: Item, id: string | null = null) {
     // Nothing is reduced before open() has the first state, or after close.
     if (closed || !state) return;
-    queue.push(ev);
+    queue.push({ item: ev, actionId: id });
     if (busy) return;
     busy = true;
+    drain();
+  }
+  function drain() {
+    let held = false;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- an input's effects may close the host
       while (queue.length && !closed) {
-        const item = queue.shift() as Item;
+        const { item, actionId: id } = queue.shift() as Queued;
         if (item.type === "milestone.shown") {
           shown(item);
+          const saving = pendingSave;
+          pendingSave = null;
+          if (saving) {
+            held = true;
+            void saving
+              .then(
+                () => {
+                  saveError = null;
+                },
+                (caught: unknown) => {
+                  saveFailed(caught);
+                },
+              )
+              .then(() => {
+                if (!closed) drain();
+              });
+            return;
+          }
           continue;
         }
-        const prev: EngineState = state;
-        const r = engine.reduce(state, {
-          now: clock.now(),
-          epoch: clock.epoch(),
-          ...item,
-        });
-        state = r.state;
-        run(r.effects);
+        const prev = state as EngineState;
+        actionId = id;
+        let events: QuestEvent[];
+        try {
+          events = reduceTurn(item);
+        } catch (caught) {
+          // A turn that threw is never published: its events are no one's.
+          turn = null;
+          throw caught;
+        } finally {
+          actionId = null;
+        }
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- run() may close the host
         if (!closed) watchWork();
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a wrapped engine may leave events out
-        if (!closed) publish(prev, state, item, r.events ?? []);
+        const saving = pendingSave;
+        pendingSave = null;
+        if (saving) {
+          held = true;
+          void saving
+            .then(
+              () => {
+                saveError = null;
+              },
+              (caught: unknown) => {
+                saveFailed(caught);
+              },
+            )
+            .then(() => {
+              if (closed) return;
+              publish(prev, state as EngineState, item, events);
+              drain();
+            });
+          return;
+        }
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- run() may close the host
+        if (!closed) publish(prev, state as EngineState, item, events);
       }
     } finally {
-      busy = false;
+      if (!held) {
+        busy = false;
+        for (const resolve of idlers.splice(0)) resolve();
+      }
     }
+  }
+  // Those waiting for the queue to empty (Host.idle).
+  const idlers: (() => void)[] = [];
+  function idle() {
+    if (!busy || closed) return Promise.resolve();
+    return new Promise<void>((resolve) => idlers.push(resolve));
+  }
+  // The pending milestones as the save being written should hold them:
+  // inside a turn, those its lesson leaves and the ones it marked.
+  function inStepNow(): HostInStep | null {
+    if (!state) return null;
+    const now = state;
+    const pending = turn ? lapsed(turn.prev, now) : milestones;
+    return {
+      engine: inStepOf(now),
+      milestones: [
+        ...pending.map((m) => ({
+          lesson: m.lesson,
+          event: eventOf(m.envelope),
+        })),
+        ...(turn?.events ?? []).filter(isMilestone).map((event) => ({
+          lesson: now.lesson,
+          event: structuredClone(event),
+        })),
+      ],
+    };
+  }
+  // One input reduced, and its effects run. With a `stamps` adapter (seam
+  // S1), each stamp the engine asks for is answered in this same turn, from
+  // what is on disk now, and the save runs once after them, so the save
+  // that records a Step's opening holds its baselines.
+  // A course whose Lessons each start from their own files: the Lesson on
+  // screen has its folder in project/ before a turn's looks and Checks run,
+  // and a Lesson started again starts from fresh files (lesson-folders.ts).
+  // False when it could not be laid: the caller says so once, and its
+  // Checks read project/ as it is. That Lesson is not tried again until
+  // another one comes on screen or it is started again, so a lay that keeps
+  // failing is not retried on every tick.
+  let unlaid: string | null = null;
+  function layLesson(
+    prev: EngineState | null,
+    item: EngineInput | null,
+  ): boolean {
+    const folders = adapters.lessons;
+    const now = state;
+    if (!folders || !now) return true;
+    const restarted =
+      item?.type === "lesson.restart" &&
+      JSON.stringify(prev?.progress[item.lesson]) !==
+        JSON.stringify(now.progress[item.lesson]);
+    if (!restarted && unlaid === now.lesson) return true;
+    try {
+      if (restarted) folders.reset(item.lesson);
+      else folders.show(now.lesson);
+      unlaid = null;
+      return true;
+    } catch {
+      unlaid = now.lesson;
+      return false;
+    }
+  }
+  const LAY_FAILED = { type: "notice", kind: "lesson-folder" } as const;
+  function reduceTurn(item: EngineInput): QuestEvent[] {
+    const prev = state as EngineState;
+    const before = saveInStep ? JSON.stringify(inStepNow()) : null;
+    const stamp = (s: EngineState, e: Item) =>
+      engine.reduce(s, {
+        now: clock.now(),
+        epoch: clock.epoch(),
+        ...e,
+      } as EngineInput);
+    const r = stamp(state as EngineState, item);
+    state = r.state;
+    if (!layLesson(prev, item)) input(LAY_FAILED);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a wrapped engine may leave events out
+    const events = [...(r.events ?? [])];
+    let effects = r.effects;
+    const now = adapters.stamps;
+    if (now) {
+      let wantSave = false;
+      const rest: Effect[] = [];
+      let todo = effects;
+      while (todo.length) {
+        const next: Effect[] = [];
+        for (const e of todo) {
+          const answer = e.type === "stamp" ? now.now(e) : undefined;
+          if (e.type === "stamp" && answer !== undefined) {
+            const r2 = stamp(state, {
+              type: "stamp",
+              key: e.key,
+              stamp: answer,
+              dir: e.dir,
+            });
+            state = r2.state;
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a wrapped engine may leave events out
+            events.push(...(r2.events ?? []));
+            next.push(...r2.effects);
+          } else if (e.type === "save") wantSave = true;
+          else rest.push(e);
+        }
+        todo = next;
+      }
+      effects = wantSave ? [...rest, { type: "save" }] : rest;
+    }
+    turn = { prev, events };
+    // With saveInStep (seam S5), a turn that changes the in-Step state
+    // saves, so the record a store writes beside it never holds an older one.
+    if (
+      before !== null &&
+      !effects.some((e) => e.type === "save") &&
+      JSON.stringify(inStepNow()) !== before
+    )
+      effects = [...effects, { type: "save" }];
+    run(effects);
+    return events;
   }
 
   // When a check, git or probe child really starts: what it runs, the r
@@ -560,7 +782,13 @@ export function createHost({
   // turn down.
   async function lookAt(e: Extract<Effect, { type: "folder" }>) {
     const found = await folders.look(
-      folderPath(e.text, root, home, (facts as Facts).win32 as boolean),
+      folderPathWith(
+        paths,
+        e.text,
+        root,
+        home,
+        (facts as Facts).win32 as boolean,
+      ),
     );
     if (!closed) input(probed(found, { key: e.key, asked: e.asked }));
   }
@@ -568,26 +796,39 @@ export function createHost({
   // A failed save (a read-only folder, a full disk, a file another program
   // holds) never stops the lesson: the learner sees a note and goes on.
   let saveError: string | undefined | null = null;
+  function saveFailed(caught: unknown) {
+    const error = caught as { code?: string; message: string };
+    if (saveError === error.code) return;
+    saveError = error.code;
+    queueMicrotask(() => {
+      if (!closed)
+        input({
+          type: "notice",
+          kind: "save",
+          message: error.code ?? error.message,
+        });
+    });
+  }
   function save() {
     // A save the store could not move aside is never written over, whatever
     // the store does.
     if (facts?.saveKept) return;
     lastSave = clock.now();
     try {
-      store.save(toSave(state as EngineState));
+      const done = store.save(
+        snapshotWith(state as EngineState, (path) => paths.isAbsolute(path)),
+        {
+          actionId,
+        },
+      );
+      if (isThenable(done)) {
+        // The queue waits for it (drain); two saves in one turn wait in turn.
+        pendingSave = pendingSave ? pendingSave.then(() => done) : done;
+        return;
+      }
       saveError = null;
     } catch (caught) {
-      const error = caught as NodeJS.ErrnoException;
-      if (saveError === error.code) return;
-      saveError = error.code;
-      queueMicrotask(() => {
-        if (!closed)
-          input({
-            type: "notice",
-            kind: "save",
-            message: error.code ?? error.message,
-          });
-      });
+      saveFailed(caught);
     }
   }
 
@@ -713,11 +954,28 @@ export function createHost({
         now: clock.now(),
         epoch: clock.epoch(),
         dir: ahead?.path,
+        ...(restored?.engine ? { inStep: restored.engine } : {}),
       });
       state = first;
+      const laid = layLesson(null, null);
       revision = 1;
       placeRevision = 1;
       place = placeOf(first);
+      // The milestones still pending before a restart, in envelopes of
+      // this instance: pending again, never events of the ring.
+      const kept = Array.isArray(restored?.milestones)
+        ? restored.milestones.filter(keptMilestone)
+        : [];
+      for (const m of kept)
+        milestones.push({
+          envelope: {
+            id: `${instance}.${String(++seq)}`,
+            revision,
+            serverTime: clock.epoch(),
+            ...m.event,
+          },
+          lesson: m.lesson,
+        });
       view = project(first);
       viewJson = JSON.stringify(view);
       // A save the store could not read: the first snapshot says so, a
@@ -727,6 +985,7 @@ export function createHost({
           type: "notice",
           kind: unreadable === "moved" ? "unreadable" : "unreadable-kept",
         });
+      if (!laid) input(LAY_FAILED);
       return snapshot();
     },
     // The watchers, the tick and the poll, then what --dir and the saved
@@ -775,7 +1034,7 @@ export function createHost({
       const dir = folderOf(state);
       if (opensWithCheck(state) && dir)
         void check({}, state.lesson, null, null, dir);
-      run(introAsks(state));
+      run(firstAsks(state));
     },
     // An action, with the instance and revision the tab showed when it sent
     // it. One based on an older place than the Learner's now (the lesson,
@@ -783,7 +1042,7 @@ export function createHost({
     // this instance has not reached yet is one), applies nothing and comes
     // back `stale`; a milestone shown is never stale. The revision and
     // snapshot after it come back.
-    dispatch(action, { revision: seen, instance: from } = {}): Dispatched {
+    dispatch(action, { revision: seen, instance: from, id } = {}): Dispatched {
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a client may send anything
       const type = action?.type;
       if (!(HOST_ACTION_TYPES as readonly string[]).includes(type))
@@ -801,10 +1060,22 @@ export function createHost({
             (seen < placeRevision || seen > revision)))
       )
         return { stale: true, revision, snapshot: snapshot() };
-      input(a as unknown as Item);
+      // The client's action id (seam S8) comes beside the action, never in
+      // it, and goes only to the save the action causes.
+      input(a as unknown as Item, typeof id === "string" && id ? id : null);
       return { revision, snapshot: snapshot() };
     },
     snapshot,
+    // Settles once every input taken so far is reduced, saved and published:
+    // at once for a store that saves synchronously.
+    idle,
+    inStep: inStepNow,
+    judged(verdict: JudgedInput) {
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- a caller may send anything
+      if (verdict?.type !== "judged") throw new TypeError("not a judged input");
+      input(verdict);
+      return idle();
+    },
     // The events after the one with this ID, oldest first ([] when it is the
     // newest), or null when it is not one this instance still holds: then
     // nothing is replayed.
@@ -826,6 +1097,7 @@ export function createHost({
     close() {
       if (closed) return;
       closed = true;
+      for (const resolve of idlers.splice(0)) resolve();
       for (const id of intervals) clock.clearInterval(id);
       watcher?.close();
       work.watcher?.close();

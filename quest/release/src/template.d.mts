@@ -11,7 +11,22 @@ export interface PagesIndex {
 
 export const FORBIDDEN: readonly string[];
 export function templateProblems(dir: string): string[];
-export function layoutProblems(dir: string): string[];
+export type Layout = "starter" | "lessons";
+export const LAYOUTS: Record<
+  Layout,
+  {
+    rootEntries: readonly string[];
+    rootFiles: readonly string[];
+    required: readonly string[];
+    gitignore: string;
+  }
+>;
+export function sourceLayout(repoRoot: string): Layout;
+export function treeLayout(dir: string): Layout;
+export function layoutProblems(
+  dir: string,
+  lessonIds?: readonly string[],
+): string[];
 export function importProblems(code: string): string[];
 export function lessonIndex(manifest: Manifest): string;
 export function progressChecklist(
@@ -30,4 +45,4 @@ export function assembleTemplate(options: {
     releaseCourse?: string;
   };
   writeNotices?: (root: string, outFile: string) => unknown;
-}): Promise<{ ref: string }>;
+}): Promise<{ ref: string; layout: Layout }>;

@@ -4,11 +4,12 @@
 // with the page. Parsing and compilation are pure: callers supply all text,
 // Check modules and probe definitions.
 import type { DecidedBy, LevelId } from "@quest/contract";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "#crypto";
 import { z } from "zod";
 import { frontmatter, type FrontValue } from "./frontmatter.ts";
 import { foldersOf, mapLinks, resolveLink, type GuideIndex } from "./links.ts";
 import type { Probe } from "./probes.ts";
+import type { HostJudgedBeat } from "./types.ts";
 import { inline } from "./text.ts";
 
 // ---- the parsed lesson ---------------------------------------------------------
@@ -226,6 +227,9 @@ export interface LessonContent {
   title?: string;
   next?: string | null;
   page?: string;
+  // A lab: its manifest entry's "optional": true, which a parse given the
+  // manifest copies here for the tier rule (tiers.ts).
+  optional?: true;
 }
 // The lesson as parseLesson builds it, line by line: a beat's verify is its
 // line's text until parseVerify reads it, a card entry gets its lines one
@@ -319,7 +323,9 @@ export const STEP_ID = /^[WYTDCR]\d*$/;
 // terminal for shell commands while Claude Code is still open, or an editor;
 // since ticket 103 also a second Claude Code session (`claude-2`) and a
 // browser, whose beats verify with self, or with `none` and a later beat of
-// the step that reads a local file.
+// the step that reads a local file; and since simulator ticket 72 the
+// Preview tab, where a page of the project is read or used, whose beats
+// verify as a claude beat's do: what its pages write is a local file.
 export const WHERE: ReadonlySet<string> = new Set([
   "terminal",
   "claude",
@@ -327,6 +333,7 @@ export const WHERE: ReadonlySet<string> = new Set([
   "shell",
   "editor",
   "browser",
+  "preview",
 ]);
 // The windows a page may number, "In terminal 1", "In terminal 2": the front
 // matter's `terminals: [claude, claude-2, shell]` names them in the page's
@@ -542,6 +549,9 @@ const lessonSchema = z.strictObject({
   // project/ (a-5: GitHub reads workflows only from the root).
   root: z.literal(true).optional(),
   slow: z.array(z.number().int().nonnegative()),
+  // An optional Lesson (a lab): beside its Level's core path, and left out
+  // of the Level's completion and the core Lessons' numbers.
+  optional: z.literal(true).optional(),
 });
 const manifestSchema = z
   .strictObject({
@@ -576,6 +586,12 @@ const manifestSchema = z
           code: "custom",
           path: ["lessons", index, "steps"],
           message: `expected course/steps/${lesson.id}.md`,
+        });
+      if (lesson.optional && lesson.id.endsWith("capstone"))
+        ctx.addIssue({
+          code: "custom",
+          path: ["lessons", index, "optional"],
+          message: "a capstone is never optional",
         });
       if (lesson.check !== lesson.id)
         ctx.addIssue({
@@ -715,6 +731,9 @@ export function parseLesson(
       LessonContent,
       "lesson" | "stamp" | "badge" | "folder" | "worked"
     >),
+    ...(manifest.lessons.find((l) => l.id === fm.fields.lesson)?.optional
+      ? { optional: true as const }
+      : {}),
     intro: { can: [] },
     warmup: [],
     steps: [],
@@ -1115,7 +1134,11 @@ export function parseLesson(
           : {}),
       });
       // The rest of BEAT_KEYS, camel-cased: verify is its line's text here.
-    } else (beat as Record<string, unknown>)[camel(key)] = v.text;
+      // Each holds one value, so a second line would quietly replace it.
+    } else {
+      if (camel(key) in beat) fail(i, `a second ${key} line on one beat`);
+      (beat as Record<string, unknown>)[camel(key)] = v.text;
+    }
   }
   for (const [table, at] of tableLines)
     if (!table.rows.length)
@@ -1686,7 +1709,7 @@ export function fingerprint(content: LessonContent) {
     of: step.of,
     verification: step.beats.map((beat) => beat.verify),
   }));
-  return createHash("sha256").update(JSON.stringify(steps)).digest("hex");
+  return sha256Hex(JSON.stringify(steps));
 }
 
 function pageMetadata(text: string, file: string) {
@@ -1730,6 +1753,9 @@ export type CompiledLesson = ManifestLesson & {
   content: LessonContent;
   fingerprint: string;
   legacyFingerprint: string;
+  // The beats a host judges (seam S6), by "<step>.<index>": a build adds
+  // them; the guide's own compile never does.
+  judged?: Record<string, HostJudgedBeat>;
 };
 export interface CompiledCourse {
   levels: Manifest["levels"];
@@ -1942,7 +1968,8 @@ export function compileCourse(
         ...entry,
         ...metadata,
         newCopy: entry.folder === "new-copy",
-        next: path[at + 1]?.id ?? null,
+        // The next core Lesson: a lab is never the next step of the path.
+        next: path.slice(at + 1).find((later) => !later.optional)?.id ?? null,
         url: `${GUIDE}/blob/main/${entry.page}`,
         items: check.items.map((item) => item.text),
         content,

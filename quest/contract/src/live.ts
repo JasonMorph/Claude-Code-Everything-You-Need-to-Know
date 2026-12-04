@@ -23,6 +23,12 @@ export interface ActionRequest {
   action: QuestAction;
   instance: InstanceId;
   revision: Revision;
+  /**
+   * The client's id for this request, a UUID, where the client makes one.
+   * The host hands it to the save the action causes, so a store can record
+   * the action and its change together. Without one nothing changes.
+   */
+  id?: string | undefined;
 }
 
 /**
@@ -60,6 +66,39 @@ export type FolderRefusal =
 export type ActionError =
   | { error: "forbidden" | "invalid" | "too large" | "busy" | "starting" }
   | { error: "folder"; reason: FolderRefusal };
+
+/**
+ * `POST /api/session/claim`: the launch code from the address's `#k-`
+ * fragment, claimed once for the session secret every other API request
+ * carries (`Authorization: Bearer <secret>`, or `?key=` on the event
+ * stream, which an EventSource cannot give a header).
+ */
+export interface ClaimRequest {
+  code: string;
+}
+export type ClaimResponse =
+  { secret: string } | { error: "unknown" | "expired" | "claimed" };
+
+/**
+ * `401` from an API route other than health and claim: the request carried
+ * no session secret, or one this run of the app did not give. The page
+ * needs a fresh link from the terminal the app runs in.
+ */
+export interface Unauthorized {
+  error: "unauthorized";
+}
+
+/**
+ * `GET /api/preview`: where the Preview tab's frame loads the laid
+ * lesson's `project/` folder. `base` is `/preview/<token>/`, a capability
+ * path (a frame cannot send the secret), made again when the session ends
+ * every secret. `page` is the project path of the last page the frame
+ * opened under this base, such as `/website/menu.html`, or null.
+ */
+export interface PreviewResponse {
+  base: string;
+  page: string | null;
+}
 
 /** `GET /api/health`: the server is up, with this process's instance. */
 export interface HealthResponse {

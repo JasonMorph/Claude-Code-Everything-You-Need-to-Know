@@ -22,6 +22,7 @@ import {
   type Bounds,
   type Rgba,
 } from "../pip/png.ts";
+import { saveData } from "./pip-page.ts";
 import { watch } from "./watch.ts";
 
 async function open(page: Page) {
@@ -1073,15 +1074,22 @@ test("gazeY nods Pip's head both ways, and the diagonal poses keep his face read
 
 test("on Welcome the pointer pitches the rendered head in every direction and eases it without a jump", async ({
   page,
+  context,
 }) => {
+  // The 2D Pip where the Scene shows its still (pip-page.ts: saveData).
+  await saveData(context);
   test.slow();
   // Welcome runs here with no server, so the stream fails; a failing health
   // check STOPPED_MS later would mean stopped, and Pip would rest and ignore
   // the pointer. A server that answers its health check keeps the page
-  // waiting, as a learner's running Quest does.
+  // waiting, as a learner's running Quest does, with the session secret its
+  // link gave it (live/session.ts): with none, the page is locked.
   await page.route("**/api/health", (route) =>
     route.fulfill({ json: { ok: true, instance: "e2e" } }),
   );
+  await page.addInitScript(() => {
+    localStorage.setItem("quest.session", "e2e");
+  });
   // Paused, so Pip moves on rig time alone: a running clock would also tick
   // between commands, and a busy machine's frame would cover more than 16 ms.
   await page.clock.install({ time: CLOCK_START });
@@ -1172,12 +1180,12 @@ test("in Idle under reduced motion Pip holds his head still", async ({
   ).toBeLessThan(0.5);
 });
 
-// The eyes' smallest and largest drawn area over 3.4 s, sampled every other
-// frame (a blink lasts 10 frames) with the rig drawn once per sample: longer
-// than the widest gap between two blinks, 193 frames across the Blink loop's
-// end.
+// The eyes' smallest and largest drawn area over 6 s, sampled every other
+// frame (a blink holds closed for 2 of its 13 frames) with the rig drawn once
+// per sample: longer than the widest gap between two blinks, 343 frames
+// across the Blink loop's end.
 async function eyeArea(page: Page) {
-  const areas = (await eyesTrace(page, 105, 2, true)).map(
+  const areas = (await eyesTrace(page, 180, 2, true)).map(
     (found) => found.pixels,
   );
   return { least: Math.min(...areas), most: Math.max(...areas) };

@@ -158,6 +158,28 @@ export const BADGE_SYMBOLS: Record<RegularLessonId, ReactNode> = {
   ),
 };
 
+// The Lessons only the real-world course has, kept apart so the table above
+// stays the Local app's course.
+export type RealWorldLessonId = "b-6" | "a-8" | "a-9";
+
+export const REAL_WORLD_BADGE_SYMBOLS: Record<RealWorldLessonId, ReactNode> = {
+  // Checker: a magnifier over a tick, every claim traced to its source.
+  "b-6": (
+    <>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.2 15.2 5.3 5.3M7.8 10.6l1.9 1.9 3.3-3.4" />
+    </>
+  ),
+  // Arbiter: a balance, two reviews weighed on one beam.
+  "a-8": (
+    <path d="M12 4v16M8 20h8M4.5 7h15M6.5 7l-3 6.5h6zM17.5 7l-3 6.5h6zM3.5 13.5a3 3 0 0 0 6 0M14.5 13.5a3 3 0 0 0 6 0" />
+  ),
+  // Mender: a wrench, the failed part of a run fixed and run again.
+  "a-9": (
+    <path d="M14.5 4.2a4.5 4.5 0 0 0-4 6.1L4.3 16.5a1.8 1.8 0 0 0 2.6 2.6l6.2-6.2a4.5 4.5 0 0 0 6.1-4l-2.7 2.7-2.6-.6-.6-2.6z" />
+  ),
+};
+
 /** A capstone's symbol. */
 export const BADGE_STAR: ReactNode = (
   <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
@@ -183,7 +205,12 @@ export function badgeArt(
   if (shape === undefined) return undefined;
   if (id.endsWith("-capstone"))
     return { shape, capstone: true, symbol: BADGE_STAR };
-  const symbol = (BADGE_SYMBOLS as Record<string, ReactNode>)[id];
+  const symbol = (
+    { ...BADGE_SYMBOLS, ...REAL_WORLD_BADGE_SYMBOLS } as Record<
+      string,
+      ReactNode
+    >
+  )[id];
   return symbol === undefined ? undefined : { shape, capstone: false, symbol };
 }
 
@@ -194,6 +221,7 @@ export interface LessonBadgeProps {
   earned: boolean;
   size?: BadgeSize;
   reveal?: boolean;
+  pop?: boolean;
   caption?: boolean;
 }
 

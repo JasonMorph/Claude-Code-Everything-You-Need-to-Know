@@ -10,13 +10,21 @@
 //     network, serves on 127.0.0.1, and Chromium loads a Lesson;
 //   5 the tree holds no step file, Terminal app or live config, laid out right;
 //   6 the two copies, one per build, have identical bytes and modes.
+// A course whose Lessons start from their own files (Fix-It: `npm run live
+// -- proof` runs it in the live tree) has no Starter project, so step 1 is
+// skipped (its Checks' tests run from the repository, `node --test
+// courses/real-world/test/`), and steps 2 and 3 lay each Lesson with the app's
+// own lay, its Check failing before its solution and passing after, with a
+// stub `claude` on PATH: the real Claude Code never runs.
 // Every step runs, and reports, even when an earlier one failed. Plain Node
 // with node: imports only; Playwright loads only for step 4's browser.
 //   npm run proof -- [--skip-checks-tests] [--any-claude] [--keep]
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -27,15 +35,16 @@ import {
 } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { SPEC } from "../../../practice-template/checks/claude-args.mjs";
-import { applyLesson, lessonOrder, prepareCopy } from "./replay.mjs";
+import { applyLesson, gitEnv, lessonOrder, prepareCopy } from "./replay.mjs";
 import {
   assembleTemplate,
   importProblems,
   layoutProblems,
+  sourceLayout,
   templateProblems,
   walk,
 } from "./template.mjs";
@@ -268,10 +277,208 @@ export function replayPasses({
   return { ...assertChecks(copy, "pass"), note };
 }
 
+// What a solution may not run in the proof: it would install packages on
+// this machine or reach the network (live-rules.test.mjs's rule).
+const OUTSIDE =
+  /(?:^|[;&|(]\s*|\$\(\s*)(?:(?:npm|pnpm|yarn)\s+(?:install|i|add|ci)\b|gh\s|curl\s|wget\s|npx\s)/m;
+
+/**
+ * Fix-It Check items, by Lesson, that only a real Claude Code run passes:
+ * they read what that run left (its result file, the emails its job sent),
+ * which the stub never writes. The course's own tests cover them with
+ * recorded real runs (courses/real-world/test/fixtures). Each is the item's
+ * text as its Check prints it, so a changed item fails the proof until it is
+ * listed again.
+ */
+export const REAL_RUN = {
+  "a-4": [
+    "`.practice/a-4-result.json` holds a real run of it that finished within its caps",
+  ],
+  "a-7": ["the last run cost less than its spend limit"],
+  "a-9": ["each of the 70 phone customers has a confirmation in `outbox/`"],
+};
+
+// A clean review, as `claude -p --output-format json` would print it, for a
+// hook or script a solution commits (a-4's pre-commit review).
+const CLEAN_REVIEW = JSON.stringify({
+  type: "result",
+  subtype: "success",
+  is_error: false,
+  num_turns: 1,
+  result: '{"findings":[]}',
+  structured_output: { findings: [] },
+});
+
+/**
+ * A folder whose bin/ holds a stub `claude` (a clean review, version
+ * 0.0.0) and refusing `gh`, `npx`, `curl` and `wget`, and an empty home:
+ * nothing the Fix-It proof runs reaches the real Claude Code, the
+ * maintainer's home or the network.
+ */
+export function stubSandbox() {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "quest-proof-stub-")));
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  mkdirSync(join(dir, "home"));
+  writeFileSync(
+    join(bin, "claude"),
+    `#!/bin/sh\ncase " $* " in *" --version "*) echo "0.0.0 (stub)"; exit 0;; esac\ncat > /dev/null\necho '${CLEAN_REVIEW}'\n`,
+  );
+  for (const name of ["gh", "npx", "curl", "wget"])
+    writeFileSync(
+      join(bin, name),
+      `#!/bin/sh\necho "${name} is not run by the proof" >&2\nexit 1\n`,
+    );
+  for (const name of readdirSync(bin)) chmodSync(join(bin, name), 0o755);
+  return { dir, bin, home: join(dir, "home") };
+}
+
+/**
+ * Steps 2 and 3 for a course whose Lessons start from their own files
+ * (Fix-It): in course order, lays each Lesson in `copy`/project with the
+ * app's own lay (quest/host's lessonFolders), runs its Check, which must
+ * fail, replays its solution, and runs the Check again, which must pass.
+ * Everything runs with a stub `claude` first on PATH and a home of its own,
+ * never the real CLI. A solution that installs packages or uses the
+ * network is not replayed: a note, so the proof is partial.
+ */
+export async function lessonsFailThenPass({
+  repoRoot,
+  copy: given,
+  solutionsDir = join(repoRoot, "solutions"),
+  ids = lessonOrder(repoRoot),
+}) {
+  const { lessonFolders } = await import("../../host/src/lesson-folders.ts");
+  // The real path: lay-origin.mjs runs only when its argv path is its real
+  // one, so a copy reached through a link (macOS's /var, /tmp) lays no origin.
+  const copy = realpathSync(given);
+  const sandbox = stubSandbox();
+  const project = join(copy, "project");
+  const env = cleanEnv(
+    gitEnv({
+      PATH: `${sandbox.bin}${delimiter}${process.env.PATH ?? ""}`,
+      HOME: sandbox.home,
+      npm_config_offline: "true",
+    }),
+  );
+  delete env.CLAUDE_CONFIG_DIR;
+  const fresh = [];
+  const replayed = [];
+  const skipped = [];
+  const needsRealRun = [];
+  // The lay reads process.env, as the app's does: the sandbox's for its run.
+  const saved = { ...process.env };
+  Object.assign(process.env, { PATH: env.PATH, HOME: env.HOME });
+  delete process.env.CLAUDE_CONFIG_DIR;
+  try {
+    const folders = lessonFolders(copy, join(copy, "lessons"));
+    if (!folders) {
+      const none = { ok: false, problems: [`${copy} has no lessons/`] };
+      return { fresh: none, replay: none };
+    }
+    // The Check's own report: exit 0 when every item passed, 1 with a
+    // `FAIL  <item>` line for each that didn't; anything else is an error.
+    const failing = (id) => {
+      const { status, error, output } = run(
+        [process.execPath, "../checks/run.mjs", id],
+        project,
+        env,
+      );
+      const failed = output
+        .split("\n")
+        .map((l) => /^\s*FAIL\s+(.+?)\s*$/.exec(l)?.[1])
+        .filter(Boolean);
+      if (status === 0 || (status === 1 && failed.length)) return { failed };
+      return {
+        error: [
+          `${id}: its Check ${error ? `failed: ${error.message}` : `exited ${String(status)}`}`,
+          ...tail(output, 5),
+        ],
+      };
+    };
+    const freshFails = (id) => {
+      const r = failing(id);
+      if (r.error) return r.error;
+      return r.failed.length
+        ? []
+        : [`${id}: expected its Check to fail on fresh files, but all passed`];
+    };
+    const solvedPasses = (id) => {
+      const r = failing(id);
+      if (r.error) return r.error;
+      const unmet = r.failed.filter((t) => !REAL_RUN[id]?.includes(t));
+      const excused = r.failed.length - unmet.length;
+      if (excused) needsRealRun.push(`${id} (${String(excused)})`);
+      return unmet.length
+        ? [
+            `${id}: expected its Check to pass after the solution`,
+            ...unmet.map((t) => `    FAIL ${t}`),
+          ]
+        : [];
+    };
+    for (const id of ids) {
+      try {
+        folders.reset(id);
+      } catch (error) {
+        fresh.push(`${id}: the lay failed: ${error?.stderr ?? error}`.trim());
+        continue;
+      }
+      fresh.push(...freshFails(id));
+      const steps = join(solutionsDir, id, "steps.sh");
+      if (!existsSync(steps)) {
+        replayed.push(`${id}: no reference solution`);
+        continue;
+      }
+      const outside = OUTSIDE.exec(
+        readFileSync(steps, "utf8").replace(/^\s*#.*$/gm, ""),
+      );
+      if (outside) {
+        skipped.push(`${id} (runs ${outside[0].trim()})`);
+        continue;
+      }
+      try {
+        applyLesson({
+          repoRoot,
+          copy,
+          id,
+          solutionsDir,
+          env: { ...env, COPY: project },
+        });
+      } catch (error) {
+        replayed.push(error instanceof Error ? error.message : String(error));
+        continue;
+      }
+      replayed.push(...solvedPasses(id));
+    }
+  } finally {
+    for (const name of Object.keys(process.env))
+      if (!(name in saved)) delete process.env[name];
+    Object.assign(process.env, saved);
+    rmSync(sandbox.dir, { recursive: true, force: true });
+  }
+  return {
+    fresh: { ok: fresh.length === 0, problems: fresh },
+    replay: {
+      ok: replayed.length === 0,
+      problems: replayed,
+      note:
+        [
+          skipped.length &&
+            `not replayed, as they install or reach the network: ${skipped.join(", ")}`,
+          needsRealRun.length &&
+            `items only a real Claude Code run passes, left failing by the stub: ${needsRealRun.join(", ")}`,
+        ]
+          .filter(Boolean)
+          .join("; ") || undefined,
+    },
+  };
+}
+
 /**
  * Starts `npm run --silent learn` in `dir` with QUEST_BASE_PORT=0 and piped
  * stdio (no TTY, so no browser opens), and resolves at the first
- * http://127.0.0.1:<port> on stdout. stop() sends SIGTERM to the whole process
+ * http://127.0.0.1:<port> line on stdout, with the launch code a live Local
+ * app prints after it (session.ts), unclaimed, as `link`. stop() sends SIGTERM to the whole process
  * group, as Ctrl+C does, because npm forwards a signal only to its own child:
  * on Linux that child is dash, which dies without passing it on and leaves the
  * server running. npm then re-raises the signal on itself, so its exit code
@@ -336,6 +543,62 @@ export function stopProblems({ code, signal, timedOut, stopLine, portFree }) {
   if (!stopLine) problems.push("npm run learn printed no stop line on SIGTERM");
   if (!portFree) problems.push("npm run learn still holds its port");
   return problems;
+}
+
+/**
+ * The session secret a printed link's launch code buys, claimed as the page
+ * claims it (quest/server/src/session.ts), or null for a link without one.
+ */
+export async function claimLink(link) {
+  const code = link === null ? null : /#k-([\w-]{22})$/.exec(link)?.[1];
+  if (code === undefined || code === null) return null;
+  const origin = new URL(link).origin;
+  const response = await fetch(`${origin}/api/session/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ code }),
+  });
+  const body = await response.json();
+  if (typeof body.secret !== "string")
+    throw new Error(`the launch code was refused: ${JSON.stringify(body)}`);
+  return body.secret;
+}
+
+/**
+ * The first `event: snapshot` frame's data from an SSE stream at `url`,
+ * with the session `secret` when the app asks for one.
+ */
+export async function firstSnapshot(url, deadlineMs = 10_000, secret = null) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), deadlineMs);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      ...(secret === null
+        ? {}
+        : { headers: { Authorization: `Bearer ${secret}` } }),
+    });
+    if (response.status !== 200)
+      throw new Error(`GET ${url} answered ${String(response.status)}`);
+    const decoder = new TextDecoder();
+    let text = "";
+    for await (const chunk of response.body) {
+      text += decoder.decode(chunk, { stream: true });
+      for (const frame of text.split(/\r?\n\r?\n/).slice(0, -1)) {
+        const lines = frame.split(/\r?\n/);
+        if (!lines.includes("event: snapshot")) continue;
+        const data = lines
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        return JSON.parse(data);
+      }
+    }
+    throw new Error(`${url} closed before a snapshot`);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
 }
 
 export function startLearn(
@@ -414,13 +677,16 @@ export function startLearn(
     }, deadlineMs);
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      const match = /http:\/\/127\.0\.0\.1:\d+/.exec(output);
+      // The whole line: an app with sessions prints its code after the port.
+      const match =
+        /(http:\/\/127\.0\.0\.1:\d+)(?:\/#k-([\w-]{22}))?\r?\n/.exec(output);
       if (match && !listening) {
         listening = true;
-        url = match[0];
+        url = match[1];
         clearTimeout(timer);
         done({
-          url: match[0],
+          url: match[1],
+          link: match[2] === undefined ? null : match[0].trim(),
           ms: performance.now() - started,
           stop,
           output: () => output,
@@ -502,7 +768,7 @@ function nodeModules(dir, at = "") {
     });
 }
 
-async function loadsLesson(url, title) {
+async function loadsLesson(url, title, link = null) {
   const { chromium } = await import("@playwright/test");
   const problems = [];
   const browser = await chromium.launch({ args: [ONLY_LOOPBACK] });
@@ -524,6 +790,17 @@ async function loadsLesson(url, title) {
     page.on("pageerror", (error) =>
       problems.push(`page error: ${error.message}`),
     );
+    // An app with sessions (live Local) opens only from its printed link:
+    // the page claims its launch code and keeps the secret, as a Learner's
+    // browser does, before the Lesson's address loads.
+    if (link !== null) {
+      await page.goto(link);
+      await page.waitForFunction(
+        () => localStorage.getItem("quest.session") !== null,
+        null,
+        { timeout: 15_000 },
+      );
+    }
     await page.goto(`${url}/#/lesson/b-1`);
     try {
       await page.waitForFunction(
@@ -598,7 +875,7 @@ export async function serves(
           );
           const title = course.lessons.find((l) => l.id === "b-1")?.title;
           if (!title) problems.push("learn/course.json has no b-1");
-          else problems.push(...(await loadsLesson(app.url, title)));
+          else problems.push(...(await loadsLesson(app.url, title, app.link)));
         }
       } catch (error) {
         problems.push(error instanceof Error ? error.message : String(error));
@@ -708,8 +985,13 @@ export async function runProof({
     replayPasses,
     serves,
     treeProblems,
+    lessonsFailThenPass,
     ...steps,
   };
+  // A course whose Lessons lay their own files (Fix-It, in the live tree)
+  // has no Starter project: steps 2 and 3 lay each Lesson with the app's
+  // own lay and a stub `claude`.
+  const fixIt = sourceLayout(repoRoot) === "lessons";
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "quest-proof-")));
   const a = join(tmp, "a");
   const b = join(tmp, "b");
@@ -747,7 +1029,41 @@ export async function runProof({
         results.set(1, { ok: false, problems: [reason], ms: 0 });
         for (const n of [2, 3]) results.set(n, skip(reason));
       }
-      if (prepared) {
+      if (prepared && fixIt) {
+        // No Starter project, and the guide's Checks' tests are written for
+        // its own course's Checks, which the live tree replaces: the
+        // course's own tests run from the repository, outside the tree.
+        results.set(
+          1,
+          skip(
+            "no Starter project, and the course's Checks are tested from the repository: node --test courses/real-world/test/",
+          ),
+        );
+        const began = performance.now();
+        let both;
+        try {
+          both = await fn.lessonsFailThenPass({
+            repoRoot,
+            copy: a,
+            solutionsDir,
+          });
+        } catch (error) {
+          const problems = [
+            error instanceof Error ? error.message : String(error),
+          ];
+          both = {
+            fresh: { ok: false, problems },
+            replay: { ok: false, problems },
+          };
+        }
+        const ms = performance.now() - began;
+        results.set(2, { ...both.fresh, ms });
+        results.set(3, {
+          ...both.replay,
+          partial: Boolean(both.replay.note),
+          ms,
+        });
+      } else if (prepared) {
         results.set(
           1,
           await timed(async () => {

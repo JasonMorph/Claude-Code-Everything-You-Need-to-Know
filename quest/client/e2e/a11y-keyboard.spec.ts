@@ -126,7 +126,7 @@ test("a route change moves focus to the new screen's title", async ({
   await expect(title(page)).toBeFocused();
 });
 
-test("the top bar's order: brand, crumbs, Steps, Journey, Progress, Your card, Settings", async ({
+test("the top bar's order: brand, crumbs, Steps, Journey, Progress, Your card, Sound, the theme switch, Settings", async ({
   page,
 }) => {
   await workspace(page);
@@ -145,7 +145,9 @@ test("the top bar's order: brand, crumbs, Steps, Journey, Progress, Your card, S
     expect.stringMatching(/^Journey$/),
     expect.stringMatching(/^Progress$/),
     expect.stringMatching(/Your card/),
-    expect.stringMatching(/Settings/),
+    "Sound",
+    "Switch to dark theme",
+    "Settings",
   ]);
 });
 
@@ -323,6 +325,8 @@ test("a hint opened from the keyboard takes focus with the ring, as does the exa
 test("Step-down: focus on its heading, then each choice by Tab and Enter", async ({
   page,
 }) => {
+  // Four screens, each loading the terminal beside its step.
+  test.setTimeout(60_000);
   const choices = [
     [stepDown, "Back"],
     [stepDown, "Go on on your own"],
@@ -372,7 +376,8 @@ test.describe("a dropped connection leaves focus where it was", () => {
   test("in the typed answer", async ({ page }) => {
     await page.goto("/#/lesson/b-1/step");
     await connected(page, snapshotOf(typeBeat));
-    const input = page.getByRole("textbox");
+    // The step's own field, not the terminal's input beside it.
+    const input = page.getByRole("main").getByRole("textbox");
     await input.focus();
     await page.evaluate(() => {
       window.__questStream.fail();

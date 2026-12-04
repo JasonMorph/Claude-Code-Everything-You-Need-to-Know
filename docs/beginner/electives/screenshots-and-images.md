@@ -2,6 +2,8 @@
 
 <sub>**Beginner** · Elective · about 15 minutes · Needs: [Your first change, from request to commit](../03-first-change.md) · Verified against Claude Code v2.1.311 (stable) on 2026-11-09</sub>
 
+**Retired.** This page belongs to the guide's earlier course, whose practice project is no longer published, so its steps don't work in a practice copy made now. Learn this level in the course's [Beginner level](../../../courses/real-world/docs/beginner/README.md). The page stays only because Claude Code Quest's tests are built from it.
+
 ## Goal
 
 By the end of this Elective you can add a screenshot or an image to a conversation and get a change from what it shows.

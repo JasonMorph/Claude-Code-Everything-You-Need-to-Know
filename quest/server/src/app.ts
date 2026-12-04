@@ -1,15 +1,23 @@
 // The server's routes, in a fixed order: the headers on every response, the
-// trust checks (ticket 217), the API, then the static files by name.
+// trust checks (ticket 217), the API, the Preview's files (L9), then the
+// static files by name.
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
-import type { HealthResponse } from "@quest/contract";
+import type {
+  ClaimResponse,
+  HealthResponse,
+  Unauthorized,
+} from "@quest/contract";
 import type { Host } from "@quest/host";
 import { actionRoute, type CheckFolder } from "./actions.ts";
 import { createStreams, eventsRoute, type Streams } from "./events.ts";
 import { checkFolder as checkPath, homeOf } from "./folders.ts";
 import { API_CACHE, SECURITY_HEADERS } from "./headers.ts";
 import type { Env } from "./launch.ts";
+import { previewAnswered, previewRoute } from "./preview.ts";
 import { createQueue, type Queue } from "./queue.ts";
+import type { Session } from "./session.ts";
 import { trust } from "./trust.ts";
 import {
   IMMUTABLE_CACHE,
@@ -39,6 +47,11 @@ export interface AppOptions {
   queue?: Queue;
   /** The open event streams: start() closes them all on shutdown. */
   streams?: Streams;
+  /**
+   * Who may use the API (session.ts): start() always gives one. Without
+   * one, as in a test's app, no route asks for a secret.
+   */
+  session?: Session;
 }
 
 export function createApp({
@@ -53,12 +66,17 @@ export function createApp({
   checkFolder = (path) => checkPath(path, { home: homeOf(env), root }),
   queue = createQueue(),
   streams = createStreams(),
+  session,
 }: AppOptions): Hono {
   const app = new Hono();
 
-  // Outermost, so the not-found and error responses carry them too.
+  // Outermost, so the not-found and error responses carry them too. A
+  // response the Preview made carries its own instead (preview.ts); every
+  // other answer under /preview/, a trust refusal or a POST's 404, carries
+  // these.
   app.use(async (c, next) => {
     await next();
+    if (previewAnswered(c.req.raw)) return;
     for (const [name, value] of Object.entries(SECURITY_HEADERS))
       c.res.headers.set(name, value);
   });
@@ -71,9 +89,62 @@ export function createApp({
     return c.json(health());
   });
 
+  if (session) {
+    // The launch code, claimed once for the session secret.
+    app.post(
+      "/api/session/claim",
+      bodyLimit({
+        maxSize: 1024,
+        onError: (c) => {
+          c.header("Cache-Control", API_CACHE);
+          return c.json({ error: "too large" }, 413);
+        },
+      }),
+      async (c) => {
+        c.header("Cache-Control", API_CACHE);
+        let code: unknown;
+        try {
+          code = (JSON.parse(await c.req.text()) as { code?: unknown }).code;
+        } catch {
+          code = undefined;
+        }
+        const claimed = session.claim(code);
+        return "secret" in claimed
+          ? c.json<ClaimResponse>({ secret: claimed.secret })
+          : c.json<ClaimResponse>({ error: claimed.refused }, 403);
+      },
+    );
+    // Every other API route asks for the secret: in the Authorization
+    // header, or as `key` on the event stream, which an EventSource opens
+    // without headers.
+    app.use("/api/*", async (c, next) => {
+      const url = new URL(c.req.url);
+      if (url.pathname === "/api/health") return next();
+      const auth = c.req.header("authorization");
+      const secret = auth?.startsWith("Bearer ")
+        ? auth.slice("Bearer ".length)
+        : url.pathname === "/api/events" && c.req.method === "GET"
+          ? url.searchParams.get("key")
+          : null;
+      if (!session.verify(secret)) {
+        c.header("Cache-Control", API_CACHE);
+        return c.json<Unauthorized>({ error: "unauthorized" }, 401);
+      }
+      return next();
+    });
+    // Whether the secret is known: the page asks when its stream fails.
+    app.get("/api/session", (c) => {
+      c.header("Cache-Control", API_CACHE);
+      return c.body(null, 204);
+    });
+  }
+
   if (host) actionRoute(app, { host, ready, queue, checkFolder });
 
   if (host) eventsRoute(app, { host, ready, streams });
+
+  // GET /api/preview behind the secret's gate above, and /preview/<token>/.
+  previewRoute(app, { root, env, port, ...(session ? { session } : {}) });
 
   app.all("/api/*", (c) => {
     c.header("Cache-Control", API_CACHE);

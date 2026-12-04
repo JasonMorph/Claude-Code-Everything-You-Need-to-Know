@@ -10,6 +10,7 @@ export interface PublishOptions {
   diff: boolean;
   skipChecksTests: boolean;
   anyClaude: boolean;
+  acceptPartial: boolean;
 }
 
 export type Git = (

@@ -1,0 +1,46 @@
+{
+  "format": 1,
+  "sourceHash": "30d5d66bc8c73fb89acac2701bff94c733947f40ff3c465d3e517b389ab2c633",
+  "width": 1280,
+  "height": 800,
+  "files": {
+    "ground-light.webp": {
+      "bytes": 25084,
+      "sha256": "19e2639c95bc37f69ad16e84acccdee74c25740f85dd2dd93ae534af481ccd2c"
+    },
+    "ground-dark.webp": {
+      "bytes": 20680,
+      "sha256": "9b80eb43fd4ad24655cc1fe27ca6cb83103d98a5411dea1566d60652ea1af608"
+    }
+  },
+  "luminance": {
+    "light": {
+      "still": {
+        "min": 0.03259,
+        "max": 1
+      },
+      "desktop": {
+        "min": 0.05117,
+        "max": 0.95243
+      },
+      "phone": {
+        "min": 0.05117,
+        "max": 0.95243
+      }
+    },
+    "dark": {
+      "still": {
+        "min": 0.00894,
+        "max": 0.75456
+      },
+      "desktop": {
+        "min": 0.01447,
+        "max": 0.69188
+      },
+      "phone": {
+        "min": 0.01252,
+        "max": 0.69188
+      }
+    }
+  }
+}

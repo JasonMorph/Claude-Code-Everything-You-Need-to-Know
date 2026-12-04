@@ -1,0 +1,5 @@
+# Install, sign in and look around
+
+<sub>**Beginner** · Lesson 1 of 5 · about 15 minutes · Verified against Claude Code v2.1.285 (stable) on 2026-10-06</sub>
+
+**Retired.** This page belongs to the guide's earlier course.

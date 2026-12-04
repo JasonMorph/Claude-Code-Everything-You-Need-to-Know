@@ -10,6 +10,7 @@ import { FakeEventSource } from "../../test/live";
 import { Command } from "../components/Command";
 import { LiveProvider } from "../live/LiveProvider";
 import { BATCH_MS } from "../live/store";
+import { MountContext } from "../mount/context";
 import { NOTICE_MS } from "../live/stream";
 import { Pip } from "./Pip";
 import { HINT_UNUSED_MS } from "./help";
@@ -19,6 +20,7 @@ import {
   usePipInput,
   usePipModel,
   usePipStep,
+  usePipTravel,
 } from "./PipStage";
 
 /** The director's model, as text the test reads. */
@@ -43,29 +45,43 @@ function Go({ to }: { to: string }) {
   );
 }
 
-function stageAt(path: string, extra: ReactNode = null) {
+function stageAt(
+  path: string,
+  extra: ReactNode = null,
+  motionModes?: "full-static",
+) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <LiveProvider>
-        <PipStageProvider>
-          <Probe />
-          {extra}
-          <Routes>
-            <Route path="/" element={<Go to="/lesson/b-1/step" />} />
-            <Route
-              path="/lesson/:id/step"
-              element={
-                <>
-                  <Pip size="beside" />
-                  <Go to="/journey" />
-                </>
-              }
-            />
-            <Route path="/journey" element={<Go to="/" />} />
-          </Routes>
-        </PipStageProvider>
-      </LiveProvider>
-    </MemoryRouter>,
+    <MountContext
+      value={{
+        router: "hash",
+        live: null,
+        slots: motionModes === undefined ? {} : { motionModes },
+        transitions: null,
+        scene: null,
+      }}
+    >
+      <MemoryRouter initialEntries={[path]}>
+        <LiveProvider>
+          <PipStageProvider>
+            <Probe />
+            {extra}
+            <Routes>
+              <Route path="/" element={<Go to="/lesson/b-1/step" />} />
+              <Route
+                path="/lesson/:id/step"
+                element={
+                  <>
+                    <Pip size="beside" />
+                    <Go to="/journey" />
+                  </>
+                }
+              />
+              <Route path="/journey" element={<Go to="/" />} />
+            </Routes>
+          </PipStageProvider>
+        </LiveProvider>
+      </MemoryRouter>
+    </MountContext>,
   );
 }
 
@@ -207,6 +223,26 @@ describe("Pip's stage in the app", () => {
     });
   });
 
+  test("a mount's Static plays no Reaction, not even Welcome's Greeting; full motion there greets", async () => {
+    document.documentElement.dataset.motion = "reduce";
+    const still = stageAt("/", null, "full-static");
+    expect(current()).toMatchObject({
+      mode: "rest",
+      reducedMotion: true,
+      reaction: null,
+    });
+    still.unmount();
+    document.documentElement.dataset.motion = "full";
+    stageAt("/", null, "full-static");
+    expect(current()).toMatchObject({ reaction: { kind: "greeting" } });
+    // Static picked while he greets: the Greeting stops.
+    await act(async () => {
+      document.documentElement.dataset.motion = "reduce";
+      await Promise.resolve();
+    });
+    expect(current()).toMatchObject({ mode: "rest", reaction: null });
+  });
+
   test("rests while the page is hidden", () => {
     stageAt("/lesson/b-1/step");
     const visibility = vi
@@ -248,6 +284,61 @@ describe("Pip's stage in the app", () => {
       screen.getByRole("button", { name: "panel" }).click();
     });
     expect(current().mode).toBe("idle");
+  });
+
+  test("Pip's travel holds off Rest until he arrives or what reports it unmounts", () => {
+    function Walker({ moving }: { moving: boolean }) {
+      usePipTravel(moving);
+      return null;
+    }
+    function Scene() {
+      const tell = usePipInput();
+      const [drawn, setDrawn] = useState(true);
+      const [moving, setMoving] = useState(true);
+      return (
+        <>
+          {drawn && <Walker moving={moving} />}
+          <button
+            type="button"
+            onClick={() => {
+              tell({ type: "pagePanel", open: true });
+            }}
+          >
+            panel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMoving(!moving);
+            }}
+          >
+            walk
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setDrawn(false);
+            }}
+          >
+            stop
+          </button>
+        </>
+      );
+    }
+    stageAt("/lesson/b-1/step", <Scene />);
+    const press = (name: string) => {
+      act(() => {
+        screen.getByRole("button", { name }).click();
+      });
+    };
+    press("panel");
+    expect(current().mode).toBe("idle");
+    press("walk");
+    expect(current().mode).toBe("rest");
+    press("walk");
+    expect(current().mode).toBe("idle");
+    press("stop");
+    expect(current().mode).toBe("rest");
   });
 
   test("Copy turns Pip's gaze to the command, then back to rest", async () => {

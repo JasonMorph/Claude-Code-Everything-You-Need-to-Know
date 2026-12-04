@@ -11,6 +11,7 @@
 // `shownMilestones` gets a fake server that remembers milestone.shown (249). Actions get an answer that
 // changes nothing, but for hint.next, which opens the step's first hint. The real server's stream is b1-slice.spec.ts's and 222's.
 import { test as base, expect, type Page } from "@playwright/test";
+import { fakeTerminals } from "./terminal-fake.ts";
 import {
   beginnerDone,
   complete,
@@ -246,6 +247,11 @@ export const test = base.extend<{
     const shown = new Set<string>();
     if (shownMilestones)
       await context.exposeFunction("__questShownIds", () => [...shown]);
+    await fakeTerminals(context);
+    // A kept session secret (live/session.ts), so the page starts unlocked.
+    await context.addInitScript(() => {
+      localStorage.setItem("quest.session", "e2e");
+    });
     await context.addInitScript(installFakeStream, {
       manual: manualStream,
       routed,

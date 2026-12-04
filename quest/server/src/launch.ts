@@ -63,9 +63,21 @@ export function openBrowser(
 }
 
 /**
- * The stop line: where to run the app again. `work` is the Lesson's Work
- * folder, for the line ticket 243 adds when it is not the copy.
+ * The stop line: where to run the app again, and, when the built-in
+ * terminals had shells open, that they closed with it. `work` is the
+ * Lesson's Work folder, for the line ticket 243 adds when it is not the copy.
  */
-export function stopLine({ copy }: { copy: string; work?: string }): string {
-  return `Claude Code Quest stopped. To start it again, run npm run learn in ${copy}.`;
+export function stopLine({
+  copy,
+  terminals = 0,
+}: {
+  copy: string;
+  work?: string;
+  terminals?: number;
+}): string {
+  const closed =
+    terminals > 0
+      ? ` Its ${terminals === 1 ? "terminal" : "terminals"} closed with it.`
+      : "";
+  return `Claude Code Quest stopped.${closed} To start it again, run npm run learn in ${copy}.`;
 }

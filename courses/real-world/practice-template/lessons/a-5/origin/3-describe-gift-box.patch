@@ -1,0 +1,21 @@
+diff --git a/website/order.js b/website/order.js
+index 2dda2d5..e0d4aa6 100644
+--- a/website/order.js
++++ b/website/order.js
+@@ -14,13 +14,14 @@ export function onlineItems(menu) {
+   return SECTIONS.flatMap((section) => menu.items.filter((item) => item.section === section));
+ }
+ 
+-/** One line of the form: a quantity box, the item, its price and its allergens. */
++/** One line of the form: a quantity box, the item, its price, what's in a gift box and its allergens. */
+ export function itemRow(menu, item) {
+   const allergens = allergensOf(menu, item.id);
+   const contains = allergens ? `Contains: ${allergens.join(', ')}` : 'Ask us about allergens.';
++  const inside = item.contains ? `\n    <p class="inside">${escape(item.description)} Nut-free, so it suits everyone.</p>` : '';
+   return `<li>
+     <label for="qty-${item.id}">${escape(item.name)}, ${formatPrice(priceOf(menu, item.id))}</label>
+-    <input id="qty-${item.id}" name="${item.id}" type="number" min="0" max="20" value="0" inputmode="numeric">
++    <input id="qty-${item.id}" name="${item.id}" type="number" min="0" max="20" value="0" inputmode="numeric">${inside}
+     <p class="contains">${escape(contains)}</p>
+   </li>`;
+ }

@@ -1,14 +1,15 @@
 // `npm run dev -- <practice-copy>`: Claude Code Quest in development. The
 // server runs from source for the Practice copy, on 4747 or the next free
 // port, with the repo's compiled course and no static files; the client's
-// Vite dev server serves the app on 4318 and passes /api to it. The Pip
-// Playground is at /#/playground.
+// Vite dev server serves the app on 4318 and passes /api and the Preview's
+// /preview/ to it. The Pip Playground is at /#/playground.
 import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { createHost, realAdapters } from "@quest/host";
 import { loadCourse } from "@quest/engine/course";
-import { start } from "./src/start.ts";
+import { linkTo, start } from "./src/start.ts";
+import { devProxy } from "./build/dev-proxy.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
 const given = process.argv[2];
@@ -30,6 +31,9 @@ const started = await start({
   // The repo's compiled course (npm run course:compile), read as the
   // template's.
   courseRoot: join(repo, "practice-template"),
+  // Each Lesson's own starting files, in a course that has them (Fix-It, in
+  // npm run live's tree); the guide's own course has none.
+  lessons: join(repo, "practice-template/lessons"),
   argv: process.argv.slice(3),
   env: process.env,
   platform: process.platform,
@@ -53,20 +57,24 @@ if (started) {
   vite = await createServer({
     root: client,
     configFile: join(client, "vite.config.ts"),
-    server: {
-      // Keep the browser's Host: the server's trust check matches it against
-      // the Origin, and Vite's string form would rewrite it to the target.
-      proxy: {
-        "/api": {
-          target: `http://127.0.0.1:${String(started.port)}`,
-          changeOrigin: false,
-        },
-      },
-    },
+    server: { proxy: devProxy(started.port) },
   });
   await vite.listen();
   vite.printUrls();
   const local = vite.resolvedUrls?.local[0];
-  if (local !== undefined)
+  if (local !== undefined) {
     console.log(`  Pip Playground: ${local}#/playground`);
+    // The app's own address, with a launch code (session.ts); Enter here
+    // prints a fresh one.
+    const app = local.replace(/\/$/, "");
+    const link = () => {
+      console.log(
+        `  Claude Code Quest: ${linkTo(app, started.session.issue())}`,
+      );
+    };
+    link();
+    process.stdin.on("data", (chunk) => {
+      if (String(chunk).includes("\n")) link();
+    });
+  }
 }

@@ -4,7 +4,15 @@
 // don't know, an app that won't serve offline on loopback, and the runner
 // reporting every step whatever fails. No real replay and no Chromium: the
 // full proof runs as `npm run proof`.
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, test } from "vitest";
 import {
@@ -12,12 +20,14 @@ import {
   checksTests,
   freshFails,
   helpOptions,
+  lessonsFailThenPass,
   replayPasses,
   runProof,
   sameBytes,
   serves,
   snapshot,
   starterTests,
+  stubSandbox,
   treeProblems,
 } from "../src/proof.mjs";
 import { prepareCopy } from "../src/replay.mjs";
@@ -25,10 +35,12 @@ import { assembleTemplate } from "../src/template.mjs";
 import { removeTemp, repoRoot, tempDir } from "./pages-fixture";
 import {
   REF,
+  fixItRoot,
   fixtureInputs,
   fixtureLearn,
   lessonPages,
   stubNotices,
+  titledPages,
 } from "./template-fixture";
 
 afterAll(removeTemp);
@@ -662,4 +674,119 @@ describe("runProof", () => {
     expect(lines).toContain("    note: Claude Code is 1.0.0");
     expect(lines.at(-1)).toBe("proof: PARTIAL (not a full proof)");
   });
+
+  test("a Fix-It tree runs steps 2 and 3 through the lay, with no Starter project", async () => {
+    const lines: string[] = [];
+    const called: string[] = [];
+    const never = (name: string) => () => {
+      called.push(name);
+      return ok();
+    };
+    await runProof({
+      repoRoot: fixItRoot().root,
+      log: (l) => lines.push(l),
+      steps: {
+        assemble: ({ outDir }) => {
+          files(outDir, { "lessons/b-1/project/a.txt": "a\n" });
+          return Promise.resolve({ ref: REF });
+        },
+        rebuild: ok,
+        starterTests: never("starterTests"),
+        checksTests: never("checksTests"),
+        freshFails: never("freshFails"),
+        replayPasses: never("replayPasses"),
+        lessonsFailThenPass: ({ copy }) => {
+          called.push(`lay ${copy.split("/").at(-1) ?? ""}`);
+          return Promise.resolve({
+            fresh: ok(),
+            replay: { ...ok(), note: "a-4 (1)" },
+          });
+        },
+        serves: ok,
+        treeProblems: () => [],
+      },
+    });
+    expect(called).toEqual(["lay a"]);
+    expect(lines).toContain(
+      "    note: no Starter project, and the course's Checks are tested from the repository: node --test courses/real-world/test/",
+    );
+    expect(lines).toContain("    note: a-4 (1)");
+    expect(
+      lines.filter((l) => /^(PASS|SKIP) /.test(l)).map((l) => l.slice(0, 6)),
+    ).toEqual(["SKIP 1", "PASS 2", "PASS 3", "PASS 4", "PASS 5", "PASS 6"]);
+    expect(lines.at(-1)).toBe("proof: PARTIAL (not a full proof)");
+  });
+});
+
+// The Fix-It mode's steps 2 and 3 on a real assembled Fix-It template: the
+// app's own lay, the course's real Checks and solutions, a stub `claude`.
+describe("steps 2 and 3 for Fix-It: lessonsFailThenPass", () => {
+  const solutions = join(repoRoot, "courses/real-world/solutions");
+  async function fixItCopy(): Promise<{ root: string; copy: string }> {
+    const { root, manifest } = fixItRoot();
+    const copy = join(tempDir("quest-proof-fixit-"), "copy");
+    await assembleTemplate({
+      repoRoot: root,
+      outDir: copy,
+      inputs: fixtureInputs(titledPages(manifest, REF), fixtureLearn()),
+      writeNotices: stubNotices,
+    });
+    prepareCopy(copy);
+    return { root, copy };
+  }
+
+  test("the stub sandbox's claude answers as version 0.0.0 and gh refuses", () => {
+    const { dir, bin } = stubSandbox();
+    expect(
+      execFileSync(join(bin, "claude"), ["--version"], { encoding: "utf8" }),
+    ).toBe("0.0.0 (stub)\n");
+    expect(() =>
+      execFileSync(join(bin, "gh"), ["pr", "list"], { stdio: "pipe" }),
+    ).toThrow();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("each Lesson's Check fails when laid and passes after its solution, a-4's hook running the stub", async () => {
+    const { root, copy } = await fixItCopy();
+    const r = await lessonsFailThenPass({
+      repoRoot: root,
+      copy,
+      solutionsDir: solutions,
+      ids: ["b-1", "a-5", "a-4"],
+    });
+    expect(r.fresh).toEqual({ ok: true, problems: [] });
+    expect(r.replay.problems).toEqual([]);
+    expect(r.replay.ok).toBe(true);
+    expect(r.replay.note).toBe(
+      "items only a real Claude Code run passes, left failing by the stub: a-4 (1)",
+    );
+    // The app's lay: the last Lesson in project/, the others set aside.
+    expect(readFileSync(join(copy, ".practice/project.json"), "utf8")).toBe(
+      '{"lesson":"a-4"}\n',
+    );
+    expect(existsSync(join(copy, ".practice/lessons/b-1/project"))).toBe(true);
+  }, 120_000);
+
+  test("a solution that installs is not replayed, and one that fails is a problem", async () => {
+    const { root, copy } = await fixItCopy();
+    const mine = tempDir("quest-proof-fixit-solutions-");
+    files(mine, {
+      "b-1/steps.sh": "#!/bin/sh\nnpm install left-pad\n",
+      "b-2/steps.sh": "#!/bin/sh\necho broken >&2\nexit 3\n",
+    });
+    const r = await lessonsFailThenPass({
+      repoRoot: root,
+      copy,
+      solutionsDir: mine,
+      ids: ["b-1", "b-2"],
+    });
+    expect(r.fresh.ok).toBe(true);
+    expect(r.replay.ok).toBe(false);
+    expect(r.replay.problems).toEqual([
+      "b-2: the reference solution failed: broken",
+    ]);
+    expect(r.replay.note).toBe(
+      "not replayed, as they install or reach the network: b-1 (runs npm install)",
+    );
+  }, 60_000);
 });

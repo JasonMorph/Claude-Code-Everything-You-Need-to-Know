@@ -1,11 +1,16 @@
 // Pip as a companion: he rests turned toward the content beside it and
-// facing the Learner when centred, watches a copied command, offers the
+// facing the Learner when centred, watches an inserted command, offers the
 // step's hint when the step seems stuck, and sits beside the Next band on the
 // Learning journey and beside the skills on Progress, covering nothing.
 import type { Locator, Page } from "@playwright/test";
 import { expect, sendEvents, test } from "./live.ts";
-import { STEP, pip } from "./pip-page.ts";
+import { STEP, pip, saveData } from "./pip-page.ts";
 import { watch } from "./watch.ts";
+
+// The 2D Pip where the Scene shows its still (pip-page.ts: saveData).
+test.beforeEach(async ({ context }) => {
+  await saveData(context);
+});
 
 const REST = "0.40 0.00";
 /** How long Progress waits before Pip glances at the next goal (Progress.tsx). */
@@ -86,29 +91,30 @@ const OFFER_SAID = "main [data-help-offer-said]";
 const offerSaid = (page: Page) => page.locator(OFFER_SAID);
 
 test.describe("resting gaze", () => {
-  test("beside the step Pip rests turned toward it; centred on Welcome he faces the Learner", async ({
+  test("beside the step Pip rests turned toward it; on Welcome he faces the Learner", async ({
     page,
   }) => {
     await page.goto(STEP);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
     await page.goto("/");
-    await expect(pip(page)).toHaveAttribute("data-pip", "hero");
+    // Over the workshop room Welcome's card holds him at the beside size.
+    await expect(pip(page)).toHaveAttribute("data-pip", "beside");
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", FORWARD);
   });
 
-  test("under reduced motion Pip keeps his resting gaze, even when a command is copied", async ({
+  test("under reduced motion Pip keeps his resting gaze, even when a command is inserted", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(STEP);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
-    await page.getByRole("button", { name: /^Copy / }).click();
+    await page.getByRole("button", { name: /^Insert / }).click();
     await page.waitForTimeout(300);
     await expect(pip(page)).toHaveAttribute("data-pip-gaze", REST);
   });
 });
 
-test("Copy turns Pip's gaze to the command, and it comes back to rest", async ({
+test("Insert turns Pip's gaze to the command, and it comes back to rest", async ({
   page,
 }) => {
   const seen = watch(page);
@@ -125,7 +131,7 @@ test("Copy turns Pip's gaze to the command, and it comes back to rest", async ({
       gazes.push(el.getAttribute("data-pip-gaze") ?? "");
     }).observe(el, { attributeFilter: ["data-pip-gaze"] });
   });
-  await page.getByRole("button", { name: /^Copy / }).click();
+  await page.getByRole("button", { name: /^Insert / }).click();
   const looks = () =>
     page.evaluate(() =>
       (window as unknown as { gazes: string[] }).gazes.filter(
@@ -201,6 +207,8 @@ test.describe("the help offer", () => {
     page,
   }) => {
     await page.goto(STEP);
+    // The step is on screen only once the terminal pane's lazy chunk has loaded.
+    await expect(offerSaid(page)).toBeAttached();
     // Every change to the offer's region, with whether it was inert then.
     await page.evaluate(() => {
       const region = document.querySelector("main [data-help-offer-said]");

@@ -266,12 +266,12 @@ test("by keyboard alone: every answer, the send, the reveal and each hint contro
       take: true,
     });
 
-  // The exact command's rung has its Copy, reachable by Tab.
+  // The exact command's rung has its Insert, reachable by Tab.
   await show(page, exactTaken);
-  const copy = page
+  const insert = page
     .locator("[data-hint-rung]")
     .last()
-    .getByRole("button", { name: /^Copy / });
-  await copy.focus();
-  await expect(copy).toBeFocused();
+    .getByRole("button", { name: /^Insert / });
+  await insert.focus();
+  await expect(insert).toBeFocused();
 });

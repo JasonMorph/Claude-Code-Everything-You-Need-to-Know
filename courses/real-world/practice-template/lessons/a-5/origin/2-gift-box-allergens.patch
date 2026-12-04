@@ -1,0 +1,22 @@
+diff --git a/website/order.js b/website/order.js
+index 38ea6ee..2dda2d5 100644
+--- a/website/order.js
++++ b/website/order.js
+@@ -1,7 +1,7 @@
+ // The online order page. Customers choose a Christmas Eve slot and what they
+ // want, and the order goes to the same POST /api/orders as Theo's phone
+ // orders, marked "online".
+-import { SECTIONS, formatPrice, orderTotal, priceOf } from '../lib/menu.js';
++import { SECTIONS, allergensOf, formatPrice, orderTotal, priceOf } from '../lib/menu.js';
+ import { slotText } from '../back-office/view.js';
+ 
+ export const CHRISTMAS_EVE = '2026-12-24';
+@@ -16,7 +16,7 @@ export function onlineItems(menu) {
+ 
+ /** One line of the form: a quantity box, the item, its price and its allergens. */
+ export function itemRow(menu, item) {
+-  const allergens = item.allergens;
++  const allergens = allergensOf(menu, item.id);
+   const contains = allergens ? `Contains: ${allergens.join(', ')}` : 'Ask us about allergens.';
+   return `<li>
+     <label for="qty-${item.id}">${escape(item.name)}, ${formatPrice(priceOf(menu, item.id))}</label>

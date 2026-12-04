@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git runs this before each commit, once the clone points at this folder:
+#   git config core.hooksPath .githooks
+# A non-zero exit from the review stops the commit.
+scripts/review-staged.sh

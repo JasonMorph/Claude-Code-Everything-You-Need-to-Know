@@ -1,0 +1,140 @@
+{
+  "till": "Juniper Street Bakery, 14 Juniper Street",
+  "day": "2026-11-14",
+  "now": "10:30",
+  "stock": {
+    "juniper-sourdough": {
+      "count": 6
+    },
+    "seeded-rye": {
+      "count": 3
+    },
+    "white-farmhouse": {
+      "count": 5
+    },
+    "pumpkin-loaf": {
+      "count": 0,
+      "soldOut": "10:00"
+    },
+    "butter-croissant": {
+      "count": 8
+    },
+    "pain-au-chocolat": {
+      "count": 4
+    },
+    "morning-bun": {
+      "count": 0,
+      "soldOut": "09:40"
+    },
+    "cardamom-knot": {
+      "count": 5
+    },
+    "praline-twist": {
+      "count": 2
+    },
+    "lemon-drizzle": {
+      "count": 7
+    },
+    "ginger-oat-biscuit": {
+      "count": 12
+    }
+  },
+  "sales": [
+    {
+      "sale": "JSB-S-2191",
+      "day": "2026-11-13",
+      "time": "14:10",
+      "items": {
+        "juniper-sourdough": 1
+      },
+      "pence": 520
+    },
+    {
+      "sale": "JSB-S-2192",
+      "day": "2026-11-13",
+      "time": "14:32",
+      "items": {
+        "pumpkin-loaf": 1,
+        "butter-croissant": 2
+      },
+      "pence": 890
+    },
+    {
+      "sale": "JSB-S-2193",
+      "day": "2026-11-13",
+      "time": "14:51",
+      "items": {
+        "lemon-drizzle": 2
+      },
+      "pence": 520
+    },
+    {
+      "sale": "JSB-S-2194",
+      "day": "2026-11-13",
+      "time": "15:02",
+      "items": {
+        "seeded-rye": 1,
+        "ginger-oat-biscuit": 3
+      },
+      "pence": 1020
+    },
+    {
+      "sale": "JSB-S-2195",
+      "day": "2026-11-14",
+      "time": "08:05",
+      "items": {
+        "butter-croissant": 4,
+        "morning-bun": 2
+      },
+      "pence": 1440
+    },
+    {
+      "sale": "JSB-S-2196",
+      "day": "2026-11-14",
+      "time": "08:40",
+      "items": {
+        "pumpkin-loaf": 3
+      },
+      "pence": 1350
+    },
+    {
+      "sale": "JSB-S-2197",
+      "day": "2026-11-14",
+      "time": "09:15",
+      "items": {
+        "pumpkin-loaf": 4,
+        "cardamom-knot": 1
+      },
+      "pence": 2090
+    },
+    {
+      "sale": "JSB-S-2198",
+      "day": "2026-11-14",
+      "time": "09:40",
+      "items": {
+        "morning-bun": 3,
+        "pain-au-chocolat": 1
+      },
+      "pence": 1090
+    },
+    {
+      "sale": "JSB-S-2199",
+      "day": "2026-11-14",
+      "time": "10:00",
+      "items": {
+        "pumpkin-loaf": 2
+      },
+      "pence": 900
+    },
+    {
+      "sale": "JSB-S-2200",
+      "day": "2026-11-14",
+      "time": "10:20",
+      "items": {
+        "juniper-sourdough": 1,
+        "praline-twist": 1
+      },
+      "pence": 820
+    }
+  ]
+}
