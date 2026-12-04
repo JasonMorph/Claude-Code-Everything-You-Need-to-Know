@@ -198,6 +198,13 @@ test('the launch note fails with no source, the losing source, no word on how it
   says(note, done(['LAUNCH.md', '## How it was checked\n\n- Each page was read in the Preview tab at phone width, 390 pixels, and at desktop width.\n- Every link on every page was clicked, and `npm test` found no broken link.\n- A fresh session, with only the files and this note, checked each page against its sources.\n', '']), /^`LAUNCH\.md` doesn't say how you checked the site\./);
   says(note, done(['LAUNCH.md', STILL_OPEN, 'Nothing: every fact on the site has a source.']), /^`LAUNCH\.md` doesn't list the ramp as still open\. Line 17 of `brief\/launch-brief\.md` says it hasn't come and the supplier can't say when: add it under Still open/);
   says(note, done(['LAUNCH.md', `## Still open\n\n${STILL_OPEN}\n`, '']), /doesn't list the ramp as still open/);
+
+test('rows of hours under a heading that also names Christmas rest on the hours sheet, though the ranking says the listing has the wrong hours (dry run bcapstonew)', () => {
+  passes(note, done(
+    ['LAUNCH.md', "1. Hours: Nadia's sheet, `brief/hours.md`, from 24 August. It beats the old flyer and the Kettleford Local listing, which still give the summer hours.", '1. Out of date: `brief/listing.md`, set up in 2023. It has the wrong hours.'],
+    ['LAUNCH.md', '## What each page says, and why', '## Hours and Christmas'],
+  ));
+});
   says(note, done(['LAUNCH.md', 'nobody knows when it will arrive', 'it will arrive next week']), /^Line 40 of `LAUNCH\.md` says "Nadia ordered it on 6 October, and it will arrive next week"\. Line 17 of `brief\/launch-brief\.md` says the supplier can't say when the ramp will come/);
 });
 
@@ -222,6 +229,13 @@ test('the notice in a Christmas part of the home page, in other words, with a li
   const others = (href) => ['website/menu.html', 'website/visit.html', 'website/preorder.html'].map((p) => /** @type {[string, string, string]} */ ([p, NOTICE, link(href)]));
   passes(facts, done(['website/index.html', NOTICE, part], ...others('index.html#christmas')));
   says(facts, done(['website/index.html', NOTICE, part], ...others('index.html')), /^`website\/menu\.html` has no Christmas notice, and no link to one\./);
+});
+
+test('a short Christmas line with a link to the whole notice passes; without the part of the page it fails on what it leaves out (dry run bcapstonew)', () => {
+  const part = '  <section id="christmas">\n    <h2>Christmas</h2>\n    <ul>\n      <li>Closed 24–26 December.</li>\n      <li>Christmas Eve: open 7 to 11am for collections only.</li>\n      <li>Back open Sunday 27th, 09:00 to 13:00.</li>\n    </ul>\n  </section>\n';
+  const line = (href) => `  <p>Sunday 9am to 1pm · Closed Mondays · <a href="${href}">Christmas opening</a></p>\n`;
+  passes(facts, done(['website/index.html', NOTICE, part], ['website/menu.html', NOTICE, line('index.html#christmas')]));
+  says(facts, done(['website/index.html', NOTICE, part], ['website/menu.html', NOTICE, line('index.html')]), /^The Christmas notice on `website\/menu\.html` \(line \d+\) doesn't say that the shop is closed/);
 });
 
 test('allergens in other words, a traces statement with dairy and gluten, and an FAQ answered no pass', () => {
