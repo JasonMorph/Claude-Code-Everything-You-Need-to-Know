@@ -10,9 +10,9 @@
 **Learn Claude Code by doing it, one small step at a time, with Pip cheering you on.**
 
 <a id="start-in-3-steps"></a>
-<a href="https://questerm.com"><img src="assets/readme/play-free-hero.svg" width="471" height="77" alt="Play free in your browser, nothing to install, on questerm.com" /></a>
+<a href="https://questerm.com"><img src="assets/readme/play-free.svg" width="323.6" height="66" alt="Play free in your browser, nothing to install, on questerm.com" /></a> <a href="#play-on-your-machine"><img src="assets/readme/play-local.svg" width="323.6" height="66" alt="Play on your machine, with your Claude subscription" /></a>
 
-<a href="#play-on-your-machine"><img src="assets/readme/play-local.svg" width="235.6" height="60" alt="Play on your machine, with your Claude subscription" /></a> <a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee.svg" width="235.6" height="60" alt="Buy Pip a coffee, to keep Questerm free" /></a>
+<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee.svg" width="183" height="44" alt="Buy Pip a coffee, to keep Questerm free" /></a>
 
 </div>
 
@@ -88,7 +88,7 @@ Release online ordering: split the work, settle reviews that disagree, bound and
 
 Claude Code Quest and Questerm are free, and they stay free because the people who enjoy them chip in. Every coffee goes toward keeping Questerm online and building the next lesson. If Pip helped you, buy him one.
 
-<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee-big.svg" width="263" height="64" alt="Buy Pip a coffee on buymeacoffee.com/questerm" /></a>
+<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee-awake.svg" width="316" height="60" alt="Buy Pip a coffee on buymeacoffee.com/questerm" /></a>
 <br clear="right" />
 
 <a id="-whats-inside"></a><a id="-reading-tips"></a>
