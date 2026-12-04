@@ -9,4 +9,5 @@ export declare function assembleLiveTree(options: {
   repoRoot: string;
   course?: string;
   out?: string;
+  tag?: string;
 }): { tree: string; copied: number; removed: number };

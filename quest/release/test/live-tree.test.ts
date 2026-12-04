@@ -163,6 +163,30 @@ test("a rerun copies only what changed, removes what is gone and commits once mo
   expect(git(again.tree, "status", "--porcelain")).toBe("");
 });
 
+test("a release build's tag is on the tree's commit, and follows it on a rerun", () => {
+  const repo = fixtureRepo();
+  const { tree } = assembleLiveTree({
+    repoRoot: repo,
+    course: "fix",
+    tag: "v2099.01",
+  });
+  expect(git(tree, "rev-parse", "v2099.01^{commit}")).toBe(
+    git(tree, "rev-parse", "HEAD"),
+  );
+  expect(git(tree, "ls-tree", "-r", "--name-only", "v2099.01")).toContain(
+    "course/steps/b-1.md",
+  );
+
+  put(repo, "courses/fix/course/steps/b-1.md", "fix step, edited\n");
+  assembleLiveTree({ repoRoot: repo, course: "fix", tag: "v2099.01" });
+  expect(git(tree, "show", "v2099.01:course/steps/b-1.md")).toBe(
+    "fix step, edited",
+  );
+  expect(git(tree, "rev-parse", "v2099.01^{commit}")).toBe(
+    git(tree, "rev-parse", "HEAD"),
+  );
+});
+
 test("a course without a manifest is refused before anything is written", () => {
   const repo = fixtureRepo();
   expect(() => assembleLiveTree({ repoRoot: repo, course: "missing" })).toThrow(

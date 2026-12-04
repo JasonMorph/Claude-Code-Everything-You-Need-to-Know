@@ -12,7 +12,10 @@
 // The tree is the working tree's tracked and untracked files git does not
 // ignore, so an edit shows without a commit. A rerun copies only what
 // changed and removes what is gone. It is committed once per assembly, so
-// tools that ask git (the page renderer, the release ref) work in it.
+// tools that ask git (the page renderer, the release ref) work in it. A
+// release build (the Publish sets QUEST_RELEASE_TAG) also puts that tag on
+// the tree's commit, so a tool that reads the tree at the release ref works
+// in it too.
 // node_modules is a folder of links: the repository's packages, but
 // @quest/* to the tree's own workspaces, so nothing resolves back to the
 // repository's course.
@@ -182,12 +185,14 @@ function git(dir, args) {
 
 /**
  * Assembles the tree at `out` (build/live by default) and returns what it
- * did: the tree, and how many files it copied and removed.
+ * did: the tree, and how many files it copied and removed. With `tag`, the
+ * tree's commit carries that tag.
  */
 export function assembleLiveTree({
   repoRoot,
   course = LIVE_COURSE,
   out = join(repoRoot, "build/live"),
+  tag,
 } = {}) {
   const root = resolve(repoRoot);
   const tree = resolve(out);
@@ -239,6 +244,7 @@ export function assembleLiveTree({
     if (git(tree, ["status", "--porcelain"]))
       git(tree, ["commit", "-q", "-m", `Live tree: course ${course}`]);
   }
+  if (tag) git(tree, ["update-ref", `refs/tags/${tag}`, "HEAD"]);
   return { tree, copied, removed };
 }
 
@@ -254,7 +260,10 @@ function hasHead(dir) {
 function main() {
   const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
   const [script, ...rest] = process.argv.slice(2);
-  const { tree, copied, removed } = assembleLiveTree({ repoRoot });
+  const { tree, copied, removed } = assembleLiveTree({
+    repoRoot,
+    tag: process.env.QUEST_RELEASE_TAG,
+  });
   const where = relative(process.cwd(), tree) || ".";
   process.stderr.write(
     `Live tree ${where}: course ${LIVE_COURSE}, ${String(copied)} copied, ${String(removed)} removed.\n`,
