@@ -181,8 +181,9 @@ async function pipeline(items, ...stages) {
 const globals = { args, agent, pipeline, parallel, phase: () => {}, log: () => {} };
 for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
 
-// The first statement's `export`, blanked, as Claude Code strips it.
-const body = source.replace(/^﻿/, '').replace(/^((?:\s|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*)export(?=\s+const\s+meta\b)/, '$1      ');
+// The first statement's `export`, blanked, as Claude Code strips it. Each
+// comment ends at its own line end or first `*/`, so no input backtracks.
+const body = source.replace(/^﻿/, '').replace(/^((?:\s|\/\/[^\n]*(?=\n|$)|\/\*(?:[^*]|\*(?!\/))*\*\/)*)export(?=\s+const\s+meta\b)/, '$1      ');
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 try {
   const result = await new AsyncFunction(body)();
