@@ -1042,8 +1042,29 @@ test.describe("the Learning journey at every width", () => {
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/#/journey");
       await fontsSettled(page);
-      // Each Level card's Electives summary comes after the tabs (244).
-      await page.locator("[data-level-footer] summary").last().focus();
+      // The Level's stage, with its Show the whole Level control, comes in
+      // once the Scene has drawn: wait for that, or for its still, so the
+      // order Tab walks is the same on a slow runner as on a fast one.
+      await page.waitForFunction(
+        () =>
+          document.querySelector("[data-scene]") === null ||
+          document.querySelector("[data-scene][data-scene-stopped]") !== null ||
+          document.querySelector("[data-scene] img[data-scene-still]") !==
+            null ||
+          document.querySelector(
+            "[data-scene-canvas] canvas[data-scene-pip-mode]",
+          ) !== null,
+        undefined,
+        { timeout: 30_000 },
+      );
+      // Each Level card's Electives summary comes after the tabs (244), and
+      // the stage's control, where the stage shows, after that.
+      const whole = page.locator("[data-journey-whole] button");
+      await (
+        (await whole.count()) > 0
+          ? whole
+          : page.locator("[data-level-footer] summary").last()
+      ).focus();
       const top = await page
         .locator("[data-top]")
         .evaluate((el) => el.getBoundingClientRect().bottom);
