@@ -15,8 +15,8 @@ const STATEMENTS = [
   ["requests addressed to `127.0.0.1` or `localhost`", [[server("trust.test.ts"), "X-Forwarded-Host"], [server("launch.test.ts"), "in a codespace is the forwarded https address alone, and nothing opens"]]],
   ["cannot make it act", [[server("trust.test.ts"), "a cross-site Origin is refused"], [server("trust.test.ts"), "another local port's Origin is refused"], [server("trust.test.ts"), "no GET or HEAD route changes the revision or dispatches"]]],
   ["must be the root of a git repository inside your home folder", [[server("folders.test.ts"), "a refused path"], [server("dir.test.ts"), "a folder outside home is refused"]]],
-  ["writes only to `.practice/`", [[host("read-only.test.mjs"), "write only through the store"]]],
-  ["runs only the Checks, read-only git commands", [[host("read-only.test.mjs"), "start only the Check child and read-only git"], [server("folders.test.ts"), "the server's only child processes are git rev-parse and the browser opener"]]],
+  ["writes only to `.practice/` and to `project/`", [[host("read-only.test.mjs"), "write only through the store"], [host("read-only.test.mjs"), "the lesson folders may write, run git init, add and commit"], [host("lesson-folders.test.mjs"), "another Lesson sets the folder aside with its work, and coming back restores it"]]],
+  ["runs only the Checks, read-only git commands", [[host("read-only.test.mjs"), "start only the Check child and read-only git"], [host("read-only.test.mjs"), "run the course's lay-origin.mjs once, and nothing more"], [server("folders.test.ts"), "the server's only child processes are git rev-parse, the browser opener and the built-in terminal's bridge"], [server("terminals.test.ts"), "runs what is typed in a real shell, in its folder"]]],
   ["make no network request", [[host("read-only.test.mjs"), "the engine and the host make no network call"]]],
   ["never a header value or a cookie", [[server("redaction.test.ts"), "writes no header value, cookie or token"]]],
 ];
