@@ -11,7 +11,7 @@ Everything is made in one small kitchen that also handles nuts, sesame, soya, mi
 | Juniper sourdough, 800 g | £5.20 | Wheat flour, water, salt | Gluten (wheat) |
 | Seeded rye, 600 g | £4.80 | Rye and wheat flour, sunflower, pumpkin and sesame seeds | Gluten (rye, wheat), sesame |
 | White farmhouse loaf | £3.80 | Wheat flour, milk powder, butter, yeast, salt | Gluten (wheat), milk |
-| Pumpkin loaf | £4.50 | New this autumn. I'm still changing the recipe | Not confirmed yet. Don't tell customers anything until I've checked |
+| Pumpkin loaf | £4.50 | New this autumn. I'm still changing the recipe | Not confirmed yet. Don't tell customers what's in it until I've checked |
 
 ## Pastries
 
