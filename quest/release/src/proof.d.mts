@@ -64,6 +64,12 @@ export function lessonsFailThenPass(options: {
   solutionsDir?: string;
   ids?: string[];
 }): Promise<{ fresh: StepResult; replay: StepResult }>;
+export function claimLink(link: string | null): Promise<string | null>;
+export function firstSnapshot(
+  url: string,
+  deadlineMs?: number,
+  secret?: string | null,
+): Promise<unknown>;
 export function startLearn(
   dir: string,
   options?: { env?: NodeJS.ProcessEnv; deadlineMs?: number },

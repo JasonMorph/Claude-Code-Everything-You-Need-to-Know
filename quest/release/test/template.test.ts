@@ -31,8 +31,7 @@ import {
   templateReadme,
   type Manifest,
 } from "../src/template.mjs";
-import { startLearn } from "../src/proof.mjs";
-import { claimLink, firstSnapshot } from "../src/upgrade.mjs";
+import { claimLink, firstSnapshot, startLearn } from "../src/proof.mjs";
 import { removeTemp, repoRoot, tempDir } from "./pages-fixture";
 import {
   REF,

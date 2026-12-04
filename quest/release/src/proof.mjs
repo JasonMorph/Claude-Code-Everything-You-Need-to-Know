@@ -545,6 +545,62 @@ export function stopProblems({ code, signal, timedOut, stopLine, portFree }) {
   return problems;
 }
 
+/**
+ * The session secret a printed link's launch code buys, claimed as the page
+ * claims it (quest/server/src/session.ts), or null for a link without one.
+ */
+export async function claimLink(link) {
+  const code = link === null ? null : /#k-([\w-]{22})$/.exec(link)?.[1];
+  if (code === undefined || code === null) return null;
+  const origin = new URL(link).origin;
+  const response = await fetch(`${origin}/api/session/claim`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ code }),
+  });
+  const body = await response.json();
+  if (typeof body.secret !== "string")
+    throw new Error(`the launch code was refused: ${JSON.stringify(body)}`);
+  return body.secret;
+}
+
+/**
+ * The first `event: snapshot` frame's data from an SSE stream at `url`,
+ * with the session `secret` when the app asks for one.
+ */
+export async function firstSnapshot(url, deadlineMs = 10_000, secret = null) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), deadlineMs);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      ...(secret === null
+        ? {}
+        : { headers: { Authorization: `Bearer ${secret}` } }),
+    });
+    if (response.status !== 200)
+      throw new Error(`GET ${url} answered ${String(response.status)}`);
+    const decoder = new TextDecoder();
+    let text = "";
+    for await (const chunk of response.body) {
+      text += decoder.decode(chunk, { stream: true });
+      for (const frame of text.split(/\r?\n\r?\n/).slice(0, -1)) {
+        const lines = frame.split(/\r?\n/);
+        if (!lines.includes("event: snapshot")) continue;
+        const data = lines
+          .filter((l) => l.startsWith("data:"))
+          .map((l) => l.slice(5).trimStart())
+          .join("\n");
+        return JSON.parse(data);
+      }
+    }
+    throw new Error(`${url} closed before a snapshot`);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 export function startLearn(
   dir,
   { env = process.env, deadlineMs = 10_000 } = {},
