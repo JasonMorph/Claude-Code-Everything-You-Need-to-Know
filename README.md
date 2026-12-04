@@ -16,15 +16,16 @@
 
 </div>
 
-<a id="help-that-fades-as-you-learn"></a>
-## Meet Pip
+<a id="meet-pip"></a><a id="help-that-fades-as-you-learn"></a>
+## What you build
 
-Juniper Street Bakery needs a website, a back office and online ordering, and you build all three with Claude Code. Read a step, try it in the terminal beside it, and the app checks your work. Pip cheers when it passes and helps when it doesn't, with help that fades as you learn each skill.
+Juniper Street Bakery needs a website, a back office and online ordering. You build all three with Claude Code, one level at a time.
 
-<p align="center">
-  <!-- Captured on 2026-11-02 from the Claude Code Quest app on its practice stream, against the guide baseline Claude Code v2.1.309 (stable). -->
-  <img src="assets/readme/pip-step-done.gif" width="640" alt="In Claude Code Quest, the Learner corrects the claim in step 9 of Beginner lesson 1: the step's check passes, its progress dash turns green, Pip, a small blocky robot with two antennas, throws his arms up with sparks around him, and his speech bubble says That step is done." />
-</p>
+<!-- Captured on 2026-12-04 from a build of Questerm's landing page: its course section, What you finish at each stop, without the cards' Badge counts. -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/questerm-course-dark.gif" />
+  <img src="assets/readme/questerm-course-light.gif" width="830" alt="Three course cards, one per level. Beginner, The bakery's website: four pages checked at phone and desktop width, then LAUNCH.md, which shows Nadia why every fact is right; 6 lessons and 1 lab. Intermediate, The back office: a staff tool where Theo takes phone orders into pickup slots, sees orders and stock and prints allergen labels, plus the kit that lets Sam extend it; 6 lessons and 3 labs. Advanced, Online ordering: the website's order page, the back office and the kitchen list on one API, released through CI, with dots of light carrying an order along the wires through /api/orders; 6 lessons and 4 labs. Each card ends with the level's row of Badges." />
+</picture>
 
 ## Two ways to play
 
@@ -35,16 +36,18 @@ Juniper Street Bakery needs a website, a back office and online ordering, and yo
 <a id="install"></a><a id="try-it-now"></a><a id="already-have-a-practice-copy"></a>
 ### Play on your machine
 
-The same lessons, against your real Claude Code, in a terminal built into the app. You need Claude Code set up ([Quickstart](https://code.claude.com/docs/en/quickstart)), Node.js 22 or later, and git.
+The same lessons with your real Claude Code, in a terminal built into the app. You need Claude Code ([Quickstart](https://code.claude.com/docs/en/quickstart)), Node.js 22 or later, and git.
 
-1. **Make your practice copy.** Open [claude-code-practice](https://github.com/wesammustafa/claude-code-practice), select **Use this template** > **Create a new repository**, and clone your copy. Or open your copy in a Codespace.
-2. **Start the app** at the root of your copy:
+1. **Make your copy.** On [claude-code-practice](https://github.com/wesammustafa/claude-code-practice), select **Use this template** > **Create a new repository**, then clone your new repository.
+2. **Start the app** at the root of your copy. There's nothing to install first.
 
    ```bash
    npm run learn
    ```
 
-3. **Start Claude Code in its terminal.** Each lesson opens the app's terminal in `project/`: type `claude`, and follow the step.
+   It opens in your browser. If it doesn't, open the link it prints.
+
+3. **Start Claude Code in the app's terminal.** Each lesson opens that terminal in `project/`. Type `claude` there and follow the step.
 
 The app itself has no AI in it, never runs Claude Code for you, and makes no request over the internet.
 
@@ -60,7 +63,7 @@ One bakery, three levels. Every lesson earns a Badge, and each level ends with a
 New to Claude Code? Start here.<br clear="left" />
 
 Make the bakery's website true before its address goes on the window: brief Claude, check every claim, steer and undo, then launch.\
-5 lessons and a capstone, about 2 hours 15 minutes · [Start&nbsp;Beginner](courses/real-world/docs/beginner/README.md)
+5 lessons and a capstone, about 2 hours 15 minutes · [Start&nbsp;Beginner](https://questerm.com/lesson/b-1/)
 
 <img src="assets/readme/pip-explaining.png" align="left" width="88" height="88" alt="Pip points a little stick at the Intermediate level, explaining." />
 
@@ -68,7 +71,7 @@ Make the bakery's website true before its address goes on the window: brief Clau
 Once Beginner feels easy.<br clear="left" />
 
 Build a back office another developer can extend: memory, a skill, access rules, a second reviewer and an outside tool.\
-5 lessons and a capstone, about 3 hours · [Start&nbsp;Intermediate](courses/real-world/docs/intermediate/README.md)
+5 lessons and a capstone, about 3 hours · [Start&nbsp;Intermediate](https://questerm.com/lesson/i-2/)
 
 <img src="assets/readme/pip-success.png" align="left" width="88" height="88" alt="Pip throws both arms up in a burst of sparks." />
 
@@ -76,7 +79,7 @@ Build a back office another developer can extend: memory, a skill, access rules,
 Once Intermediate feels easy.<br clear="left" />
 
 Release online ordering: split the work, settle reviews that disagree, bound and recover unattended runs, then make the launch-day call.\
-5 lessons and a capstone, about 3 hours 30 minutes · [Start&nbsp;Advanced](courses/real-world/docs/advanced/README.md)
+5 lessons and a capstone, about 3 hours 30 minutes · [Start&nbsp;Advanced](https://questerm.com/lesson/a-2/)
 
 ## Keep Pip awake
 
