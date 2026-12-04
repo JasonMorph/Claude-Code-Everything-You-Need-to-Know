@@ -1,6 +1,6 @@
 # Models, effort and cost
 
-<sub>Topic · Verified against Claude Code v2.1.309 (stable) on 2026-11-02</sub>
+<sub>Topic · Verified against Claude Code v2.1.311 (stable) on 2026-12-04</sub>
 
 Which model and effort level a task needs, and what a session costs.
 

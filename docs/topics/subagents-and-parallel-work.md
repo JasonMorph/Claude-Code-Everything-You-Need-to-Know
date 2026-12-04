@@ -1,6 +1,6 @@
 # Subagents and parallel work
 
-<sub>Topic · Verified against Claude Code v2.1.309 (stable) on 2026-11-02</sub>
+<sub>Topic · Verified against Claude Code v2.1.311 (stable) on 2026-12-04</sub>
 
 Ways to split work across contexts and sessions: subagents, worktrees, `/batch`, dynamic workflows and agent teams.
 

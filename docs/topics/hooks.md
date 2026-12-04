@@ -1,6 +1,6 @@
 # Hooks
 
-<sub>Topic · Verified against Claude Code v2.1.309 (stable) on 2026-11-02</sub>
+<sub>Topic · Verified against Claude Code v2.1.311 (stable) on 2026-12-04</sub>
 
 Commands that run at fixed points in a session, so a rule holds without relying on Claude to remember it.
 

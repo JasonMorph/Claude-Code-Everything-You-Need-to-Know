@@ -1,6 +1,6 @@
 # Topics
 
-<sub>Verified against Claude Code v2.1.309 (stable) on 2026-11-02</sub>
+<sub>Verified against Claude Code v2.1.311 (stable) on 2026-12-04</sub>
 
 Each topic page lists the course's lessons and labs that teach it, in level order, and the official docs. Topic pages link; they don't teach.
 

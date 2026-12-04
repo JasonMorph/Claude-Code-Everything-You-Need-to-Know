@@ -1,6 +1,6 @@
 # Feature map
 
-<sub>Verified against Claude Code v2.1.309 (stable) on 2026-11-02</sub>
+<sub>Verified against Claude Code v2.1.311 (stable) on 2026-12-04</sub>
 
 Every current Claude Code feature and surface a Learner is likely to meet, with its stability label in the docs' own words and the plans or providers that have it. Each feature links its official page and, where a course lesson or lab teaches it, the course pages that teach it. For what changed recently, see the official [CHANGELOG](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md) and [What's new](https://code.claude.com/docs/en/whats-new).
 

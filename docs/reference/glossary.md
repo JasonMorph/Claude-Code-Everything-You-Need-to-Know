@@ -1,6 +1,6 @@
 # Glossary
 
-<sub>Verified against Claude Code v2.1.309 (stable) on 2026-11-02</sub>
+<sub>Verified against Claude Code v2.1.311 (stable) on 2026-12-04</sub>
 
 The words this guide uses for its own parts. For Claude Code's terms, such as hooks, subagents or compaction, see the official [Glossary](https://code.claude.com/docs/en/glossary).
 
