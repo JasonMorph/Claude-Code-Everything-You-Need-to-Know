@@ -12,8 +12,6 @@
 <a id="start-in-3-steps"></a>
 <a href="https://questerm.com"><img src="assets/readme/play-free.svg" width="323.6" height="66" alt="Play free in your browser, nothing to install, on questerm.com" /></a> <a href="#play-on-your-machine"><img src="assets/readme/play-local.svg" width="323.6" height="66" alt="Play on your machine, with your Claude subscription" /></a>
 
-<a href="https://buymeacoffee.com/questerm"><img src="assets/readme/coffee.svg" width="183" height="44" alt="Buy Pip a coffee, to keep Questerm free" /></a>
-
 </div>
 
 <a id="meet-pip"></a><a id="help-that-fades-as-you-learn"></a>
@@ -57,29 +55,29 @@ The app itself has no AI in it, never runs Claude Code for you, and makes no req
 One bakery, three levels. Every lesson earns a Badge, and each level ends with a capstone.
 
 <!-- Pip's three portraits were rendered on 2026-11-05 from his rig (quest/client/pip/pip.riv) in Claude Code Quest's web runtime: Curious, Explaining and Success. -->
-<img src="assets/readme/pip-curious.png" align="left" width="88" height="88" alt="Pip tilts his head under a pixel question mark, curious." />
-
 ### Beginner
-New to Claude Code? Start here.<br clear="left" />
 
+<img src="assets/readme/pip-curious.png" align="right" width="88" height="88" alt="Pip tilts his head under a pixel question mark, curious." />
+
+New to Claude Code? Start here.\
 Make the bakery's website true before its address goes on the window: brief Claude, check every claim, steer and undo, then launch.\
-5 lessons and a capstone, about 2 hours 15 minutes · [Start&nbsp;Beginner](https://questerm.com/lesson/b-1/)
-
-<img src="assets/readme/pip-explaining.png" align="left" width="88" height="88" alt="Pip points a little stick at the Intermediate level, explaining." />
+5 lessons and a capstone, about 2 hours 15 minutes · [Start&nbsp;Beginner](https://questerm.com/lesson/b-1/)<br clear="right" />
 
 ### Intermediate
-Once Beginner feels easy.<br clear="left" />
 
+<img src="assets/readme/pip-explaining.png" align="right" width="88" height="88" alt="Pip points a little stick at the Intermediate level, explaining." />
+
+Once Beginner feels easy.\
 Build a back office another developer can extend: memory, a skill, access rules, a second reviewer and an outside tool.\
-5 lessons and a capstone, about 3 hours · [Start&nbsp;Intermediate](https://questerm.com/lesson/i-2/)
-
-<img src="assets/readme/pip-success.png" align="left" width="88" height="88" alt="Pip throws both arms up in a burst of sparks." />
+5 lessons and a capstone, about 3 hours · [Start&nbsp;Intermediate](https://questerm.com/lesson/i-2/)<br clear="right" />
 
 ### Advanced
-Once Intermediate feels easy.<br clear="left" />
 
+<img src="assets/readme/pip-success.png" align="right" width="88" height="88" alt="Pip throws both arms up in a burst of sparks." />
+
+Once Intermediate feels easy.\
 Release online ordering: split the work, settle reviews that disagree, bound and recover unattended runs, then make the launch-day call.\
-5 lessons and a capstone, about 3 hours 30 minutes · [Start&nbsp;Advanced](https://questerm.com/lesson/a-2/)
+5 lessons and a capstone, about 3 hours 30 minutes · [Start&nbsp;Advanced](https://questerm.com/lesson/a-2/)<br clear="right" />
 
 ## Keep Pip awake
 
@@ -128,18 +126,6 @@ Claude Code Quest and Questerm are free, and they stay free because the people w
 
 </details>
 
----
-
-<div align="center">
-
-**If Claude Code Quest helped you, a star helps other learners find it.**
-
-[PolyForm Noncommercial License 1.0.0](LICENSE) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Report something stale](https://github.com/wesammustafa/Claude-Code-Quest/issues/new?template=stale-content.yml)
-
-<sub>Independent community guide, not affiliated with or endorsed by Anthropic.</sub>
-
-</div>
-
 <a id="how-the-guide-stays-current"></a><a id="links-from-the-previous-edition"></a><a id="sdlc"></a><a id="what-are-llms-and-how-do-they-differ-from-ai-tools-like-claude-code"></a><a id="what-is-claude-code"></a><a id="claude-code-setup"></a><a id="1-install"></a><a id="2-authenticate"></a><a id="3-run-your-first-prompt"></a><a id="prompt-engineering-deep-dive"></a><a id="1-explore--plan--code--commit"></a><a id="2-test-driven-workflow-write-tests--code--commit"></a><a id="4-optional-generate-a-claudemd"></a><a id="3-visual-iteration-code--screenshot--iterate--commit"></a><a id="claude-opus-46-the-latest-powerhouse"></a><a id="claude-opus-47-the-latest-flagship"></a><a id="the-claude-5-era-todays-model-lineup"></a><a id="effort-levels"></a><a id="4-effort-levels--how-hard-claude-thinks"></a><a id="claude-commands"></a><a id="built-in-slash-commands"></a><a id="day-1-essentials"></a><a id="custom-slash-commands"></a><a id="claude-skills"></a><a id="your-first-skill-in-3-minutes"></a><a id="want-more-depth"></a><a id="what-are-skills"></a><a id="built-in-vs-custom-skills"></a><a id="skills-faq"></a><a id="creating-custom-skills"></a><a id="available-skills-reference"></a><a id="using-skills-in-workflow"></a><a id="troubleshooting-skills"></a><a id="skills-best-practices"></a><a id="hooks"></a><a id="setting-up-claude-hooks"></a><a id="setting-up-hooks"></a><a id="hook-events"></a><a id="hook-input"></a><a id="hook-output"></a><a id="security-considerations"></a><a id="hook-execution-details-and-debugging"></a><a id="execution--debugging"></a><a id="2-general-purpose-subagents--when-one-claude-isnt-enough"></a><a id="3-specialized-subagents--drop-in-role-prompts"></a><a id="ai-agents"></a><a id="running-agents-in-parallel"></a><a id="subagents--running-agents-in-parallel"></a><a id="orchestrating-specialists-from-the-main-session"></a><a id="1-git-worktrees--parallel-branches-parallel-sessions"></a><a id="agent-teams-experimental---2026"></a><a id="agent-teams-experimental"></a><a id="enable-it"></a><a id="the-example-that-justifies-the-cost"></a><a id="staff-a-team-with-the-role-prompts-you-already-have"></a><a id="three-things-that-catch-people-out"></a><a id="monitoring-and-the-naming-trap"></a><a id="best-practices"></a><a id="dynamic-workflows"></a><a id="try-it-in-2-minutes--no-script-required"></a><a id="starting-your-own"></a><a id="beyond-one-terminal--the-2026-automation-surface"></a><a id="model-context-protocol-mcp"></a><a id="the-nm-problem-mcp-solves"></a><a id="three-pillars"></a><a id="the-mcp-registry--self-discovering-agents"></a><a id="the-mcp-ecosystem-today"></a><a id="fast-mode"></a><a id="fast-mode-"></a><a id="beyond-your-own-skills--the-ecosystem"></a><a id="featured-mcp-servers"></a><a id="more-mcp-servers-worth-knowing"></a><a id="super-claude-framework"></a><a id="the-bmad-method--ai-agent-framework"></a><a id="updates--deprecations-february-2026"></a><a id="updates--deprecations"></a><a id="updates--deprecations-as-of-july-2026"></a><a id="faq"></a><a id="references"></a><a id="steal-this-setup"></a><a id="5-bonus-steal-this-repos-setup"></a><a id="-when-to-use-what"></a>
 
 <details>
@@ -176,3 +162,15 @@ The previous edition's README sections moved:
 - **When to use what:** moved to [When to use what](docs/intermediate/README.md#when-to-use-what).
 
 </details>
+
+---
+
+<div align="center">
+
+**If Claude Code Quest helped you, a star helps other learners find it.**
+
+[PolyForm Noncommercial License 1.0.0](LICENSE) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Report something stale](https://github.com/wesammustafa/Claude-Code-Quest/issues/new?template=stale-content.yml)
+
+<sub>Independent community guide, not affiliated with or endorsed by Anthropic.</sub>
+
+</div>
