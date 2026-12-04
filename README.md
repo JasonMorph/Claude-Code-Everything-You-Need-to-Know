@@ -55,29 +55,29 @@ The app itself has no AI in it, never runs Claude Code for you, and makes no req
 One bakery, three levels. Every lesson earns a Badge, and each level ends with a capstone.
 
 <!-- Pip's three portraits were rendered on 2026-11-05 from his rig (quest/client/pip/pip.riv) in Claude Code Quest's web runtime: Curious, Explaining and Success. -->
-### Beginner
+### <img src="assets/readme/pip-curious.png" align="right" width="88" height="88" alt="Pip, curious" />Beginner
 
-<img src="assets/readme/pip-curious.png" align="right" width="88" height="88" alt="Pip tilts his head under a pixel question mark, curious." />
+*New to Claude Code? Start here.*\
+Make the bakery's website true before its address goes on the window: brief Claude, check every claim, steer and undo, then launch.
 
-New to Claude Code? Start here.\
-Make the bakery's website true before its address goes on the window: brief Claude, check every claim, steer and undo, then launch.\
-5 lessons and a capstone, about 2 hours 15 minutes · [Start&nbsp;Beginner](https://questerm.com/lesson/b-1/)<br clear="right" />
+5 lessons and a capstone · about&nbsp;2&nbsp;hours&nbsp;15&nbsp;minutes\
+[Start&nbsp;Beginner&nbsp;→](https://questerm.com/lesson/b-1/)<br clear="right" />
 
-### Intermediate
+### <img src="assets/readme/pip-explaining.png" align="right" width="88" height="88" alt="Pip, explaining" />Intermediate
 
-<img src="assets/readme/pip-explaining.png" align="right" width="88" height="88" alt="Pip points a little stick at the Intermediate level, explaining." />
+*Once Beginner feels easy.*\
+Build a back office another developer can extend: memory, a skill, access rules, a second reviewer and an outside tool.
 
-Once Beginner feels easy.\
-Build a back office another developer can extend: memory, a skill, access rules, a second reviewer and an outside tool.\
-5 lessons and a capstone, about 3 hours · [Start&nbsp;Intermediate](https://questerm.com/lesson/i-2/)<br clear="right" />
+5 lessons and a capstone · about&nbsp;3&nbsp;hours\
+[Start&nbsp;Intermediate&nbsp;→](https://questerm.com/lesson/i-2/)<br clear="right" />
 
-### Advanced
+### <img src="assets/readme/pip-success.png" align="right" width="88" height="88" alt="Pip, cheering" />Advanced
 
-<img src="assets/readme/pip-success.png" align="right" width="88" height="88" alt="Pip throws both arms up in a burst of sparks." />
+*Once Intermediate feels easy.*\
+Release online ordering: split the work, settle reviews that disagree, bound and recover unattended runs, then make the launch-day call.
 
-Once Intermediate feels easy.\
-Release online ordering: split the work, settle reviews that disagree, bound and recover unattended runs, then make the launch-day call.\
-5 lessons and a capstone, about 3 hours 30 minutes · [Start&nbsp;Advanced](https://questerm.com/lesson/a-2/)<br clear="right" />
+5 lessons and a capstone · about&nbsp;3&nbsp;hours&nbsp;30&nbsp;minutes\
+[Start&nbsp;Advanced&nbsp;→](https://questerm.com/lesson/a-2/)<br clear="right" />
 
 ## Keep Pip awake
 
