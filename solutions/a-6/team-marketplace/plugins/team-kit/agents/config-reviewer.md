@@ -4,7 +4,7 @@
 # Side effects: none. Its only tools are Read, Grep and Glob: it can read and search files, and can't edit them or run commands.
 # Requires: Claude Code. Platforms: any.
 # Remove: delete agents/config-reviewer.md from the team-kit plugin, or turn the plugin off.
-# Tested in Claude Code v2.1.285 (stable) on macOS, 2026-10-09
+# Not yet tested in a session at this edition's version
 name: config-reviewer
 description: Reviews the repository's shared Claude Code configuration (.claude/settings.json, CLAUDE.md, .claude/rules/, .mcp.json and the team marketplace) for allow rules that are too broad, secrets, personal settings that reached the repository and broken references, and reports findings by severity. Use before committing a change to the shared setup. Read-only.
 tools: Read, Grep, Glob

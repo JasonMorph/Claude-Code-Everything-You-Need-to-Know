@@ -4,7 +4,7 @@
 # Side effects: none. Its only tools are Read, Grep and Glob: it can read and search files, and can't edit them or run commands.
 # Requires: Claude Code. Platforms: any.
 # Remove: delete .claude/agents/security-reviewer.md.
-# Tested in Claude Code v2.1.285 (stable) on macOS, 2026-10-09
+# Not yet tested in a session at this edition's version
 name: security-reviewer
 description: Reviews code changes for security problems (injection, unsafe input handling, exposed secrets, and missing authentication or authorization checks) and reports findings by severity. Use after changing code that handles input, credentials or access. Read-only; give it the changed files or a saved diff to review.
 tools: Read, Grep, Glob
