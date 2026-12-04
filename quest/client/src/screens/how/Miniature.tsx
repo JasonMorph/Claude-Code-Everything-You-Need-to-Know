@@ -182,12 +182,12 @@ function PageCard({
         Fix the opening hours
       </p>
       <div className="flex items-center gap-1.5 rounded-md bg-code-bg px-2 py-1.5">
-        <span className="min-w-0 flex-1 truncate font-mono text-[0.625rem] text-code-text sm:text-xs">
+        <span className="min-w-0 flex-1 truncate font-mono text-2xs text-code-text sm:text-xs">
           fix the hours on the home page
         </span>
         <span
           className={cx(
-            "shrink-0 rounded-sm px-1.5 py-0.5 text-[0.625rem] font-semibold transition-colors duration-(--duration-base) sm:text-xs",
+            "shrink-0 rounded-sm px-1.5 py-0.5 text-2xs font-semibold transition-colors duration-(--duration-base) sm:text-xs",
             inserted
               ? "bg-accent text-accent-ink"
               : "bg-code-control text-code-text",
@@ -198,7 +198,7 @@ function PageCard({
       </div>
       <div
         className={cx(
-          "flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[0.625rem] transition-colors duration-(--duration-slow) sm:text-xs",
+          "flex items-center gap-1.5 rounded-md px-1.5 py-1 text-2xs transition-colors duration-(--duration-slow) sm:text-xs",
           checked ? "bg-pass-soft text-pass" : "text-muted",
         )}
       >
@@ -208,7 +208,7 @@ function PageCard({
       </div>
       <span
         className={cx(
-          "justify-self-end rounded-md px-2 py-1 text-[0.625rem] font-semibold transition-colors duration-(--duration-slow) sm:text-xs",
+          "justify-self-end rounded-md px-2 py-1 text-2xs font-semibold transition-colors duration-(--duration-slow) sm:text-xs",
           checked ? "bg-accent text-accent-ink" : "bg-surface-2 text-muted",
         )}
       >
@@ -233,11 +233,11 @@ function TerminalCard({
     <div className="overflow-hidden rounded-lg border border-line bg-code-bg shadow-sm">
       <div className="flex items-center gap-1.5 border-b border-code-line px-2.5 py-1.5">
         {mark && <Mark n={2} shown={inserted} />}
-        <span className="font-mono text-[0.625rem] text-code-muted sm:text-xs">
+        <span className="font-mono text-2xs text-code-muted sm:text-xs">
           Terminal 1
         </span>
       </div>
-      <div className="grid min-h-24 content-start gap-1.5 p-2.5 font-mono text-[0.625rem] text-code-text sm:min-h-32 sm:text-xs">
+      <div className="grid min-h-24 content-start gap-1.5 p-2.5 font-mono text-2xs text-code-text sm:min-h-32 sm:text-xs">
         <p>
           <span className="text-ansi-cyan">~/project</span>
           <span className="text-code-muted"> $ </span>
@@ -265,13 +265,13 @@ function TerminalCard({
 
 function Cursor() {
   return (
-    <span className="inline-block h-[1.1em] w-[0.55em] translate-y-[0.15em] animate-breathe bg-code-text" />
+    <span className="inline-block h-cursor-h w-cursor-w translate-y-cursor-drop animate-breathe bg-code-text" />
   );
 }
 
 function FolderChip({ changed }: { changed: boolean }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[0.625rem] sm:text-xs">
+    <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs sm:text-xs">
       <Icon name="editor" size="sm" className="text-muted" />
       <span className="font-mono text-text">project/</span>
       <span className="min-w-0 flex-1 truncate font-mono text-muted">

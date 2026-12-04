@@ -266,7 +266,7 @@ function TourStops({ stops }: { stops: readonly Stop[] }) {
           aria-describedby={lineId}
           data-tour-card=""
           className={cx(
-            "fixed grid w-[min(22rem,calc(100vw-1.5rem))] gap-3 rounded-xl border border-line bg-surface p-4 shadow-lg",
+            "fixed grid w-[min(var(--container-tour),var(--container-window))] gap-3 rounded-xl border border-line bg-surface p-4 shadow-lg",
             move,
             cardAt === null && "invisible",
           )}

@@ -38,6 +38,10 @@
   --*: initial;
 
   --spacing: 0.25rem;
+  /* A blinking terminal cursor, sized to the text it sits in. */
+  --spacing-cursor-h: 1.1em;
+  --spacing-cursor-w: 0.55em;
+  --spacing-cursor-drop: 0.15em;
   --breakpoint-sm: 30rem;
   --breakpoint-md: 48rem;
   --breakpoint-lg: 64rem;
@@ -49,6 +53,8 @@
   --container-hero: 40rem;
   --container-moment: 30rem;
   --container-sheet: 27.5rem;
+  /* The tour's card beside the part of the screen it lights. */
+  --container-tour: 22rem;
   /* The wide sheet that reads a lesson page: its own measure, not the column's. */
   --container-reading: 47.5rem;
   --container-measure: 66ch;
@@ -207,6 +213,8 @@
   --default-font-family: var(--font-sans);
   --default-mono-font-family: var(--font-mono);
 
+  /* The miniature screen's text in How it works. */
+  --text-2xs: 0.625rem;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1rem;
   --text-sm: 0.84375rem;
