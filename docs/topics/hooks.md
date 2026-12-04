@@ -6,7 +6,7 @@ Commands that run at fixed points in a session, so a rule holds without relying 
 
 ## Lessons
 
-- Intermediate: [Enforce a rule with a hook](../intermediate/05-hooks.md)
+- Intermediate lab: [Hooks that fail closed](../../courses/real-world/docs/intermediate/lab-hooks-fail-closed.md)
 
 ## Official docs
 

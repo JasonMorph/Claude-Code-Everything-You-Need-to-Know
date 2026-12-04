@@ -61,6 +61,21 @@ export function isStub(markdown) {
   return /^This (?:maintainer-only )?page moved\b/.test(headerLine(markdown) ?? '');
 }
 
+// Whether a page of the guide's earlier course is retired: it sits in a level
+// folder and the paragraph after its header line opens with "**Retired.**".
+// That course was retired in edition v2027.01; its pages stay only because
+// Claude Code Quest's tests are built from them, so they keep the Stamp they
+// had and no edition re-stamps them.
+const LEVEL_PAGE = /^docs\/(beginner|intermediate|advanced)\//;
+export function isRetired(path, markdown) {
+  if (!LEVEL_PAGE.test(path)) return false;
+  const lines = markdown.split(/\r?\n/);
+  const h1 = lines.findIndex((l) => /^# \S/.test(l));
+  if (h1 === -1) return false;
+  const filled = lines.slice(h1 + 1).filter((l) => l.trim() !== '');
+  return /^\*\*Retired\.\*\* /.test(filled[1] ?? '');
+}
+
 // Parses a page's Stamp: { version, date } or { error }.
 export function readStamp(markdown) {
   const line = headerLine(markdown);

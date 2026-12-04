@@ -6,11 +6,9 @@ What Claude Code may do without asking, and how to keep it away from what it sho
 
 ## Lessons
 
-- Beginner: [Permission modes and plan mode](../beginner/02-permission-modes-and-plan-mode.md)
-- Beginner: [Your first change, from request to commit](../beginner/03-first-change.md)
-- Intermediate: [Permissions, settings scopes and the sandbox](../intermediate/04-permissions-and-sandbox.md)
-- Advanced: [Put bounds on autonomous runs](../advanced/07-bounded-runs.md)
-- Advanced Elective: [Dev containers](../advanced/electives/dev-containers.md)
+- Beginner: [Give Claude a clear job](../../courses/real-world/docs/beginner/02-give-claude-a-clear-job.md)
+- Intermediate: [Decide what each part may touch](../../courses/real-world/docs/intermediate/03-decide-what-each-part-may-touch.md)
+- Advanced: [Bound an unattended run](../../courses/real-world/docs/advanced/03-bound-an-unattended-run.md)
 
 ## Official docs
 

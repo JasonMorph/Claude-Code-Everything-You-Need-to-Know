@@ -104,19 +104,7 @@ Claude Code Quest and Questerm are free, and they stay free because the people w
 </details>
 
 <details>
-<summary>The reference guide, page by page</summary>
-
-**Beginner:** [Level index](docs/beginner/README.md) · [Install, sign in and look around](docs/beginner/01-install-and-look-around.md) · [Permission modes and plan mode](docs/beginner/02-permission-modes-and-plan-mode.md) · [Your first change, from request to commit](docs/beginner/03-first-change.md) · [Keep a session on track](docs/beginner/04-keep-a-session-on-track.md) · [Project memory with CLAUDE.md](docs/beginner/05-project-memory.md) · [Capstone](docs/beginner/capstone.md)
-
-**Beginner Electives:** [IDE extensions](docs/beginner/electives/ide-extensions.md) · [Screenshots and images](docs/beginner/electives/screenshots-and-images.md) · [The built-in teachers](docs/beginner/electives/built-in-teachers.md)
-
-**Intermediate:** [Level index](docs/intermediate/README.md) · [Turn a repeated workflow into a skill](docs/intermediate/01-first-skill.md) · [Organize project memory and see what loaded](docs/intermediate/02-organize-memory.md) · [Pick the model and effort](docs/intermediate/03-model-and-effort.md) · [Permissions, settings scopes and the sandbox](docs/intermediate/04-permissions-and-sandbox.md) · [Enforce a rule with a hook](docs/intermediate/05-hooks.md) · [Delegate to a custom subagent](docs/intermediate/06-subagents.md) · [Connect a tool with MCP](docs/intermediate/07-mcp.md) · [Install and manage plugins](docs/intermediate/08-plugins.md) · [Capstone](docs/intermediate/capstone.md)
-
-**Intermediate Electives:** [Skill patterns](docs/intermediate/electives/skill-patterns.md) · [Claude in Chrome](docs/intermediate/electives/claude-in-chrome.md) · [The status line](docs/intermediate/electives/status-line.md) · [Fast mode](docs/intermediate/electives/fast-mode.md)
-
-**Advanced:** [Level index](docs/advanced/README.md) · [Parallel sessions with worktrees](docs/advanced/01-parallel-sessions.md) · [Choose an orchestration pattern](docs/advanced/02-orchestration-patterns.md) · [Run and save a dynamic workflow](docs/advanced/03-dynamic-workflows.md) · [Script Claude Code with `claude -p`](docs/advanced/04-headless.md) · [GitHub Actions](docs/advanced/05-github-actions.md) · [Share your setup with a team](docs/advanced/06-share-your-setup.md) · [Put bounds on autonomous runs](docs/advanced/07-bounded-runs.md) · [Capstone](docs/advanced/capstone.md) · [Beyond this guide](docs/advanced/beyond-this-guide.md)
-
-**Advanced Electives:** [Agent teams](docs/advanced/electives/agent-teams.md) · [Agent view](docs/advanced/electives/agent-view.md) · [`/loop` and cloud scheduled tasks](docs/advanced/electives/goal-loop-routines.md) · [Testing and publishing a plugin](docs/advanced/electives/publish-a-plugin.md) · [Dev containers](docs/advanced/electives/dev-containers.md)
+<summary>The reference pages</summary>
 
 **Topics:** [All topics](docs/topics/README.md) · [Permissions and safety](docs/topics/permissions-and-safety.md) · [Memory and context](docs/topics/memory-and-context.md) · [Models, effort and cost](docs/topics/models-effort-and-cost.md) · [Skills](docs/topics/skills.md) · [Hooks](docs/topics/hooks.md) · [Subagents and parallel work](docs/topics/subagents-and-parallel-work.md) · [MCP](docs/topics/mcp.md) · [Plugins](docs/topics/plugins.md) · [Automation](docs/topics/automation.md)
 
@@ -133,33 +121,33 @@ Claude Code Quest and Questerm are free, and they stay free because the people w
 
 The previous edition's README sections moved:
 
-- **SDLC, what LLMs and Claude Code are, setup, install, sign-in and your first prompt:** moved to [Install, sign in and look around](docs/beginner/01-install-and-look-around.md).
-- **Prompt engineering, explore-plan-code-commit and test-driven work:** moved to [Your first change, from request to commit](docs/beginner/03-first-change.md).
-- **Generating a CLAUDE.md:** moved to [Project memory with CLAUDE.md](docs/beginner/05-project-memory.md).
-- **Visual iteration with screenshots:** moved to [Give Claude a screenshot](docs/beginner/electives/screenshots-and-images.md).
+- **SDLC, what LLMs and Claude Code are, setup, install, sign-in and your first prompt:** moved to [Start Claude Code and check what it tells you](courses/real-world/docs/beginner/01-start-and-check.md).
+- **Prompt engineering, explore-plan-code-commit and test-driven work:** moved to [Give Claude a clear job](courses/real-world/docs/beginner/02-give-claude-a-clear-job.md).
+- **Generating a CLAUDE.md:** moved to [Decide what Claude should remember](courses/real-world/docs/intermediate/01-decide-what-to-remember.md).
+- **Visual iteration with screenshots:** see the official [Work with images](https://code.claude.com/docs/en/common-workflows#work-with-images).
 - **The model lineup:** moved to [Models and effort](docs/reference/models.md).
-- **Effort levels:** moved to [Pick the model and effort](docs/intermediate/03-model-and-effort.md).
+- **Effort levels:** moved to [Effort levels](docs/reference/models.md#effort-levels) on Models and effort.
 - **Commands and day-one essentials:** moved to [Commands by level](docs/reference/commands.md).
-- **Custom slash commands and skills:** moved to [Turn a repeated workflow into a skill](docs/intermediate/01-first-skill.md).
-- **The skills reference and skills in a workflow:** moved to [Turn a repeated workflow into a skill](docs/intermediate/01-first-skill.md), which shows how to run a skill. The catalog of this repo's own skills and its workflow recipes were removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-live-config).
-- **Skills troubleshooting and best practices:** moved to [Skill patterns](docs/intermediate/electives/skill-patterns.md).
-- **Hooks:** moved to [Enforce a rule with a hook](docs/intermediate/05-hooks.md).
-- **General-purpose and specialized subagents:** moved to [Delegate to a custom subagent](docs/intermediate/06-subagents.md). The drop-in role prompts were removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-listings).
-- **AI agents and running agents in parallel:** moved to [Choose an orchestration pattern](docs/advanced/02-orchestration-patterns.md).
-- **Git worktrees:** moved to [Parallel sessions with worktrees](docs/advanced/01-parallel-sessions.md).
-- **Agent teams:** moved to [Agent teams](docs/advanced/electives/agent-teams.md).
-- **Dynamic workflows:** moved to [Run and save a dynamic workflow](docs/advanced/03-dynamic-workflows.md).
+- **Custom slash commands and skills:** moved to [Turn a repeated job into a skill](courses/real-world/docs/intermediate/02-turn-a-repeated-job-into-a-skill.md).
+- **The skills reference and skills in a workflow:** moved to [Turn a repeated job into a skill](courses/real-world/docs/intermediate/02-turn-a-repeated-job-into-a-skill.md), which shows how to run a skill. The catalog of this repo's own skills and its workflow recipes were removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-live-config).
+- **Skills troubleshooting and best practices:** moved to the [Skills](docs/topics/skills.md) topic, which links the official docs.
+- **Hooks:** moved to [Hooks that fail closed](courses/real-world/docs/intermediate/lab-hooks-fail-closed.md).
+- **General-purpose and specialized subagents:** moved to [Bring in a second reviewer](courses/real-world/docs/intermediate/04-bring-in-a-second-reviewer.md). The drop-in role prompts were removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-listings).
+- **AI agents and running agents in parallel:** moved to [Choose how to split the work](courses/real-world/docs/advanced/01-split-the-work.md).
+- **Git worktrees:** moved to [Parallel worktrees and real merges](courses/real-world/docs/advanced/lab-parallel-worktrees.md).
+- **Agent teams:** moved to [Choose how to split the work](courses/real-world/docs/advanced/01-split-the-work.md).
+- **Dynamic workflows:** moved to [Goals and saved workflows](courses/real-world/docs/advanced/lab-goals-and-workflows.md).
 - **The automation surface:** moved to [Feature map](docs/reference/feature-map.md).
-- **Model Context Protocol (MCP):** moved to [Connect a tool with MCP](docs/intermediate/07-mcp.md).
-- **Fast mode:** moved to [Fast mode](docs/intermediate/electives/fast-mode.md).
-- **The skills ecosystem:** moved to [Install and manage plugins](docs/intermediate/08-plugins.md). The skills ecosystem catalog was removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-listings).
-- **MCP server lists:** moved to [Connect a tool with MCP](docs/intermediate/07-mcp.md). The MCP server tables were removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-listings).
+- **Model Context Protocol (MCP):** moved to [Connect an outside tool when it earns its place](courses/real-world/docs/intermediate/05-connect-an-outside-tool.md).
+- **Fast mode:** moved to [Models and effort](docs/reference/models.md#fast-mode).
+- **The skills ecosystem:** moved to [Evaluate, trial and share a plugin](courses/real-world/docs/intermediate/lab-evaluate-and-share-a-plugin.md). The skills ecosystem catalog was removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-listings).
+- **MCP server lists:** moved to [Connect an outside tool when it earns its place](courses/real-world/docs/intermediate/05-connect-an-outside-tool.md). The MCP server tables were removed in edition v2026.10: see the [CHANGELOG](CHANGELOG.md#removed-listings).
 - **Super Claude and the BMAD method:** removed in edition v2026.10: listings no lesson uses. See the [CHANGELOG](CHANGELOG.md#removed-listings).
 - **Updates and deprecations:** removed in edition v2026.10: the guide's summaries of Claude Code releases. See the [CHANGELOG](CHANGELOG.md#removed-changelog-mirror).
 - **FAQ:** moved to [FAQ](docs/reference/faq.md), which says where each answer went.
 - **References:** moved to [Further learning](docs/reference/further-reading.md).
-- **Steal this setup:** moved to [Share your setup with a team](docs/advanced/06-share-your-setup.md).
-- **When to use what:** moved to [When to use what](docs/intermediate/README.md#when-to-use-what).
+- **Steal this setup:** moved to [Share the workflow with its limits](courses/real-world/docs/advanced/05-share-the-workflow.md).
+- **When to use what:** moved to [Topics](docs/topics/README.md), which lists the course's pages on each feature.
 
 </details>
 

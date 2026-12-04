@@ -4,14 +4,19 @@
 //   line names it too.
 // - Correction tag vYYYY.MM.N: every stamped page changed since the previous
 //   tag carries a Stamp dated after that tag's CHANGELOG entry.
+// A retired page (isRetired) is exempt from both.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { readText } from '../lib/tree.mjs';
 import { changedBetween, previousTag } from '../lib/git.mjs';
-import { TEST_LINE, editions, isStamped, readStamp } from '../lib/stamps.mjs';
+import { TEST_LINE, editions, isRetired, isStamped, readStamp } from '../lib/stamps.mjs';
 
 export const id = 'edition-gate';
 export const modes = ['release'];
+
+// The stamped pages a release holds to its version: every stamped page but a
+// retired one.
+const current = (ctx) => (page) => isStamped(page) && !isRetired(page, readText(ctx.root, page));
 
 export function run(ctx) {
   const fail = (...problems) => ({ status: 'fail', problems });
@@ -25,7 +30,7 @@ export function run(ctx) {
   const problems = [];
   if (!shape[1]) {
     if (!entry.version) return fail(`CHANGELOG.md's ${ctx.tag} entry has no "Verified against Claude Code vX.Y.Z (stable)" line`);
-    const pages = ctx.files.filter(isStamped);
+    const pages = ctx.files.filter(current(ctx));
     for (const page of pages) {
       const stamp = readStamp(readText(ctx.root, page));
       if (stamp.error) problems.push(`${page}: ${stamp.error}`);
@@ -49,7 +54,7 @@ export function run(ctx) {
   if (!prev) return fail(`no release tag before ${ctx.tag} to compare against`);
   const prevEntry = entries.find((e) => e.tag === prev);
   if (!prevEntry) return fail(`CHANGELOG.md has no entry for the previous tag, ${prev}`);
-  const changed = changedBetween(ctx.root, prev, ctx.tag).filter((p) => isStamped(p) && existsSync(join(ctx.root, p)));
+  const changed = changedBetween(ctx.root, prev, ctx.tag).filter((p) => existsSync(join(ctx.root, p)) && current(ctx)(p));
   for (const page of changed) {
     const stamp = readStamp(readText(ctx.root, page));
     if (stamp.error) problems.push(`${page}: ${stamp.error}`);

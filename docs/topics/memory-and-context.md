@@ -6,10 +6,8 @@ What Claude Code knows at the start of a session and what fills its context as y
 
 ## Lessons
 
-- Beginner: [Keep a session on track](../beginner/04-keep-a-session-on-track.md)
-- Beginner: [Project memory with CLAUDE.md](../beginner/05-project-memory.md)
-- Beginner Electives: [IDE extensions](../beginner/electives/ide-extensions.md), [Screenshots and images](../beginner/electives/screenshots-and-images.md), [The built-in teachers](../beginner/electives/built-in-teachers.md)
-- Intermediate: [Organize project memory and see what loaded](../intermediate/02-organize-memory.md)
+- Beginner: [Steer, undo and start fresh](../../courses/real-world/docs/beginner/04-steer-undo-and-start-fresh.md)
+- Intermediate: [Decide what Claude should remember](../../courses/real-world/docs/intermediate/01-decide-what-to-remember.md)
 
 ## Official docs
 

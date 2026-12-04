@@ -6,9 +6,7 @@ Bundles of skills, agents, hooks and MCP servers, usually installed from a marke
 
 ## Lessons
 
-- Intermediate: [Install and manage plugins](../intermediate/08-plugins.md)
-- Advanced: [Share your setup with a team](../advanced/06-share-your-setup.md)
-- Advanced Elective: [Testing and publishing a plugin](../advanced/electives/publish-a-plugin.md)
+- Intermediate lab: [Evaluate, trial and share a plugin](../../courses/real-world/docs/intermediate/lab-evaluate-and-share-a-plugin.md)
 
 ## Official docs
 
